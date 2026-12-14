@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased] — v0.16.032-beta
+## [0.16.032-beta] - 2026-12-14
 
 ### Changed
 - License headers unified under GPL-3.0-or-later (README, source headers, contributing guide)
