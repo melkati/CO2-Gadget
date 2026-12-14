@@ -106,6 +106,12 @@ Key points:
 - Disclosure in the PR description is appreciated but not required
 - AI code review on other people's PRs is not permitted
 
+## Licensing
+
+- Contributions are accepted under the project license, **GPL-3.0-or-later**.
+- Contributors keep the copyright on their work.
+- New source files should carry an `SPDX-License-Identifier: GPL-3.0-or-later` header.
+
 ## Project Resources
 
 - [GitHub Repository](https://github.com/melkati/CO2-Gadget)

@@ -6,15 +6,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased] — v0.16.031-beta (branch: development)
+## [Unreleased] — v0.16.032-beta
+
+### Changed
+- License headers unified under GPL-3.0-or-later (README, source headers, contributing guide)
+
+## [0.16.031-beta] - 2026-10-26
 
 ### Fixed
 - **TFT status icons flicker**: the status-icon strip was cleared directly on the panel (`fillRect` black) before redrawing each icon one-by-one, producing a visible black flash/flicker on every display update. The strip is now rendered into a sprite and pushed in a single atomic operation, eliminating the flicker. (`CO2_Gadget_TFT.h`)
 - **CI — PlatformIO 6.2.0 regression**: the workflow installs the latest PlatformIO (`pip install -U platformio`), and 6.2.0 no longer parses library names containing spaces, failing every build with `UnknownPackageError`. Replaced the affected `lib_deps` entries: `https://github.com/neu-rah/ArduinoMenu.git#v4.21.4` (git pin; 4.21.5 would require `streamFlow`), `735` (Battery Sense), `28` (Adafruit NeoPixel).
 - **#300 — Firmware hosting migrated to GitHub Pages**: the installer's `.bin` URLs on emariete.com kept returning HTTP 404 (a server-side WordPress issue that persisted despite multiple CI/CD fixes). Beta and stable manifests now reference binaries hosted on GitHub Pages (`melkati.github.io/CO2-Gadget/...`), removing the emariete.com dependency for binary downloads entirely. Removed all FTP upload steps from both `release3_beta.yml` and `release3.yml`.
 - **#300 — Definitive root cause: directory permissions**: direct FTP `LIST` confirmed the v0.16.027/028 binaries genuinely existed on the server with correct sizes, yet HTTP still returned 404. Comparison against the stable (non-`/beta/`) folder — which serves `.bin` files fine (HTTP 200) via the same FTP account — pinpointed the difference: the `/beta/` directory was newly created via raw FTP `MKD`, which does not necessarily grant the web server (running as a different user/group) read+execute permission on the directory. Added `SITE CHMOD 755` on each created directory level and `SITE CHMOD 644` on every uploaded file to guarantee they are web-readable, matching the working stable folder's permissions.
-
-### Fixed
 - **#300 — follow-up verification**: build and FTP upload both reported success for v0.16.027 (52 uniquely-named files transferred), but the resulting URLs still returned HTTP 404 on emariete.com. Added a temporary direct FTP directory listing right after upload to see the real server-side state, bypassing HTTP/CDN entirely, since `SamKirkland/FTP-Deploy-Action@2.0.0` is documented to sometimes report success despite failing silently.
 - **#300 — Fixed flaky binary rename**: the previous fix (v0.16.026) renamed binaries to their versioned manifest filenames in a step placed *after* both `pio run` invocations (firmware + `buildfs`). At least one environment (`esp32dev_ST7789_240x320`) failed with `cp: cannot stat '.pio/build/.../bootloader.bin': No such file or directory` at that point, even though the file was confirmed built moments earlier — likely related to `build_cache_dir = .pio/build` in `platformio.ini` interacting with PlatformIO's caching across the second `pio run -t buildfs` invocation. Binaries are now copied to their versioned names immediately after each build step that produces them (bootloader/partitions/firmware right after `pio run`, spiffs right after `pio run -t buildfs`), before any further build command can run.
 - **FTP remote path**: confirmed via direct FTP inspection that the account root is the web server root (`public_html`, not chrooted to the firmware directory); `REMOTE_DIR` now correctly repeats the full `/wp-content/uploads/firmware/CO2-Gadget/...` path, matching the manifests' absolute URLs. Added a permanent, idempotent "ensure remote directory exists" step before upload.
