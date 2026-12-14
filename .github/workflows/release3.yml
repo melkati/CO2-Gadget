@@ -11,8 +11,7 @@ name: Release V3.0 (Stable)
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*', '!v*-beta']
   workflow_dispatch:
     inputs:
       version:
