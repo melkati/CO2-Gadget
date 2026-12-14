@@ -17,6 +17,7 @@
 - [ ] I have read [docs/contributing.md](../docs/contributing.md)
 - [ ] My code follows the Google C++ Style Guide (clang-format)
 - [ ] I have updated [CHANGELOG.md](../CHANGELOG.md) if needed
+- [ ] New source files carry an `SPDX-License-Identifier: GPL-3.0-or-later` header
 - [ ] I have tested my changes on actual hardware
 - [ ] I have included compile results for affected environments:
   ```
