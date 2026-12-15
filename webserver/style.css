@@ -1,5 +1,5 @@
-﻿/* ============================================================
-   CO2 Gadget Â· Premium Design System v2
+/* ============================================================
+   CO2 Gadget · Premium Design System v2
    Inspired by Apple Home, Eve Energy, Netatmo
    ============================================================ */
 
@@ -30,7 +30,7 @@
   --bad:          #FF3B30;
   --neutral:      #8E8E93;
 
-  /* COâ‚‚ quality levels */
+  /* CO₂ quality levels */
   --q-excellent:  #34C759;
   --q-good:       #30D158;
   --q-moderate:   #FFD60A;
@@ -555,7 +555,7 @@ h4 { font-size: 0.95rem; }
 }
 
 /* ================================================================
-   DASHBOARD â€“ HOME PAGE
+   DASHBOARD – HOME PAGE
    ================================================================ */
 
 /* Main gauge hero */
@@ -1405,7 +1405,7 @@ button.btn-danger:hover,
   border-radius: 99px;
   display: inline-block;
 }
-.tag.co2::after  { content: "COâ‚‚"; }
+.tag.co2::after  { content: "CO₂"; }
 .tag.temp::after { content: "Temp"; }
 .tag.humi::after { content: "Humidity"; }
 [theme="dark"] .tag { color: var(--text-1); background-color: var(--surface-2); }

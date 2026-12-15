@@ -2,7 +2,7 @@
 <html lang="en" theme="light">
 <head>
     <meta charset="UTF-8" />
-    <title>CO₂‚ Gadget â€” Preferences</title>
+    <title>CO₂ Gadget — Preferences</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script>(function(){var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("theme",t);})();</script>
     <link rel="stylesheet" href="./style.css" />
@@ -255,7 +255,7 @@
                     <span class="pref-section-title">Sensors</span>
                 </div>
                 <div class="pref-section-body">
-                    <fieldset><legend>CO₂‚ Sensor</legend>
+                    <fieldset><legend>CO₂ Sensor</legend>
                         <div class="form-group hidden flex-align-center"><label for="selCO2Sensor">Selected Sensor:</label><input type="number" id="selCO2Sensor" name="selCO2Sensor" value=""></div>
                         <div class="form-group flex-align-center">
                             <label for="customCalValue">Calibration Value:</label>
@@ -283,7 +283,7 @@
                         <div class="form-group flex-align-center"><label for="showFahrenheit">Show Fahrenheit:</label><input type="checkbox" id="showFahrenheit" name="showFahrenheit"></div>
                     </fieldset>
                     <fieldset><legend>Barometer Sensor</legend>
-                        <div class="form-group flex-align-center"><label for="altitudeMeters">Altitude (m):</label><input type="number" id="altitudeMeters" name="altitudeMeters" value=""><span class="tooltip-icon"><svg viewBox="0 0 512 512" width="14" height="14" fill="currentColor"><path d="M256 0a256 256 0 1 0 0 512A256 256 0 1 0 256 0zM216 336h24V272H216c-13.3 0-24-10.7-24-24s10.7-24 24-24h48c13.3 0 24 10.7 24 24v88h8c13.3 0 24 10.7 24 24s-10.7 24-24 24H216c-13.3 0-24-10.7-24-24s10.7-24 24-24zm40-208a32 32 0 1 1 0 64 32 32 0 1 1 0-64z"/></svg></span><span class="tooltip-text">Altitude above sea level for CO₂‚ pressure correction.</span></div>
+                        <div class="form-group flex-align-center"><label for="altitudeMeters">Altitude (m):</label><input type="number" id="altitudeMeters" name="altitudeMeters" value=""><span class="tooltip-icon"><svg viewBox="0 0 512 512" width="14" height="14" fill="currentColor"><path d="M256 0a256 256 0 1 0 0 512A256 256 0 1 0 256 0zM216 336h24V272H216c-13.3 0-24-10.7-24-24s10.7-24 24-24h48c13.3 0 24 10.7 24 24v88h8c13.3 0 24 10.7 24 24s-10.7 24-24 24H216c-13.3 0-24-10.7-24-24s10.7-24 24-24zm40-208a32 32 0 1 1 0 64 32 32 0 1 1 0-64z"/></svg></span><span class="tooltip-text">Altitude above sea level for CO₂ pressure correction.</span></div>
                     </fieldset>
                     <div class="form-group flex-align-center"><label for="measurementInterval">Measurement Interval (secs):</label><input type="number" id="measurementInterval" name="measurementInterval" value=""></div>
                     <div class="form-group flex-align-center"><label for="debugSensors">Debug Sensors:</label><input type="checkbox" id="debugSensors" name="debugSensors"></div>
@@ -340,8 +340,8 @@
                     <div class="form-group flex-align-center"><label for="showHumidity">Show Humidity:</label><input type="checkbox" id="showHumidity" name="showHumidity" onchange="showTempHumBatt()"></div>
                     <div class="form-group flex-align-center"><label for="showBattery">Show Battery:</label><input type="checkbox" id="showBattery" name="showBattery" onchange="showTempHumBatt()"></div>
                     <div class="form-group flex-align-center"><label for="showStatusIcons">Show Status Icons:</label><input type="checkbox" id="showStatusIcons" name="showStatusIcons"></div>
-                    <div class="form-group flex-align-center"><label for="wakeOnCO2Alert">Wake on CO₂‚ Alert:</label><input type="checkbox" id="wakeOnCO2Alert" name="wakeOnCO2Alert"></div>
-                    <div class="form-group hidden flex-align-center"><label for="showCO2">Show CO₂‚:</label><input type="checkbox" id="showCO2" name="showCO2"></div>
+                    <div class="form-group flex-align-center"><label for="wakeOnCO2Alert">Wake on CO₂ Alert:</label><input type="checkbox" id="wakeOnCO2Alert" name="wakeOnCO2Alert"></div>
+                    <div class="form-group hidden flex-align-center"><label for="showCO2">Show CO₂:</label><input type="checkbox" id="showCO2" name="showCO2"></div>
                     <div class="form-group flex-align-center" id="tToDispOffDiv"><label for="tToDispOff">Display Off Timeout (secs):</label><input type="number" id="tToDispOff" name="tToDispOff" value=""></div>
                     <div class="form-group flex-align-center" id="dispOffOnExPDiv"><label for="dispOffOnExP">Off on USB Power:</label><input type="checkbox" id="dispOffOnExP" name="dispOffOnExP"></div>
                     <div class="form-group flex-align-center" id="displayReverseDiv"><label for="displayReverse">Reverse Display:</label><input type="checkbox" id="displayReverse" name="displayReverse" onchange="toggleDisplayReverse()"></div>
@@ -455,7 +455,7 @@
                 <h2>Calibration Instructions</h2>
                 <p>Place the sensor outside for a few minutes to stabilize.</p>
                 <p>Calibration Value: <span id="modalCalibrationValueContainer"><input type="number" id="modalCustomCalibrationValueInput" value="0" min="400" max="2000" /> ppm</span></p>
-                <p>Current CO₂‚ Value: <span id="currentCO2Value"></span> ppm</p>
+                <p>Current CO₂ Value: <span id="currentCO2Value"></span> ppm</p>
                 <label id="acknowledgeLabel" for="acknowledgeCheckbox">I have read and understand the instructions.</label>
                 <input type="checkbox" id="acknowledgeCheckbox" />
                 <button type="button" id="calibrateNowButton">Calibrate Now</button>

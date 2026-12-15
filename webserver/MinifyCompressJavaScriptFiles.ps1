@@ -56,9 +56,10 @@ foreach ($setKey in $javascriptSets.Keys) {
     foreach ($originFile in $setFiles) {
         $originFilePath = Join-Path -Path $sourceDirectory -ChildPath $originFile
 
-        # Add JavaScript content to the combined file
+        # Add JavaScript content to the combined file. The sources are UTF-8 without BOM,
+        # which Windows PowerShell 5.1 reads as ANSI unless told otherwise
         try {
-            $combinedJavaScriptContent += Get-Content $originFilePath -Raw
+            $combinedJavaScriptContent += Get-Content $originFilePath -Raw -Encoding UTF8
             Write-Host "Adding JavaScript file: $originFilePath for combined file: $setKey"
         } catch {
             Write-Host "Error: Could not add JavaScript file ${originFilePath} to combined content: $($_)"
