@@ -5,6 +5,7 @@
 *.ino.cpp
 *.py
 !tools/prebuild_web_assets.py
+!tools/web_load_test/*.py
 images
 Bootlogo
 platformio_extra_configs.ini
