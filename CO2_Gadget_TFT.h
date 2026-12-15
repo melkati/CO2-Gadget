@@ -1078,7 +1078,18 @@ void showCO2units(int32_t posX, int32_t posY, bool forceRedraw) {
     spr.unloadFont();
 }
 
+// TFT_eSPI::loadFont() does not check its malloc() results, so drawing while the heap is nearly
+// exhausted (e.g. during a burst of web requests) panics with StoreProhibited. Skip the update and
+// let a later loop draw it.
+#ifndef TFT_MIN_FREE_HEAP
+#define TFT_MIN_FREE_HEAP 16000
+#endif
+
 void displayShowValues(bool forceRedraw = false) {
+    if (ESP.getFreeHeap() < TFT_MIN_FREE_HEAP) {
+        if (forceRedraw) redrawDisplayOnNextLoop = true;
+        return;
+    }
     if (forceRedraw) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);
     } else {
