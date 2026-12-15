@@ -117,7 +117,7 @@ def run_pipeline(stale):
         sys.exit(1)
 
     # The pipeline always rebuilds every bundle, and its output for an unchanged
-    # source can still differ (the encoding of style.css depends on the console).
+    # source can still differ (e.g. with another version of a minifier).
     # Keep the current bytes of the bundles that are up to date.
     up_to_date = {gz: gz.read_bytes() for gz in bundle_sources() if gz not in stale}
 

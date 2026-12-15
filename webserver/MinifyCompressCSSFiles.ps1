@@ -48,9 +48,10 @@ foreach ($setKey in $cssSets.Keys) {
     $minifiedFile = Join-Path -Path $outputDirectory -ChildPath ($setKey -replace "\.css\.gz$", ".min.css")
     Write-Host "Minifying CSS file $originFilePath as $minifiedFile..."
     
-    # Minify the CSS content
+    # Minify the CSS content. Do not redirect with ">": Windows PowerShell 5.1 would
+    # re-encode the output as UTF-16 through the console code page
     try {
-        uglifycss $originFilePath > $minifiedFile
+        uglifycss --output $minifiedFile $originFilePath
         Write-Host "Successfully minified $originFilePath to $minifiedFile"
     } catch {
         Write-Host "Error minifying file ${originFilePath}: $($_)"
