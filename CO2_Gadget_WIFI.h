@@ -12,6 +12,7 @@
 #include <Arduino.h>
 #include <esp_err.h>
 #include <esp_wifi.h>
+#include <ping/ping_sock.h>
 
 #ifdef SUPPORT_CAPTIVE_PORTAL
 DNSServer dnsServer;
@@ -19,6 +20,29 @@ DNSServer dnsServer;
 
 WiFiClient espClient;
 AsyncWebServer server(80);
+
+// Below this free heap the web server answers 503 instead of handling the request, so a burst of
+// connections (several browser tabs opening at once) cannot starve the WiFi/lwIP stack, which
+// otherwise goes silent without raising a disconnect event (measured on a TTGO T-Display with BLE:
+// the stack hung at ~13 KB free, while a busy but healthy server stays above ~22 KB).
+#ifndef WEB_MIN_FREE_HEAP
+#define WEB_MIN_FREE_HEAP 16000
+#endif
+// Requests are admitted one at a time, but their memory is mostly used afterwards (lwIP copies up
+// to ~5.7 KB of each response into its send buffers), so a heap check alone lets a browser's six
+// parallel connections exhaust the heap. Cap the requests in flight as well; the web UI retries
+// on 503 (fetchWithTimeout in common.js).
+#ifndef WEB_MAX_REQUESTS_IN_FLIGHT
+#define WEB_MAX_REQUESTS_IN_FLIGHT 3
+#endif
+uint32_t webRequestsRejectedBusy = 0;
+uint8_t webRequestsInFlight = 0;  // only touched from the async_tcp task
+unsigned long webLastRequestAdmitted = 0;
+
+// ETag for the gzipped web assets: firmware version plus SPIFFS used bytes, computed once in
+// initWebServer(). Pages keep "Cache-Control: no-cache", so the browser still revalidates every
+// load, but an unchanged asset now costs a bodiless 304 instead of a SPIFFS file response.
+String webAssetsETag;
 
 #ifdef SUPPORT_TFT
 bool startScreenshotCaptureAsync();
@@ -1000,8 +1024,7 @@ String getCalibrationStatusAsJson() {
     return output;
 }
 
-String getCaptivePortalStatusAsJson() {
-    StaticJsonDocument<256> doc;
+void fillCaptivePortalStatus(JsonDocument &doc) {
     doc["captivePortalActive"] = captivePortalActive;
     doc["forceCaptivePortalActive"] = forceCaptivePortalActive;
     doc["captivePortalNoTimeout"] = captivePortalNoTimeout;
@@ -1019,7 +1042,29 @@ String getCaptivePortalStatusAsJson() {
 #ifdef DEBUG_CAPTIVE_PORTAL
         // doc["captivePortalDebug"] = true;
 #endif
+}
 
+String getCaptivePortalStatusAsJson() {
+    JsonDocument doc;
+    fillCaptivePortalStatus(doc);
+    String output;
+    serializeJson(doc, output);
+    return output;
+}
+
+// Everything status.html refreshes every 5 s, in one response: one connection per tab and
+// period instead of eight (/readCO2, /readTemperature, /readHumidity, /readBatteryVoltage,
+// /getFreeHeap, /getMinFreeHeap, /getCaptivePortalStatusAsJson and /pingServer).
+String getLiveDataAsJson() {
+    JsonDocument doc;
+    doc["co2"] = co2;
+    doc["temp"] = temp;
+    doc["hum"] = hum;
+    doc["batteryVoltage"] = batteryVoltage;
+    doc["freeHeap"] = ESP.getFreeHeap();
+    doc["minFreeHeap"] = ESP.getMinFreeHeap();
+    doc["maxAllocHeap"] = ESP.getMaxAllocHeap();
+    fillCaptivePortalStatus(doc);
     String output;
     serializeJson(doc, output);
     return output;
@@ -1116,9 +1161,17 @@ void serveGzippedFile(AsyncWebServerRequest *request, const char *spiffsPath, co
     bool clientAcceptsGzip = request->hasHeader("Accept-Encoding") &&
                              request->header("Accept-Encoding").indexOf("gzip") >= 0;
     if (clientAcceptsGzip) {
+        if (request->hasHeader("If-None-Match") && request->header("If-None-Match") == webAssetsETag) {
+            AsyncWebServerResponse *response = request->beginResponse(304);
+            response->addHeader("ETag", webAssetsETag);
+            response->addHeader("Cache-Control", "no-cache");
+            request->send(response);
+            return;
+        }
         AsyncWebServerResponse *response = request->beginResponse(SPIFFS, spiffsPath, contentType);
         response->addHeader("Content-Encoding", "gzip");
         response->addHeader("Cache-Control", "no-cache");
+        response->addHeader("ETag", webAssetsETag);
         request->send(response);
     } else {
         // Client does not accept gzip (e.g. iOS CNA mini-browser) — serve fallback page
@@ -1144,6 +1197,36 @@ void initWebServer() {
     if (!SPIFFS.begin()) {
         Serial.println("-->[WEBS][Error] Failed to mount SPIFFS");
         return;
+    }
+
+    webAssetsETag = "\"" CO2_GADGET_VERSION CO2_GADGET_REV "-" + String(SPIFFS.usedBytes()) + "\"";
+
+    static bool lowHeapGuardAdded = false;  // initWebServer() runs again on WiFi changes and captive portal
+    if (!lowHeapGuardAdded) {
+        lowHeapGuardAdded = true;
+        server.addMiddleware([](AsyncWebServerRequest *request, ArMiddlewareNext next) {
+            const String &url = request->url();
+            if (url.startsWith("/update") || url.startsWith("/ota/")) {  // never block OTA
+                next();
+                return;
+            }
+            // A request destroyed without its disconnect callback would leave the count high
+            // forever; with no admission for 10 s nothing can be in flight, so start over.
+            if (webRequestsInFlight > 0 && millis() - webLastRequestAdmitted > 10000) webRequestsInFlight = 0;
+            if (webRequestsInFlight >= WEB_MAX_REQUESTS_IN_FLIGHT || ESP.getFreeHeap() < WEB_MIN_FREE_HEAP) {
+                webRequestsRejectedBusy++;
+                AsyncWebServerResponse *response = request->beginResponse(503, "text/plain", "Busy");
+                response->addHeader("Retry-After", "1");
+                request->send(response);
+                return;
+            }
+            webRequestsInFlight++;
+            webLastRequestAdmitted = millis();
+            request->onDisconnect([]() {
+                if (webRequestsInFlight > 0) webRequestsInFlight--;
+            });
+            next();
+        });
     }
 
 #ifdef DEBUG_WIFI_EVENTS
@@ -1753,6 +1836,14 @@ void initWebServer() {
         }
     });
 
+    server.on("/getMaxAllocHeap", HTTP_GET, [](AsyncWebServerRequest *request) {
+        request->send(200, "text/plain", String(ESP.getMaxAllocHeap()));
+    });
+
+    server.on("/getLiveData", HTTP_GET, [](AsyncWebServerRequest *request) {
+        request->send(200, "application/json", getLiveDataAsJson());
+    });
+
     server.on("/getFeaturesAsJson", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (request != nullptr) {
             String featuresJson = getCO2GadgetFeaturesAsJson();
@@ -2160,7 +2251,96 @@ void wifiCaptivePortalLoop() {
 #endif
 }
 
+// WiFi watchdog. Under memory pressure the station can stay "connected" for the Arduino core while
+// the device no longer answers ARP/ICMP and no disconnect event is ever raised, so the normal
+// troubledWIFI path never runs. Every WIFI_WATCHDOG_INTERVAL_MS the gateway is pinged once; the
+// ping session lives only a few seconds, so its task stack is not held permanently. Failed probes
+// only count once the gateway has answered at least one ping on this connection (some routers
+// drop ICMP). After WIFI_WATCHDOG_MAX_FAILS failures, or if the driver reports no association,
+// WiFi is reconnected; after WIFI_WATCHDOG_MAX_RECONNECTS reconnects without recovery, restart.
+#define WIFI_WATCHDOG_INTERVAL_MS 30000
+#define WIFI_WATCHDOG_MAX_FAILS 3
+#define WIFI_WATCHDOG_MAX_RECONNECTS 2
+
+static esp_ping_handle_t wifiWatchdogPing = nullptr;
+static volatile bool wifiWatchdogPingReplied = false;
+static unsigned long wifiWatchdogPingStarted = 0;
+static unsigned long wifiWatchdogLastCheck = 0;
+static bool wifiWatchdogGatewayAnswers = false;
+static uint8_t wifiWatchdogFails = 0;
+static uint8_t wifiWatchdogReconnects = 0;
+static uint32_t wifiWatchdogLastRejected = 0;
+
+static void wifiWatchdogOnPingSuccess(esp_ping_handle_t hdl, void *args) {
+    wifiWatchdogPingReplied = true;
+}
+
+void wifiWatchdogLoop() {
+    if (wifiWatchdogPing && (millis() - wifiWatchdogPingStarted >= 3000)) {  // evaluate the finished probe
+        esp_ping_stop(wifiWatchdogPing);
+        esp_ping_delete_session(wifiWatchdogPing);
+        wifiWatchdogPing = nullptr;
+        if (wifiWatchdogPingReplied) {
+            wifiWatchdogGatewayAnswers = true;
+            wifiWatchdogFails = 0;
+            wifiWatchdogReconnects = 0;
+        } else if (wifiWatchdogGatewayAnswers) {
+            wifiWatchdogFails++;
+        }
+    }
+
+    if (millis() - wifiWatchdogLastCheck < WIFI_WATCHDOG_INTERVAL_MS) return;
+    wifiWatchdogLastCheck = millis();
+
+    if (webRequestsRejectedBusy != wifiWatchdogLastRejected) {
+        Serial.printf("-->[WEBS] %u requests rejected with 503 (busy or low heap) so far. Free heap: %u, largest block: %u\n",
+                      webRequestsRejectedBusy, ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+        wifiWatchdogLastRejected = webRequestsRejectedBusy;
+    }
+
+    if (!activeWIFI || troubledWIFI || WiFi.status() != WL_CONNECTED) {
+        wifiWatchdogGatewayAnswers = false;
+        wifiWatchdogFails = 0;
+        return;
+    }
+
+    wifi_ap_record_t apInfo;
+    bool associated = (esp_wifi_sta_get_ap_info(&apInfo) == ESP_OK);
+    if (!associated || wifiWatchdogFails >= WIFI_WATCHDOG_MAX_FAILS) {
+        Serial.printf("-->[WiFi] Watchdog: network unresponsive (associated: %d, failed gateway pings: %u, free heap: %u)\n",
+                      associated, wifiWatchdogFails, ESP.getFreeHeap());
+        wifiWatchdogFails = 0;
+        wifiWatchdogGatewayAnswers = false;
+        if (++wifiWatchdogReconnects > WIFI_WATCHDOG_MAX_RECONNECTS) {
+            Serial.println("-->[WiFi] Watchdog: reconnecting did not help, restarting");
+            delay(100);
+            ESP.restart();
+        }
+        Serial.println("-->[WiFi] Watchdog: reconnecting WiFi");
+        WiFi.disconnect();
+        WiFi.reconnect();
+        return;
+    }
+
+    if (wifiWatchdogPing) return;  // previous probe still pending
+    IPAddress gateway = WiFi.gatewayIP();
+    esp_ping_config_t pingConfig = ESP_PING_DEFAULT_CONFIG();
+    IP_ADDR4(&pingConfig.target_addr, gateway[0], gateway[1], gateway[2], gateway[3]);
+    pingConfig.count = 1;
+    pingConfig.timeout_ms = 2000;
+    esp_ping_callbacks_t pingCallbacks = {};
+    pingCallbacks.on_ping_success = wifiWatchdogOnPingSuccess;
+    wifiWatchdogPingReplied = false;
+    if (esp_ping_new_session(&pingConfig, &pingCallbacks, &wifiWatchdogPing) == ESP_OK) {
+        esp_ping_start(wifiWatchdogPing);
+        wifiWatchdogPingStarted = millis();
+    } else {
+        wifiWatchdogPing = nullptr;  // not enough heap for the ping task: try again next interval
+    }
+}
+
 void wifiClientLoop() {
+    wifiWatchdogLoop();
 #ifdef SUPPORT_CAPTIVE_PORTAL
     if (captivePortalActive) {
         wifiCaptivePortalLoop();

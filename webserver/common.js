@@ -125,13 +125,23 @@ var featuresLoaded = false;
  * @param {number} [timeoutMs=6000] - Abort timeout in milliseconds.
  * @returns {Promise<Response>}
  */
-function fetchWithTimeout(url, options, timeoutMs) {
+function fetchWithTimeout(url, options, timeoutMs, busyRetries) {
     if (timeoutMs === undefined) timeoutMs = 6000;
+    if (busyRetries === undefined) busyRetries = 3;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     const fetchOptions = Object.assign({}, options || {}, { signal: controller.signal });
     return fetch(url, fetchOptions)
-        .then(function(response) { clearTimeout(timeoutId); return response; })
+        .then(function(response) {
+            clearTimeout(timeoutId);
+            // 503 = the ESP32 is busy (too many requests in flight or low heap): retry shortly
+            if (response.status === 503 && busyRetries > 0) {
+                const delay = 500 + Math.random() * 1000;  // jitter so parallel requests spread out
+                return new Promise(resolve => setTimeout(resolve, delay))
+                    .then(() => fetchWithTimeout(url, options, timeoutMs, busyRetries - 1));
+            }
+            return response;
+        })
         .catch(function(error) { clearTimeout(timeoutId); throw error; });
 }
 
