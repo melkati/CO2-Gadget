@@ -1064,6 +1064,7 @@ String getLiveDataAsJson() {
     doc["freeHeap"] = ESP.getFreeHeap();
     doc["minFreeHeap"] = ESP.getMinFreeHeap();
     doc["maxAllocHeap"] = ESP.getMaxAllocHeap();
+    doc["loopMaxMs"] = getLoopMaxMs();
     fillCaptivePortalStatus(doc);
     String output;
     serializeJson(doc, output);

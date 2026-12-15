@@ -427,6 +427,8 @@ function pollLiveData() {
             updateMinFreeHeap(data.minFreeHeap);
             const maxAlloc = document.getElementById('maxAllocHeap');
             if (maxAlloc) maxAlloc.textContent = data.maxAllocHeap;
+            const loopMax = document.getElementById('loopMaxMs');
+            if (loopMax) loopMax.textContent = data.loopMaxMs;
             applyCaptivePortalStatus(data);
         })
         .catch(error => {
