@@ -23,6 +23,7 @@ NO_ONLOAD = "--no-onload" in sys.argv
 HEAP_STOP = 14000  # firmware now rejects below 20000; stop only near the old crash level (~13 KB)
 heap_low = threading.Event()
 last_heap = [None]
+last_live = {}  # last /getLiveData answer
 etags = {}  # shared browser cache: path -> ETag (sent back as If-None-Match)
 PERIODIC = [("/readBatteryVoltage", 5), ("/getFreeHeap", 5), ("/getMinFreeHeap", 5), ("/readCO2", 5),
             ("/readTemperature", 5), ("/readHumidity", 5), ("/getCaptivePortalStatusAsJson", 6),
@@ -67,7 +68,7 @@ def do(tab, phase, path, timeout, submitted, busy_retries=3):
             status, size = r.status_code, len(r.content)
             if path in ("/getFreeHeap", "/getLiveData") and r.ok:
                 try:
-                    last_heap[0] = int(r.text) if path == "/getFreeHeap" else int(r.json()["freeHeap"])
+                    last_heap[0] = int(r.text) if path == "/getFreeHeap" else int(last_live.update(r.json()) or last_live["freeHeap"])
                     if last_heap[0] < HEAP_STOP:
                         heap_low.set()
                 except ValueError:
@@ -88,7 +89,8 @@ def do(tab, phase, path, timeout, submitted, busy_retries=3):
     end = time.time()
     rows.put([datetime.datetime.fromtimestamp(submitted).strftime("%H:%M:%S.%f")[:-3], phase, tab, path,
               round(queued * 1000), round((end - start) * 1000), round((end - submitted) * 1000),
-              status, size, err, last_heap[0] if path in ("/getFreeHeap", "/getLiveData") else ""])
+              status, size, err, last_heap[0] if path in ("/getFreeHeap", "/getLiveData") else "",
+              *((last_live.get(k, "") for k in ("maxAllocHeap", "minFreeHeap", "loopMaxMs")) if path == "/getLiveData" and status == 200 else ("", "", ""))])
 
 
 def fire(tab, phase, reqs):
@@ -100,7 +102,7 @@ def fire(tab, phase, reqs):
 def writer():
     with open(OUT, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["submitted", "phase_tabs", "tab", "path", "queue_ms", "net_ms", "total_ms", "status", "bytes", "error", "heap"])
+        w.writerow(["submitted", "phase_tabs", "tab", "path", "queue_ms", "net_ms", "total_ms", "status", "bytes", "error", "heap", "largest_block", "min_heap", "loop_max_ms"])
         while not (stop.is_set() and rows.empty()):
             try:
                 w.writerow(rows.get(timeout=0.5)); f.flush()

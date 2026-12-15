@@ -39,3 +39,21 @@ Timestamped serial capture. DTR/RTS stay low so that opening the port does not r
 restarts it on purpose.
 
 Logs contain the SSID, MAC and local IP addresses: check them before sharing.
+
+## heap_probe.py
+
+```
+python heap_probe.py <host> [path ...] [--settle <seconds>]
+```
+
+Requests each path alone and prints the free heap, largest free block, minimum since boot and max loop time
+before and after it. Needs a firmware with `/getLiveData`.
+
+## ping_log.py
+
+```
+python ping_log.py <seconds> <output.csv> <host> [host ...]
+```
+
+Pings every 500 ms (Windows `ping`). Run it next to a load test against the device and the router: if only
+the device stops answering, the problem is its radio or network stack, not the web server.
