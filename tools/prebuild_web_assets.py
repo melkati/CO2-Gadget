@@ -1,108 +1,133 @@
 """
 Pre-build script for PlatformIO: regenerate minified/gzipped web assets.
 
-Called via `extra_scripts` in platformio.ini.
-Runs the PowerShell pipeline if any source file in webserver/ is newer
-than its corresponding .gz output in data/.
+Called via `extra_scripts` in platformio.ini. Runs the PowerShell pipeline if
+any source file in webserver/ is newer than its .gz output in data/.
+
+Can also be run by hand: python tools/prebuild_web_assets.py
 """
 
-import os
-import subprocess
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
-# PlatformIO runs pre: scripts via exec(), which does not define __file__.
-# Fall back to cwd when __file__ is absent.
+# SCons runs this file with __name__ == "SCons.Script", without __file__ and
+# with sys.argv[0] pointing at scons.py, so the project directory has to come
+# from the build environment. Import() only exists under SCons.
 try:
-    _script_dir = Path(__file__).resolve().parent
+    Import("env")  # noqa: F821
 except NameError:
-    _script_dir = Path(os.path.abspath(sys.argv[0])).resolve().parent
+    env = None
 
-PROJECT_DIR = _script_dir.parent
+if env is not None:
+    PROJECT_DIR = Path(env.subst("$PROJECT_DIR"))
+else:
+    PROJECT_DIR = Path(__file__).resolve().parent.parent
+
 WEBSERVER_DIR = PROJECT_DIR / "webserver"
 DATA_DIR = PROJECT_DIR / "data"
 PIPELINE_SCRIPT = WEBSERVER_DIR / "MinifyCompressAllFiles.ps1"
 
-# Files that, when changed, trigger a rebuild of ALL bundles
-TRIGGER_FILES = [
+# Files bundled into the .js.gz of every page (debugWindow.js only into some)
+SHARED_JS = [
     "common.js",
     "themes.js",
     "captiveportal.js",
     "captivePortalStatusBar.js",
     "serverStatusDot.js",
     "debugWindow.js",
-    "style.css",
 ]
 
-# Page-specific files that only trigger rebuild of their own bundle
-PAGE_FILES = {
-    "index.js": "index.js.gz",
-    "preferences.js": "preferences.js.gz",
-    "status.js": "status.js.gz",
-    "ota.js": "ota.js.gz",
-    "low_power.js": "low_power.js.gz",
-    "calibration.js": "calibration.js.gz",
-    "charts.js": "charts.js.gz",
-}
+# Page scripts, each with its own <name>.gz bundle
+PAGE_JS = [
+    "index.js",
+    "preferences.js",
+    "status.js",
+    "ota.js",
+    "low_power.js",
+    "calibration.js",
+    "charts.js",
+]
+
+# A git checkout writes webserver/ and data/ within moments of each other and
+# in no useful order. A source that is newer by less than this many seconds is
+# only considered changed if git does not report both files as committed.
+CHECKOUT_WINDOW_S = 30
 
 
-def needs_rebuild() -> bool:
-    """Check if any source file is newer than the corresponding .gz output."""
-    if not all((DATA_DIR / name).exists() for name in PAGE_FILES.values()):
-        return True  # Missing any .gz file → rebuild
+def log(message):
+    # ASCII only: the console may not be able to encode anything else
+    print(f"  [web-assets] {message}", flush=True)
 
-    # Check shared trigger files
-    for name in TRIGGER_FILES:
-        src = WEBSERVER_DIR / name
-        if not src.exists():
-            continue
-        # If ANY .gz is older than this trigger file → rebuild all
-        for gz_name in PAGE_FILES.values():
-            gz = DATA_DIR / gz_name
-            if gz.exists() and src.stat().st_mtime > gz.stat().st_mtime:
-                return True
 
-    # Check page-specific files
-    for page_src, page_gz in PAGE_FILES.items():
-        src = WEBSERVER_DIR / page_src
-        gz = DATA_DIR / page_gz
-        if src.exists() and gz.exists() and src.stat().st_mtime > gz.stat().st_mtime:
-            return True
-
-    # Check HTML files
+def bundle_sources():
+    """Map each .gz in data/ to the existing source files it is built from."""
+    bundles = {f"{page}.gz": SHARED_JS + [page] for page in PAGE_JS}
     for html_file in WEBSERVER_DIR.glob("*.html"):
-        gz = DATA_DIR / f"{html_file.name}.gz"
-        if gz.exists() and html_file.stat().st_mtime > gz.stat().st_mtime:
-            return True
+        bundles[f"{html_file.name}.gz"] = [html_file.name]
+    for name in ("style.css", "favicon.png"):
+        bundles[f"{name}.gz"] = [name]
+    return {
+        DATA_DIR / gz_name: [WEBSERVER_DIR / s for s in sources if (WEBSERVER_DIR / s).exists()]
+        for gz_name, sources in bundles.items()
+    }
 
-    # Check CSS
-    css_src = WEBSERVER_DIR / "style.css"
-    css_gz = DATA_DIR / "style.css.gz"
-    if css_src.exists() and css_gz.exists() and css_src.stat().st_mtime > css_gz.stat().st_mtime:
+
+def committed_in_git(paths):
+    """True if git reports no local changes in any of the given files."""
+    try:
+        result = subprocess.run(
+            ["git", "status", "--porcelain", "--"] + [str(p) for p in paths],
+            cwd=str(PROJECT_DIR),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and not result.stdout.strip()
+
+
+def is_stale(gz, sources):
+    if not gz.exists():
         return True
+    gz_mtime = gz.stat().st_mtime
+    newer = [s for s in sources if s.stat().st_mtime > gz_mtime]
+    if not newer:
+        return False
+    if any(s.stat().st_mtime > gz_mtime + CHECKOUT_WINDOW_S for s in newer):
+        return True
+    return not committed_in_git(newer + [gz])
 
-    return False
+
+def stale_bundles():
+    return [gz for gz, sources in bundle_sources().items() if is_stale(gz, sources)]
 
 
-def run_pipeline():
+def run_pipeline(stale):
     """Execute the PowerShell minification pipeline."""
-    print("─" * 60)
-    print("  🔨 Web assets: source files changed — rebuilding...")
-    print("─" * 60)
+    log("sources changed, rebuilding: " + ", ".join(sorted(gz.name for gz in stale)))
 
     # Detect available PowerShell (cross-platform: pwsh on macOS/Linux, powershell on Windows)
     pwsh = shutil.which("pwsh") or shutil.which("powershell")
     if not pwsh:
-        print("  ❌ No PowerShell executable found (tried pwsh, powershell) — cannot rebuild web assets", file=sys.stderr)
-        print("  ❌ Run the pipeline manually: powershell -File webserver/MinifyCompressAllFiles.ps1 -DeleteMinifiedFiles", file=sys.stderr)
-        print("  ❌ Aborting build to prevent stale assets in firmware", file=sys.stderr)
+        log("ERROR: no PowerShell found (tried pwsh, powershell), cannot rebuild web assets")
+        log("Aborting build to prevent stale web assets")
         sys.exit(1)
 
+    # The pipeline always rebuilds every bundle, and its output for an unchanged
+    # source can still differ (the encoding of style.css depends on the console).
+    # Keep the current bytes of the bundles that are up to date.
+    up_to_date = {gz: gz.read_bytes() for gz in bundle_sources() if gz not in stale}
+
+    output = ""
     try:
+        # The pipeline uses paths relative to the project root, hence cwd
         result = subprocess.run(
             [
                 pwsh,
+                "-NoProfile",
                 "-ExecutionPolicy",
                 "Bypass",
                 "-File",
@@ -110,35 +135,41 @@ def run_pipeline():
                 "-DeleteMinifiedFiles",
             ],
             cwd=str(PROJECT_DIR),
-            capture_output=True,
-            text=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
             timeout=120,
         )
-        if result.returncode == 0:
-            print(result.stdout)
-            print("  ✅ Web assets rebuilt successfully")
-        else:
-            print(result.stdout)
-            print(result.stderr)
-            print(f"  ⚠️  Pipeline exited with code {result.returncode}", file=sys.stderr)
-    except FileNotFoundError:
-        print(f"  ⚠️  PowerShell ({pwsh}) not found — skipping web asset rebuild", file=sys.stderr)
+        output = result.stdout.decode("ascii", errors="replace").replace("�", "?")
     except subprocess.TimeoutExpired:
-        print("  ⚠️  Pipeline timed out — skipping web asset rebuild", file=sys.stderr)
+        log("WARNING: pipeline timed out")
+    finally:
+        for gz, content in up_to_date.items():
+            gz.write_bytes(content)
+
+    # The pipeline exits with 0 even when a minifier is missing or fails, so
+    # check the files themselves.
+    failed = stale_bundles()
+    if failed:
+        print(output)
+        log("WARNING: NOT rebuilt, data/ is stale: " + ", ".join(sorted(gz.name for gz in failed)))
+        log("The pipeline needs: npm install -g uglify-js uglifycss html-minifier")
+    else:
+        log("rebuilt successfully, remember to commit data/")
 
 
 def main():
     if not PIPELINE_SCRIPT.exists():
-        print(f"  [web-assets] Pipeline script not found: {PIPELINE_SCRIPT}")
-        print(f"  [web-assets] Skipping auto-rebuild. Run manually:")
-        print(f'  [web-assets]   powershell -ExecutionPolicy Bypass -File "{PIPELINE_SCRIPT}" -DeleteMinifiedFiles')
+        log(f"pipeline script not found, skipping: {PIPELINE_SCRIPT}")
         return
 
-    if needs_rebuild():
-        run_pipeline()
+    stale = stale_bundles()
+    if stale:
+        run_pipeline(stale)
     else:
-        print("  [web-assets] up to date — skipping rebuild")
+        log("up to date, skipping rebuild")
 
 
-if __name__ == "__main__":
+# Nothing to do when only cleaning or when the IDE asks for project metadata
+if env is None or not (env.IsCleanTarget() or env.IsIntegrationDump()):
     main()
