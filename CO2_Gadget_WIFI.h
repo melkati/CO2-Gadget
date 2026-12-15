@@ -2312,8 +2312,9 @@ void wifiCaptivePortalLoop() {
 // the device no longer answers ARP/ICMP and no disconnect event is ever raised, so the normal
 // troubledWIFI path never runs. Every WIFI_WATCHDOG_INTERVAL_MS the gateway is pinged once; the
 // ping session lives only a few seconds, so its task stack is not held permanently. Failed probes
-// only count once the gateway has answered at least one ping on this connection (some routers
-// drop ICMP). After WIFI_WATCHDOG_MAX_FAILS failures, or if the driver reports no association,
+// only count once the gateway has answered at least one ping since boot (some routers drop ICMP). That
+// is remembered across reconnects; otherwise a reconnect that does not help disarms the watchdog and the
+// restart never comes. After WIFI_WATCHDOG_MAX_FAILS failures, or if the driver reports no association,
 // WiFi is reconnected; after WIFI_WATCHDOG_MAX_RECONNECTS reconnects without recovery, restart.
 #define WIFI_WATCHDOG_INTERVAL_MS 30000
 #define WIFI_WATCHDOG_MAX_FAILS 3
@@ -2356,7 +2357,6 @@ void wifiWatchdogLoop() {
     }
 
     if (!activeWIFI || troubledWIFI || WiFi.status() != WL_CONNECTED) {
-        wifiWatchdogGatewayAnswers = false;
         wifiWatchdogFails = 0;
         return;
     }
@@ -2367,7 +2367,6 @@ void wifiWatchdogLoop() {
         Serial.printf("-->[WiFi] Watchdog: network unresponsive (associated: %d, failed gateway pings: %u, free heap: %u)\n",
                       associated, wifiWatchdogFails, ESP.getFreeHeap());
         wifiWatchdogFails = 0;
-        wifiWatchdogGatewayAnswers = false;
         if (++wifiWatchdogReconnects > WIFI_WATCHDOG_MAX_RECONNECTS) {
             Serial.println("-->[WiFi] Watchdog: reconnecting did not help, restarting");
             delay(100);
@@ -2392,7 +2391,8 @@ void wifiWatchdogLoop() {
         esp_ping_start(wifiWatchdogPing);
         wifiWatchdogPingStarted = millis();
     } else {
-        wifiWatchdogPing = nullptr;  // not enough heap for the ping task: try again next interval
+        wifiWatchdogPing = nullptr;
+        wifiWatchdogFails++;  // no heap left for the ping task: the web server cannot work either
     }
 }
 
