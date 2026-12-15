@@ -43,6 +43,8 @@ function displayServerStatusDot(show, colorClass = 'status-dot-cyan', title = ''
  * Checks the server connection periodically.
  */
 function checkServerConnection() {
+    if (document.hidden) return;  // hidden tabs do not ping the ESP32
+    if (typeof liveDataPollsServer !== 'undefined' && liveDataPollsServer) return;  // status page: /getLiveData sets canPingServer
     fetchWithTimeout('/pingServer', {}, 3000)
         .then(response => {
             canPingServer = response.ok;

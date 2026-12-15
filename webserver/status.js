@@ -48,51 +48,52 @@ function loadCaptivePortalStatusFromServer() {
             if (!response.ok) throw new Error('Response not OK: ' + response.status);
             return response.json();
         })
-        .then(data => {
-            console.log('Fetching data successful!');
-            // Update DOM with status data
-            if (data.captivePortalActive !== undefined) {
-                document.getElementById('captivePortalActive').textContent = data.captivePortalActive;
-            } else {
-                document.getElementById('captivePortalActiveItem').style.display = 'none';
-            }
-
-            if (data.timeCaptivePortalStarted !== undefined) {
-                document.getElementById('timeCaptivePortalStarted').textContent = data.timeCaptivePortalStarted;
-            } else {
-                document.getElementById('timeCaptivePortalStartedItem').style.display = 'none';
-            }
-
-            if (data.timeToWaitForCaptivePortal !== undefined) {
-                document.getElementById('timeToWaitForCaptivePortal').textContent = data.timeToWaitForCaptivePortal;
-            } else {
-                document.getElementById('timeToWaitForCaptivePortalItem').style.display = 'none';
-            }
-
-            if (data.captivePortalTimeLeft !== undefined && data.captivePortalActive) {
-                document.getElementById('captivePortalTimeLeft').textContent = data.captivePortalTimeLeft;
-            } else {
-                document.getElementById('captivePortalTimeLeftItem').style.display = 'none';
-            }
-
-            if (data.captivePortalDebug !== undefined) {
-                document.getElementById('captivePortalDebug').textContent = data.captivePortalDebug;
-            } else {
-                document.getElementById('captivePortalDebugItem').style.display = 'none';
-            }
-
-            if (data.relaxedSecurity !== undefined) {
-                document.getElementById('relaxedSecurity').textContent = data.relaxedSecurity;
-            } else {
-                document.getElementById('relaxedSecurityItem').style.display = 'none';
-            }
-
-        })
+        .then(applyCaptivePortalStatus)
         .catch(error => console.error('Error fetching status:', error));
 }
 
+// Updates the captive-portal items from /getCaptivePortalStatusAsJson or /getLiveData data
+function applyCaptivePortalStatus(data) {
+    if (data.captivePortalActive !== undefined) {
+        document.getElementById('captivePortalActive').textContent = data.captivePortalActive;
+    } else {
+        document.getElementById('captivePortalActiveItem').style.display = 'none';
+    }
+
+    if (data.timeCaptivePortalStarted !== undefined) {
+        document.getElementById('timeCaptivePortalStarted').textContent = data.timeCaptivePortalStarted;
+    } else {
+        document.getElementById('timeCaptivePortalStartedItem').style.display = 'none';
+    }
+
+    if (data.timeToWaitForCaptivePortal !== undefined) {
+        document.getElementById('timeToWaitForCaptivePortal').textContent = data.timeToWaitForCaptivePortal;
+    } else {
+        document.getElementById('timeToWaitForCaptivePortalItem').style.display = 'none';
+    }
+
+    if (data.captivePortalTimeLeft !== undefined && data.captivePortalActive) {
+        document.getElementById('captivePortalTimeLeft').textContent = data.captivePortalTimeLeft;
+    } else {
+        document.getElementById('captivePortalTimeLeftItem').style.display = 'none';
+    }
+
+    if (data.captivePortalDebug !== undefined) {
+        document.getElementById('captivePortalDebug').textContent = data.captivePortalDebug;
+    } else {
+        document.getElementById('captivePortalDebugItem').style.display = 'none';
+    }
+
+    if (data.relaxedSecurity !== undefined) {
+        document.getElementById('relaxedSecurity').textContent = data.relaxedSecurity;
+    } else {
+        document.getElementById('relaxedSecurityItem').style.display = 'none';
+    }
+}
+
 // Function to Fetch status data from /status endpoint and populate the form
-function loadStatusFromServer() {
+function loadStatusFromServer(retries) {
+    if (retries === undefined) retries = 3;
     fetchWithTimeout('/status', {}, 8000)
         .then(response => {
             if (!response.ok) throw new Error('Response not OK: ' + response.status);
@@ -190,7 +191,16 @@ function loadStatusFromServer() {
                 }
             });
         })
-        .catch(error => console.error('Error fetching status:', error));
+        .catch(error => {
+            // The ESP32 answers 503 while its heap is low (e.g. several tabs loading at once): retry
+            if (retries > 0) {
+                const delay = 1000 * Math.pow(2, 3 - retries); // 1 s, 2 s, 4 s
+                console.warn(`Status fetch failed, retrying in ${delay}ms... (${retries} left)`, error);
+                setTimeout(() => loadStatusFromServer(retries - 1), delay);
+                return;
+            }
+            console.error('Error fetching status:', error);
+        });
 }
 
 // function updateUptime(element, initialUptime) {
@@ -379,20 +389,63 @@ setInterval(function () {
     updateStatusClock();
 }, 1000);
 
-setInterval(function () {
-    // Sensor and heap data — polled every 5 s to avoid overloading the ESP32
+// On this page /getLiveData also tells whether the server is reachable, so serverStatusDot.js
+// does not send its own /pingServer.
+var liveDataPollsServer = true;
+
+// Firmware without /getLiveData (web assets newer than the firmware): one request per value
+function pollLiveDataLegacy() {
     fetchAndUpdateBatteryVoltage();
     fetchAndUpdateFreeHeap();
     fetchAndUpdateMinFreeHeap();
     fetchAndUpdateCO2Value();
     fetchAndUpdateTemperatureValue();
     fetchAndUpdateHumidityValue();
-}, 5000);
+    loadCaptivePortalStatusFromServer();
+}
+
+// Sensor, heap and captive-portal data in a single request
+function pollLiveData() {
+    fetchWithTimeout('/getLiveData', {}, 5000)
+        .then(response => {
+            if (response.status === 404) {
+                liveDataPollsServer = false;
+                pollLiveDataLegacy();
+                return null;
+            }
+            if (!response.ok) throw new Error('Response not OK: ' + response.status);
+            return response.json();
+        })
+        .then(data => {
+            canPingServer = true;
+            if (!data) return;
+            updateCO2Value(data.co2);
+            updateTemperatureValue(parseFloat(data.temp).toFixed(1));
+            updateHumidityValue(parseFloat(data.hum).toFixed(0));
+            updateBatteryVoltage(parseFloat(data.batteryVoltage).toFixed(2));
+            updateFreeHeap(data.freeHeap);
+            updateMinFreeHeap(data.minFreeHeap);
+            const maxAlloc = document.getElementById('maxAllocHeap');
+            if (maxAlloc) maxAlloc.textContent = data.maxAllocHeap;
+            applyCaptivePortalStatus(data);
+        })
+        .catch(error => {
+            console.error('Error fetching live data:', error);
+            canPingServer = false;
+            captivePortalActive = false;
+        });
+}
 
 setInterval(function () {
-    // Captive-portal / connectivity status — sufficient at 5 s
-    loadCaptivePortalStatusFromServer();
+    // Sensor, heap and captive-portal data — polled every 5 s to avoid overloading the ESP32.
+    // Hidden tabs do not poll.
+    if (document.hidden) return;
+    pollLiveData();
 }, 5000);
+
+document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) pollLiveData();  // refresh at once when the tab is shown again
+});
 
 /** Updates the real-time clock display on the status page using the stored timezone. */
 function updateStatusClock() {
@@ -413,10 +466,7 @@ function updateStatusClock() {
 
 window.onload = function () {
     // Initial fetch on load so data shows immediately without waiting for first interval
-    fetchAndUpdateBatteryVoltage();
-    fetchAndUpdateCO2Value();
-    fetchAndUpdateTemperatureValue();
-    fetchAndUpdateHumidityValue();
+    pollLiveData();
 };
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -429,7 +479,6 @@ document.addEventListener("DOMContentLoaded", function () {
         // Set initial values when the page loads
         loadStatusFromServer();
         displayVersion();
-        loadCaptivePortalStatusFromServer();
         getFeaturesAsJson().then(fillFeaturesFromServer);
         updateStatusClock(); // show clock immediately, don't wait 1s
     }
