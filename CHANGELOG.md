@@ -28,7 +28,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 - Longest `loop()` time and largest free heap block in the status page and MQTT, with Home Assistant discovery.
 - Notice in Preferences that Bluetooth slows down the web interface.
-- Web load test tools. (`tools/web_load_test/`)
 
 ### Changed
 - TFT_eSPI fonts that nothing used are no longer compiled, which frees about 18 KB of flash on TFT displays. (`platformio.ini`)
