@@ -338,6 +338,31 @@ uint64_t getReliableUptimeSeconds() {
     return (deepSleepData.uptimeMillis + millis()) / 1000;
 }
 
+// Longest loop() iteration in ms. Two independent readers, so one does not reset the other: the web UI
+// gets the maximum of the last 10-20 s and MQTT the maximum since its last publish.
+#define LOOP_METRICS_WINDOW_MS 10000
+uint32_t loopMaxMsWindow[2] = {0, 0};  // current and previous window
+uint32_t loopMaxMsMQTT = 0;
+
+void updateLoopMetrics() {  // called once per loop(): measures from one call to the next
+    static uint32_t lastCall = millis();
+    static uint32_t windowStart = lastCall;
+    uint32_t now = millis();
+    uint32_t elapsed = now - lastCall;
+    lastCall = now;
+    if (now - windowStart >= LOOP_METRICS_WINDOW_MS) {
+        windowStart = now;
+        loopMaxMsWindow[1] = loopMaxMsWindow[0];
+        loopMaxMsWindow[0] = 0;
+    }
+    if (elapsed > loopMaxMsWindow[0]) loopMaxMsWindow[0] = elapsed;
+    if (elapsed > loopMaxMsMQTT) loopMaxMsMQTT = elapsed;
+}
+
+uint32_t getLoopMaxMs() {
+    return max(loopMaxMsWindow[0], loopMaxMsWindow[1]);
+}
+
 String getReliableUptimeFormatted() {
     uint64_t totalMinutes = (deepSleepData.uptimeMillis + millis()) / 60000;
     uint64_t days = totalMinutes / 1440;
@@ -1144,6 +1169,7 @@ void loopOLD() {  // Only reached in HIGH PERFORMANCE MODE
 }
 
 void loop() {  // Old loop function. Not used anymore. Just for reference
+    updateLoopMetrics();
     bool showDebug = false;
     static unsigned long lastDotPrintTime = 0;
     if (!inMenu && (showDebug) && (millis() - lastDotPrintTime > 3000)) {

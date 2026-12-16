@@ -43,6 +43,21 @@ unsigned long webLastRequestAdmitted = 0;
 // load, but an unchanged asset now costs a bodiless 304 instead of a SPIFFS file response.
 String webAssetsETag;
 
+// Each SPIFFS file response holds ~13 KB until it is sent (4 KB file buffer, 2.9 KB send buffer, 5.8 KB
+// of lwIP send buffer): three at once, as in a first visit to any page, exhausted the heap. Files are
+// sent one at a time; meanwhile other file requests are paused, not rejected, because browsers do not
+// retry a <script> or <link> answered with 503. All of this is only touched from the async_tcp task.
+struct PendingWebAsset {
+    AsyncWebServerRequestPtr request;  // expires if the client disconnects while waiting
+    const char *spiffsPath;
+    const char *contentType;
+};
+#define WEB_MAX_PENDING_ASSETS 12
+PendingWebAsset webAssetsPending[WEB_MAX_PENDING_ASSETS];
+uint8_t webAssetsPendingCount = 0;
+AsyncWebServerRequest *webAssetInFlight = nullptr;
+unsigned long webAssetStarted = 0;
+
 #ifdef SUPPORT_TFT
 bool startScreenshotCaptureAsync();
 bool isScreenshotCaptureInProgress();
@@ -1063,6 +1078,7 @@ String getLiveDataAsJson() {
     doc["freeHeap"] = ESP.getFreeHeap();
     doc["minFreeHeap"] = ESP.getMinFreeHeap();
     doc["maxAllocHeap"] = ESP.getMaxAllocHeap();
+    doc["loopMaxMs"] = getLoopMaxMs();
     fillCaptivePortalStatus(doc);
     String output;
     serializeJson(doc, output);
@@ -1150,6 +1166,37 @@ const char *PARAM_INPUT_1 = "MeasurementInterval";
 const char *PARAM_INPUT_2 = "CalibrateCO2";
 const char *PARAM_INPUT_3 = "SetVRef";
 
+void sendNextPendingWebAsset();
+
+void sendGzippedFile(AsyncWebServerRequest *request, const char *spiffsPath, const char *contentType) {
+    webAssetInFlight = request;
+    webAssetStarted = millis();
+    request->onDisconnect([request]() {
+        if (webAssetInFlight == request) {
+            webAssetInFlight = nullptr;
+            sendNextPendingWebAsset();
+        }
+    });
+    AsyncWebServerResponse *response = request->beginResponse(SPIFFS, spiffsPath, contentType);
+    response->addHeader("Content-Encoding", "gzip");
+    response->addHeader("Cache-Control", "no-cache");
+    response->addHeader("ETag", webAssetsETag);
+    request->send(response);
+}
+
+void sendNextPendingWebAsset() {
+    while (webAssetsPendingCount > 0) {
+        PendingWebAsset next = webAssetsPending[0];
+        webAssetsPendingCount--;
+        for (uint8_t i = 0; i < webAssetsPendingCount; i++) webAssetsPending[i] = webAssetsPending[i + 1];
+        webAssetsPending[webAssetsPendingCount].request.reset();
+        if (auto request = next.request.lock()) {
+            sendGzippedFile(request.get(), next.spiffsPath, next.contentType);
+            return;
+        }
+    }
+}
+
 /**
  * Serves a gzip-compressed file from SPIFFS, checking Accept-Encoding first.
  * iOS Captive Network Assistant and other limited browsers do not declare
@@ -1167,11 +1214,15 @@ void serveGzippedFile(AsyncWebServerRequest *request, const char *spiffsPath, co
             request->send(response);
             return;
         }
-        AsyncWebServerResponse *response = request->beginResponse(SPIFFS, spiffsPath, contentType);
-        response->addHeader("Content-Encoding", "gzip");
-        response->addHeader("Cache-Control", "no-cache");
-        response->addHeader("ETag", webAssetsETag);
-        request->send(response);
+        // Files have their own queue: give back the in-flight slot taken by the middleware
+        request->onDisconnect(nullptr);
+        if (webRequestsInFlight > 0) webRequestsInFlight--;
+        // Do not wait forever for a transfer stuck on a dead connection
+        if (webAssetInFlight && millis() - webAssetStarted < 30000 && webAssetsPendingCount < WEB_MAX_PENDING_ASSETS) {
+            webAssetsPending[webAssetsPendingCount++] = {request->pause(), spiffsPath, contentType};
+        } else {
+            sendGzippedFile(request, spiffsPath, contentType);
+        }
     } else {
         // Client does not accept gzip (e.g. iOS CNA mini-browser) — serve fallback page
         String ip = WiFi.softAPIP().toString();
@@ -1212,8 +1263,14 @@ void initWebServer() {
             // A request destroyed without its disconnect callback would leave the count high
             // forever; with no admission for 10 s nothing can be in flight, so start over.
             if (webRequestsInFlight > 0 && millis() - webLastRequestAdmitted > 10000) webRequestsInFlight = 0;
-            if (webRequestsInFlight >= WEB_MAX_REQUESTS_IN_FLIGHT || ESP.getFreeHeap() < WEB_MIN_FREE_HEAP) {
+            uint32_t freeHeap = ESP.getFreeHeap();
+            bool isFile = (url == "/") || (url.indexOf('.') >= 0);  // queued in serveGzippedFile() instead
+            if ((!isFile && webRequestsInFlight >= WEB_MAX_REQUESTS_IN_FLIGHT) || freeHeap < WEB_MIN_FREE_HEAP) {
                 webRequestsRejectedBusy++;
+                if (freeHeap < WEB_MIN_FREE_HEAP / 2) {  // even building the 503 can fail, and a failed "new" aborts
+                    request->abort();
+                    return;
+                }
                 AsyncWebServerResponse *response = request->beginResponse(503, "text/plain", "Busy");
                 response->addHeader("Retry-After", "1");
                 request->send(response);
@@ -2270,8 +2327,9 @@ void wifiCaptivePortalLoop() {
 // the device no longer answers ARP/ICMP and no disconnect event is ever raised, so the normal
 // troubledWIFI path never runs. Every WIFI_WATCHDOG_INTERVAL_MS the gateway is pinged once; the
 // ping session lives only a few seconds, so its task stack is not held permanently. Failed probes
-// only count once the gateway has answered at least one ping on this connection (some routers
-// drop ICMP). After WIFI_WATCHDOG_MAX_FAILS failures, or if the driver reports no association,
+// only count once the gateway has answered at least one ping since boot (some routers drop ICMP). That
+// is remembered across reconnects; otherwise a reconnect that does not help disarms the watchdog and the
+// restart never comes. After WIFI_WATCHDOG_MAX_FAILS failures, or if the driver reports no association,
 // WiFi is reconnected; after WIFI_WATCHDOG_MAX_RECONNECTS reconnects without recovery, restart.
 #define WIFI_WATCHDOG_INTERVAL_MS 30000
 #define WIFI_WATCHDOG_MAX_FAILS 3
@@ -2314,7 +2372,6 @@ void wifiWatchdogLoop() {
     }
 
     if (!activeWIFI || troubledWIFI || WiFi.status() != WL_CONNECTED) {
-        wifiWatchdogGatewayAnswers = false;
         wifiWatchdogFails = 0;
         return;
     }
@@ -2325,7 +2382,6 @@ void wifiWatchdogLoop() {
         Serial.printf("-->[WiFi] Watchdog: network unresponsive (associated: %d, failed gateway pings: %u, free heap: %u)\n",
                       associated, wifiWatchdogFails, ESP.getFreeHeap());
         wifiWatchdogFails = 0;
-        wifiWatchdogGatewayAnswers = false;
         if (++wifiWatchdogReconnects > WIFI_WATCHDOG_MAX_RECONNECTS) {
             Serial.println("-->[WiFi] Watchdog: reconnecting did not help, restarting");
             delay(100);
@@ -2350,7 +2406,8 @@ void wifiWatchdogLoop() {
         esp_ping_start(wifiWatchdogPing);
         wifiWatchdogPingStarted = millis();
     } else {
-        wifiWatchdogPing = nullptr;  // not enough heap for the ping task: try again next interval
+        wifiWatchdogPing = nullptr;
+        wifiWatchdogFails++;  // no heap left for the ping task: the web server cannot work either
     }
 }
 
