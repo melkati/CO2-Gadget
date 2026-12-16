@@ -6,6 +6,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Security
+- **OTA routes ignored the `activeOTA` preference**: with OTA disabled, `/ota/upload` still wrote the firmware and made it the boot image, so it ran at the next restart. `/update` and `/ota/*` now answer 403 while `activeOTA` is off, the upload is discarded, and the OTA page says that updates are disabled. (`CO2_Gadget_WIFI.h`)
+
 ## [0.16.032-beta] - 2026-12-14
 
 ### Changed
