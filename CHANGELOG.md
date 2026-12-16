@@ -6,10 +6,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
+## [0.16.033-beta] - 2026-12-16
 
 ### Security
 - **OTA routes ignored the `activeOTA` preference**: with OTA disabled, `/ota/upload` still wrote the firmware and made it the boot image, so it ran at the next restart. `/update` and `/ota/*` now answer 403 while `activeOTA` is off, the upload is discarded, and the OTA page says that updates are disabled. (`CO2_Gadget_WIFI.h`)
+
+### Fixed
+- **Device left the network with several web tabs open**: simultaneous responses exhausted the heap. The web server limits the requests in progress, sends files one at a time, answers 503 (retried by the web UI) while the heap is low, and unchanged files are answered from the browser cache. With Bluetooth on, the web UI can still be slow or stop responding for a while. (`CO2_Gadget_WIFI.h`, `webserver/`)
+- **WiFi watchdog**: the gateway is pinged every 30 s. After 3 failures WiFi is reconnected, and after 2 reconnects that do not help the device restarts. (`CO2_Gadget_WIFI.h`)
+- **MQTT blocked the device for up to 60 s** with the network or the broker down. Messages due meanwhile are lost. (`CO2_Gadget_MQTT.h`)
+- **Panic when drawing the display with very little free heap**. (`CO2_Gadget_TFT.h`)
+- **Garbled characters in the web UI**: "CO₂", dashes, ellipses and the minus sign of the UTC offset. (`webserver/`)
+- **Web assets prebuild hook** never ran, so `data/` could be out of date. (`tools/prebuild_web_assets.py`)
+- **Firmware too big for `esp32dev_ST7789_240x320`**: the build now fails when `firmware.bin` does not fit its partition. (`tools/check_firmware_size.py`)
+
+### Added
+- Longest `loop()` time and largest free heap block in the status page and MQTT, with Home Assistant discovery.
+- Notice in Preferences that Bluetooth slows down the web interface.
+- Web load test tools. (`tools/web_load_test/`)
+
+### Changed
+- TFT_eSPI fonts that nothing used are no longer compiled, which frees about 18 KB of flash on TFT displays. (`platformio.ini`)
 
 ## [0.16.032-beta] - 2026-12-14
 
