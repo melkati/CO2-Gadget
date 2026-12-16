@@ -6,6 +6,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **Bluetooth notice in Preferences**: it blamed Bluetooth for the web interface not responding. Measurements on two boards show that Bluetooth only adds some latency and that the long stalls come from a congested WiFi channel, with Bluetooth on or off. (`webserver/preferences.html`)
+
 ## [0.16.033-beta] - 2026-12-16
 
 ### Security
@@ -23,7 +28,6 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 - Longest `loop()` time and largest free heap block in the status page and MQTT, with Home Assistant discovery.
 - Notice in Preferences that Bluetooth slows down the web interface.
-- Web load test tools. (`tools/web_load_test/`)
 
 ### Changed
 - TFT_eSPI fonts that nothing used are no longer compiled, which frees about 18 KB of flash on TFT displays. (`platformio.ini`)

@@ -6,9 +6,8 @@
 *.py
 !tools/check_firmware_size.py
 !tools/prebuild_web_assets.py
-!tools/web_load_test/*.py
-# Load test results: serial logs contain SSID, MAC and IP addresses
-tools/web_load_test/results/
+# Web load test tools and results (local only)
+tools/web_load_test/
 images
 Bootlogo
 platformio_extra_configs.ini
