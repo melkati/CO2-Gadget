@@ -10,6 +10,9 @@
 // clang-format on
 #ifdef SUPPORT_MQTT
 #include <PubSubClient.h>
+#include <lwip/dns.h>
+#include <lwip/sockets.h>
+#include <lwip/tcpip.h>
 
 // Forward declarations
 bool publishMQTTDiscovery(int qos);
@@ -17,53 +20,168 @@ void mqttClientLoop();
 
 // #define DEBUG_MQTT_SENDING
 
+// Discovery is sent one topic per loop(): all of them together do not fit in the TCP send buffer
+static uint8_t mqttDiscoveryNext = 0;   // Next topic to send
+static uint8_t mqttDiscoveryIndex = 0;  // Position in the list of publishMQTTDiscovery()
+
 char charPublish[20];
+
+// WiFiClient::write() waits up to 10 s per call when the send buffer is full, which happens when the network
+// goes down without closing the connection. This one never waits: the message is lost instead.
+class MQTTNetClient : public WiFiClient {
+   public:
+    using WiFiClient::write;
+
+    void adopt(int socketFd) { WiFiClient::operator=(WiFiClient(socketFd)); }
+
+    bool canSend() {  // true if at least half of the send buffer is free
+        if (!_connected) return false;
+        return socketWritable(fd());
+    }
+
+    size_t write(const uint8_t *buf, size_t size) override {
+        if (!_connected || fd() < 0) return 0;
+        int sent = send(fd(), buf, size, MSG_DONTWAIT);
+        if (sent == (int)size) return size;
+        // A message cut in half breaks the MQTT stream, so only a message not sent at all keeps the connection
+        if (sent >= 0 || (errno != EAGAIN && errno != ENOMEM)) stop();
+        return 0;
+    }
+
+    static bool socketWritable(int socketFd) {
+        fd_set writeSet;
+        struct timeval noWait = {0, 0};
+        FD_ZERO(&writeSet);
+        FD_SET(socketFd, &writeSet);
+        return select(socketFd + 1, NULL, &writeSet, NULL, &noWait) > 0;
+    }
+};
+
+MQTTNetClient espClient;
 PubSubClient mqttClient(espClient);
+
+#define MQTT_PORT 1883
+#define MQTT_TCP_TIMEOUT_MS 10000  // Does not block loop(). Long enough for lwIP to repeat a lost SYN (3 s)
+#define MQTT_REPLY_TIMEOUT_S 2     // Does block loop(): maximum wait for the broker reply once TCP is connected
+
+// The TCP connection to the broker is made in steps, one per loop(), because WiFiClient::connect() blocks for
+// 3 s if the broker does not answer and the DNS lookup for 14 s or more if the DNS server does not.
+enum MQTTConnectStep : uint8_t { MQTT_STEP_IDLE,
+                                 MQTT_STEP_DNS,
+                                 MQTT_STEP_TCP };
+static MQTTConnectStep mqttConnectStep = MQTT_STEP_IDLE;
+static int mqttConnectSocket = -1;
+static unsigned long mqttConnectStarted = 0;
+static String mqttConnectHost;  // Only changed when there is no DNS lookup in progress
+static ip_addr_t mqttConnectAddr;
+static volatile int8_t mqttDnsResult = 0;  // 0: pending, 1: found, -1: failed
+
+static void mqttDnsFound(const char *name, const ip_addr_t *addr, void *arg) {  // Runs in the lwIP task
+    if (addr) mqttConnectAddr = *addr;
+    mqttDnsResult = addr ? 1 : -1;
+}
+
+static void mqttDnsStart(void *arg) {  // Runs in the lwIP task
+    err_t err = dns_gethostbyname(mqttConnectHost.c_str(), &mqttConnectAddr, mqttDnsFound, NULL);
+    if (err != ERR_INPROGRESS) mqttDnsResult = (err == ERR_OK) ? 1 : -1;  // ERR_OK: IP address or cached name
+}
+
+static void mqttCloseConnectSocket() {
+    if (mqttConnectSocket >= 0) close(mqttConnectSocket);
+    mqttConnectSocket = -1;
+}
+
+// Returns 1 when espClient is connected to the broker, -1 if it failed and 0 while in progress
+static int8_t mqttTcpConnectLoop() {
+    if (mqttConnectStep == MQTT_STEP_IDLE) {
+        mqttConnectHost = mqttBroker;
+        mqttDnsResult = 0;
+        mqttConnectStep = MQTT_STEP_DNS;
+        if (tcpip_callback(mqttDnsStart, NULL) != ERR_OK) mqttDnsResult = -1;
+        return 0;
+    }
+
+    if (mqttConnectStep == MQTT_STEP_DNS) {
+        if (mqttDnsResult == 0) return 0;  // lwIP always ends the lookup, found or not
+        mqttConnectStep = MQTT_STEP_IDLE;
+        if (mqttConnectHost != mqttBroker) return 0;  // Broker changed meanwhile, start again
+        if (mqttDnsResult < 0) return -1;
+        mqttConnectSocket = socket(AF_INET, SOCK_STREAM, 0);
+        if (mqttConnectSocket < 0) return -1;
+        fcntl(mqttConnectSocket, F_SETFL, fcntl(mqttConnectSocket, F_GETFL, 0) | O_NONBLOCK);
+        struct sockaddr_in server = {};
+        server.sin_family = AF_INET;
+        server.sin_port = htons(MQTT_PORT);
+        server.sin_addr.s_addr = ip_2_ip4(&mqttConnectAddr)->addr;
+        if (connect(mqttConnectSocket, (struct sockaddr *)&server, sizeof(server)) < 0 && errno != EINPROGRESS) {
+            mqttCloseConnectSocket();
+            return -1;
+        }
+        mqttConnectStarted = millis();
+        mqttConnectStep = MQTT_STEP_TCP;
+        return 0;
+    }
+
+    // MQTT_STEP_TCP
+    if (!MQTTNetClient::socketWritable(mqttConnectSocket)) {
+        if (millis() - mqttConnectStarted < MQTT_TCP_TIMEOUT_MS) return 0;
+        mqttCloseConnectSocket();
+        mqttConnectStep = MQTT_STEP_IDLE;
+        return -1;
+    }
+    mqttConnectStep = MQTT_STEP_IDLE;
+    int socketError = 0;
+    socklen_t len = sizeof(socketError);
+    if (getsockopt(mqttConnectSocket, SOL_SOCKET, SO_ERROR, &socketError, &len) < 0 || socketError != 0) {
+        mqttCloseConnectSocket();
+        return -1;
+    }
+    espClient.adopt(mqttConnectSocket);  // espClient closes it from now on
+    mqttConnectSocket = -1;
+    return 1;
+}
 #endif
 
 void mqttReconnect() {
 #ifdef SUPPORT_MQTT
     static uint64_t timeStamp = 0;
-    uint16_t secondsBetweenRetries = 15;  // Keep trying to connect to MQTT broker for 3 minutes (12 times every 15 secs)
-    uint16_t maxMQTTmqttConnectionRetries = 2;
+    const uint16_t secondsBetweenRetries = 15;
+    const uint16_t maxMQTTConnectionRetries = 2;  // After this many failures in a row wait timeToRetryTroubledMQTT
     static uint16_t mqttConnectionRetries = 0;
-    if ((!troubledWIFI) && (!troubledMQTT)) {
-        if (millis() - timeStamp >= (secondsBetweenRetries * 1000)) {  // Max one try each secondsBetweenRetries*1000 seconds
-            timeStamp = millis();
-            String subscriptionTopic;
-            if (!mqttClient.connected()) {
-                Serial.printf("-->[MQTT] Attempting MQTT connection... ");
-                // Attempt to connect
-                if (mqttClient.connect((mqttClientId).c_str(), (mqttUser).c_str(), (mqttPass).c_str())) {
-                    Serial.printf("connected\n");
-                    Serial.print("-->[MQTT] rootTopic: ");
-                    Serial.println(rootTopic);
-                    // Subscribe
-                    subscriptionTopic = rootTopic + "/calibration";
-                    mqttClient.subscribe((subscriptionTopic).c_str());
-                    printf("-->[MQTT] Suscribing to: %s\n", subscriptionTopic.c_str());
-                    subscriptionTopic = rootTopic + "/ambientpressure";
-                    mqttClient.subscribe((subscriptionTopic).c_str());
-                    printf("-->[MQTT] Suscribing to: %s\n", subscriptionTopic.c_str());
-                    // Send discovery
-                    if (!mqttDiscoverySent) {
-                        Serial.printf("-->[MQTT] Connected to broker. Sending discovery...\n");
-                        publishMQTTDiscovery(0);
-                        mqttDiscoverySent = true;
-                    }
-                } else {
-                    ++mqttConnectionRetries;
-                    mqttClient.setSocketTimeout(2);  // Drop timeout to 2 secs for subsecuents tries
-                    Serial.printf(" not possible to connect to %s ", mqttBroker.c_str());
-                    Serial.printf("Connection status:  %d. (%d of %d retries)\n", mqttClient.state(), mqttConnectionRetries, maxMQTTmqttConnectionRetries);  // Possible States: https://pubsubclient.knolleary.net/api#state
-                    if (mqttConnectionRetries >= maxMQTTmqttConnectionRetries) {
-                        troubledMQTT = true;
-                        timeTroubledMQTT = millis();
-                        Serial.printf("-->[MQTT] Max retries to connect to MQTT broker reached, will try later...\n");
-                    }
-                }
-            }
-        }
+    if (troubledWIFI || troubledMQTT || mqttClient.connected()) return;
+
+    if (mqttConnectStep == MQTT_STEP_IDLE) {
+        if (millis() - timeStamp < (secondsBetweenRetries * 1000)) return;  // Max one try each secondsBetweenRetries
+        timeStamp = millis();
+        Serial.printf("-->[MQTT] Attempting MQTT connection...\n");
+    }
+
+    int8_t tcpResult = mqttTcpConnectLoop();
+    if (tcpResult == 0) return;  // Still in progress, continue on next loop
+
+    if (tcpResult > 0) mqttClient.setSocketTimeout(MQTT_REPLY_TIMEOUT_S);
+    // espClient is already connected, so this only waits for the reply of the broker
+    if (tcpResult > 0 && mqttClient.connect((mqttClientId).c_str(), (mqttUser).c_str(), (mqttPass).c_str())) {
+        mqttConnectionRetries = 0;
+        mqttDiscoveryNext = 0;  // If discovery was cut by a disconnection, send all of it again
+        Serial.printf("-->[MQTT] Connected. rootTopic: %s\n", rootTopic.c_str());
+        String subscriptionTopic = rootTopic + "/calibration";
+        mqttClient.subscribe((subscriptionTopic).c_str());
+        printf("-->[MQTT] Suscribing to: %s\n", subscriptionTopic.c_str());
+        subscriptionTopic = rootTopic + "/ambientpressure";
+        mqttClient.subscribe((subscriptionTopic).c_str());
+        printf("-->[MQTT] Suscribing to: %s\n", subscriptionTopic.c_str());
+        return;
+    }
+
+    ++mqttConnectionRetries;
+    // Possible States: https://pubsubclient.knolleary.net/api#state
+    Serial.printf("-->[MQTT] Not possible to connect to %s. Connection status: %d. (%d of %d retries)\n", mqttBroker.c_str(),
+                  tcpResult < 0 ? MQTT_CONNECT_FAILED : mqttClient.state(), mqttConnectionRetries, maxMQTTConnectionRetries);
+    if (mqttConnectionRetries >= maxMQTTConnectionRetries) {
+        troubledMQTT = true;
+        timeTroubledMQTT = millis();
+        Serial.printf("-->[MQTT] Max retries to connect to MQTT broker reached, will try later...\n");
     }
 #endif
 }
@@ -204,6 +322,8 @@ String getMQTTDiscoveryDeviceName() {
 bool sendMQTTDiscoveryTopic(String deviceClass, String stateClass, String entityCategory,
                             String group, String field, String name, String icon, String unit,
                             int qos) {
+    if (mqttDiscoveryIndex++ != mqttDiscoveryNext) return true;  // Already sent or not its turn yet
+
     String version = String(CO2_GADGET_VERSION) + String(CO2_GADGET_REV) + " (" + String(FLAVOUR) + ")";
     String hw_version = String(FLAVOUR);
 
@@ -273,6 +393,7 @@ bool sendMQTTDiscoveryTopic(String deviceClass, String stateClass, String entity
     return true;
 }
 
+// Sends the next discovery topic. Sets mqttDiscoverySent after the last one
 bool publishMQTTDiscovery(int qos) {
 #ifdef SUPPORT_MQTT
     bool allSendsSuccessed = false;
@@ -281,6 +402,8 @@ bool publishMQTTDiscovery(int qos) {
         Serial.println("-->[MQTT] Unable to send MQTT Discovery Topics, we are not connected to the MQTT broker!");
         return false;
     }
+    if (!espClient.canSend()) return false;  // Try again on next loop
+    mqttDiscoveryIndex = 0;
 
     // clang-format off
     // TO-DO: Add MAC Address, Hostname, IP and Status to discovery. Don't know why they are not working (home assistant doesn't show them)
@@ -312,8 +435,11 @@ bool publishMQTTDiscovery(int qos) {
     // allSendsSuccessed |= sendMQTTDiscoveryTopic("",              "",                  "",                 "",      "problem",     "Problem",              "alert-outline",            "",         qos);  // Special binary sensor which is based on error topic
     // clang-format on
 
-    Serial.println("-->[MQTT] Successfully published all MQTT Discovery topics");
-    delay(10);
+    if (++mqttDiscoveryNext >= mqttDiscoveryIndex) {
+        mqttDiscoveryNext = 0;
+        mqttDiscoverySent = true;
+        Serial.println("-->[MQTT] Successfully published all MQTT Discovery topics");
+    }
     return allSendsSuccessed;
 #endif
 }
@@ -328,8 +454,12 @@ void initMQTT() {
         if (mqttClient.connected()) {
             mqttClient.disconnect();
         }
+        if (mqttConnectStep == MQTT_STEP_TCP) {  // The broker may have changed
+            mqttCloseConnectSocket();
+            mqttConnectStep = MQTT_STEP_IDLE;
+        }
         Serial.printf("-->[MQTT] Initializing MQTT to broker IP: %s\n", mqttBroker.c_str());
-        mqttClient.setServer(mqttBroker.c_str(), 1883);
+        mqttClient.setServer(mqttBroker.c_str(), MQTT_PORT);
         mqttClient.setCallback(callbackMQTT);
         mqttClient.setBufferSize(1024);
 
@@ -403,6 +533,7 @@ void publishMeasurementsMQTT() {
 void publishMQTT(bool forcePublish = false) {
 #ifdef SUPPORT_MQTT
     if (activeMQTT && !troubledMQTT && !troubledWIFI && (WiFi.status() == WL_CONNECTED) && mqttClient.connected()) {
+        if (!espClient.canSend()) return;  // Previous data not delivered yet, try again with the next reading
         if (!forcePublish && !thresholdsManager.evaluateThresholds(MQTT_SEND, co2, temp, hum)) return;
         if ((forcePublish) || ((millis() - lastTimeMQTTPublished >= timeBetweenMQTTPublish * 1000) || (millis() - lastTimeMQTTPublished >= timeToKeepAliveMQTT * 1000) || (lastTimeMQTTPublished == 0))) {
             publishMeasurementsMQTT();
@@ -430,9 +561,7 @@ void mqttClientLoop() {
     }
 
     if (activeMQTT && !mqttDiscoverySent && !troubledMQTT && !troubledWIFI && (WiFi.status() == WL_CONNECTED) && mqttClient.connected()) {
-        // Serial.printf("-->[MQTT] Connected to broker. Sending discovery...\n");
         publishMQTTDiscovery(0);
-        mqttDiscoverySent = true;
     }
 #endif
 }

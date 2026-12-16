@@ -18,7 +18,6 @@
 DNSServer dnsServer;
 #endif
 
-WiFiClient espClient;
 AsyncWebServer server(80);
 
 // Below this free heap the web server answers 503 instead of handling the request, so a burst of
