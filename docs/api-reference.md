@@ -201,7 +201,7 @@ These are HTML pages served from SPIFFS (gzipped, with iOS fallback):
 | `/calibration.html` | Live CO₂ readings and FRC calibration form |
 | `/charts.html` | Historical data with interactive Chart.js graphs, CSV/JSON export |
 | `/low_power.html` | Deep sleep threshold configuration (4-tab interface) |
-| `/ota.html` | OTA firmware upload (linked from Preferences → Maintenance) |
+| `/ota.html` | OTA firmware upload (linked from Preferences → Maintenance). `/update` and `/ota/*` answer `403` while OTA is off (device menu: WIFI Config → OTA Enable) |
 
 All pages support dark/light mode (auto-detected + manual toggle, persisted in `localStorage`).
 

@@ -2144,6 +2144,22 @@ bool connectToWiFi() {
 
 void initOTA() {
 #ifdef SUPPORT_OTA
+    // While activeOTA is off these handlers take the OTA URLs before ElegantOTA sees them. This must
+    // not be done in a middleware: those run after the body was received, with the image already
+    // written and set as the boot one. The filter is evaluated on every request, so a change of the
+    // preference applies at once. ota.html shows this answer in its iframe.
+    static bool otaGuardAdded = false;  // initOTA() runs again on WiFi changes
+    if (!otaGuardAdded) {
+        otaGuardAdded = true;
+        for (const char *uri : {"/update", "/ota"}) {  // each one also matches its subpaths
+            server.on(uri, HTTP_ANY, [](AsyncWebServerRequest *request) {
+                request->send(403, "text/html",
+                              "<body style='font-family:sans-serif;text-align:center;padding:2em'>"
+                              "<h2>OTA updates are disabled</h2>"
+                              "<p>Enable them in the device menu: WIFI Config &gt; OTA Enable</p>");
+            }).setFilter([](AsyncWebServerRequest *request) { return !activeOTA; });
+        }
+    }
     ElegantOTA.begin(&server);
     Serial.println("-->[WiFi] OTA ready");
 #endif
