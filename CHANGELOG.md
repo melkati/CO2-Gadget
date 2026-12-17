@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **TFT showed "°F°C" with Fahrenheit selected** (#317): only the selected unit is shown now, and a trailing space overwrites leftover characters when the text gets shorter. (`CO2_Gadget_TFT.h`)
+
 ### Changed
 - **Bluetooth notice in Preferences**: it blamed Bluetooth for the web interface not responding. Measurements on two boards show that Bluetooth only adds some latency and that the long stalls come from a congested WiFi channel, with Bluetooth on or off. (`webserver/preferences.html`)
 
