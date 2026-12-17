@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Fixed
+- **ESP32-S3 (native USB): the COM port vanished on every deep sleep** (#318), which filled the PC's device manager with connect/disconnect noise and broke the serial monitor and uploads. While a USB host (a PC) is connected the device now stays awake instead of sleeping, and goes back to deep sleep once it is unplugged. A charger, power bank or battery is not a host, so battery behaviour is unchanged. Other boards are not affected. To test deep sleep with the PC connected, build with `-DDEEP_SLEEP_EVEN_WITH_USB`. (`CO2_Gadget_DeepSleep.h`)
 - **TFT showed "°F°C" with Fahrenheit selected** (#317): only the selected unit is shown now, and a trailing space overwrites leftover characters when the text gets shorter. (`CO2_Gadget_TFT.h`)
 
 ### Changed
