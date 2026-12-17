@@ -26,6 +26,8 @@ const float voltageDividerRatio = (voltageDividerR1Ohms + voltageDividerR2Ohms) 
 
 #include <Battery.h>
 
+bool isUsbHostConnected();  // Defined in CO2_Gadget_DeepSleep.h (included later)
+
 Battery battery(batteryDischargedMillivolts, batteryFullyChargedMillivolts, ADC_BATTERY_PIN);
 
 void initBattery() {
@@ -49,7 +51,11 @@ void readBatteryVoltage() {
 
         // If battery voltage is more than 6% of the fully charged battery voltage (~4.45V) or if battery voltage is less
         // than 1V (no battery connected to sense pin), then assume that the device is working on external power.
-        if (!hasBattery) {
+        // A USB host (ESP32-S3 with native USB) is a positive sign of external power, whatever the
+        // voltage reads: a LiPo charger limits it to ~4.2 V, which looks like battery power. No host
+        // proves nothing (a wall charger or power bank sends no SOF), so the voltage criterion stays.
+        // Boards without native USB always get false here and keep the voltage logic unchanged.
+        if (!hasBattery || isUsbHostConnected()) {
             workingOnExternalPower = true;
         } else {
             const float workingOnExternalPowerThreshold = batteryFullyChargedMillivolts * 1.06 / 1000;
