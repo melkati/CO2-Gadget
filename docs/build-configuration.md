@@ -21,6 +21,7 @@ Define these in `platformio.ini` under `[features]` → `build_flags`. Comment o
 | `SUPPORT_MQTT_DISCOVERY` | ON | Home Assistant auto-discovery via MQTT |
 | `SUPPORT_OTA` | ON | Over-the-air firmware updates via ElegantOTA |
 | `SUPPORT_LOW_POWER` | ON | Deep sleep / low power mode support |
+| `DEEP_SLEEP_EVEN_WITH_USB` | **OFF** | ESP32-S3 with native USB only. By default the device does not deep sleep while a PC is connected (deep sleep makes the COM port vanish). Enable it to test low power with the PC connected. |
 | `SUPPORT_CIRCULAR_BUFFER` | ON | In-memory rolling data buffer for web charts |
 | `SUPPORT_TFT` | Board-specific | TFT color display (ST7789, ST7735) |
 | `SUPPORT_OLED` | Board-specific | OLED display (SSH1106, SSD1306) |

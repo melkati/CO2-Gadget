@@ -366,6 +366,36 @@ void prepareServicesForDeepSleep() {
     }
 }
 
+/**
+ * True when a USB host (a PC) is actively talking to the board's native USB port.
+ *
+ * Only available on ESP32-S3 boards using the built-in USB Serial/JTAG (HWCDC) as
+ * Serial. It relies on the SOF (start-of-frame) packets that a host sends every 1 ms,
+ * so a plain charger, power bank or battery never counts as a host. Every other
+ * board (USB-UART bridge) has no way to know and always returns false.
+ */
+bool isUsbHostConnected() {
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT && (ARDUINO_USB_MODE == 1)
+    return HWCDC::isPlugged();
+#else
+    return false;
+#endif
+}
+
+/**
+ * Deep sleep powers the native USB peripheral off, so the COM port disappears from the
+ * PC on every cycle (device-manager noise, broken serial monitor and uploads). While a
+ * USB host is connected we therefore stay awake instead of sleeping.
+ * Build with -DDEEP_SLEEP_EVEN_WITH_USB to disable this and test low power over USB.
+ */
+bool usbHostPreventsDeepSleep() {
+#if defined(DEEP_SLEEP_EVEN_WITH_USB)
+    return false;
+#else
+    return isUsbHostConnected();
+#endif
+}
+
 void toDeepSleep() {
 #ifdef SUPPORT_EINK
 // display.hibernate();
@@ -1167,6 +1197,15 @@ void handleWakeupCauseOnWake(esp_sleep_wakeup_cause_t wakeupCause) {
             Serial.println("-->[DEEP] Wakeup caused by timer");
 #endif
             fromDeepSleepTimer();
+            if (usbHostPreventsDeepSleep()) {
+                // A PC is attached: keep the USB port alive instead of sleeping. This minimal
+                // wake path has no full initialization, so reboot into the regular start-up,
+                // which stays awake (interactive) and re-checks the USB host before sleeping.
+                Serial.println("-->[DEEP] USB host connected: staying awake instead of deep sleep (rebooting into interactive mode)");
+                Serial.flush();
+                delay(50);
+                ESP.restart();
+            }
 #if defined(SUPPORT_TFT)
             // For TFT displays, explicitly turn off the display before deep sleep.
             // turnOffDisplay() shuts down the backlight IC; TFT_POWER_ON_BATTERY is
@@ -1297,6 +1336,16 @@ void deepSleepLoop() {
 #endif
 
         if (millis() - startTimerToDeepSleep >= deepSleepData.waitToGoDeepSleepOn1stBoot * 1000) {
+            if (usbHostPreventsDeepSleep()) {
+                // Keep the display and the USB port as they are and check again later.
+                static bool usbStayAwakeLogged = false;
+                if (!usbStayAwakeLogged) {
+                    Serial.println("-->[DEEP] USB host connected: deep sleep postponed while it stays connected");
+                    usbStayAwakeLogged = true;
+                }
+                restartTimerToDeepSleep();
+                return;
+            }
 #if defined(SUPPORT_TFT) || defined(SUPPORT_OLED) || defined(SUPPORT_EINK)
 #if defined(SUPPORT_TFT)
             turnOffDisplay();
