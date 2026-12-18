@@ -14,7 +14,7 @@
 | `/readCO2` | Current CO₂ in PPM | `892` |
 | `/readTemperature` | Current temperature (°C) | `24.5` |
 | `/readHumidity` | Current relative humidity (%) | `45.2` |
-| `/readBatteryVoltage` | Battery voltage (mV) | `4100` |
+| `/readBatteryVoltage` | Battery voltage (V) | `4.10` |
 
 **Note:** Temperature is always in Celsius regardless of display unit setting.
 
@@ -29,8 +29,16 @@
 | `/getFeaturesAsJson` | JSON: enabled features as boolean flags |
 | `/getFreeHeap` | Free heap memory in bytes |
 | `/getMinFreeHeap` | Minimum free heap since boot |
+| `/getMaxAllocHeap` | Largest contiguous free heap block in bytes |
+| `/getLiveData` | Single-request JSON polling payload used by `status.html` (`co2`, `temp`, `maxAllocHeap`, `loopMaxMs`, heap and captive portal fields) |
+| `/getCaptivePortalStatusAsJson` | JSON with current captive portal state and remaining timeout |
+| `/getWifiNetworksAsJson` | JSON list of visible 2.4 GHz WiFi networks |
 | `/getMeasurementInterval` | Current measurement interval in seconds |
 | `/pingServer` | `"pong"` |
+
+### Concurrency & Heap Protection
+- Concurrent requests are capped at `WEB_MAX_REQUESTS_IN_FLIGHT` (default `3`), and static `.gz` assets are serialized one at a time.
+- When free heap drops below `WEB_MIN_FREE_HEAP`, the server responds with `503 Busy` and `Retry-After: 1` (retried automatically by the web UI).
 
 ### `/status` example response:
 ```json
@@ -169,11 +177,11 @@ Calibration warm-up progress is preserved across deep sleep cycles.
 
 | Endpoint | Description |
 |---|---|
-| `GET /screenshot` | Returns PNG image of current TFT display content |
-| `POST /api/screenshot/start` | Initiate screenshot capture |
+| `GET /screenshot` | Returns an interactive HTML page that triggers async capture and previews/downloads `/screenshot.bmp` |
+| `POST / GET /api/screenshot/start` | Initiate screenshot capture |
 | `GET /api/screenshot/status` | Returns JSON with progress (0–100%) |
-| `POST /api/screenshot/reset` | Cancel screenshot capture |
-| `GET /screenshot.bmp` | Legacy BMP format (deprecated) |
+| `POST / GET /api/screenshot/reset` | Cancel screenshot capture |
+| `GET /screenshot.bmp` | Returns the captured BMP image from SPIFFS |
 
 **Note:** `readPixel()` on TDISPLAY_S3 (8-bit parallel) produces ~290 colors — a hardware limitation.
 
@@ -197,9 +205,9 @@ These are HTML pages served from SPIFFS (gzipped, with iOS fallback):
 |---|---|
 | `/` or `/index.html` | Real-time CO₂/temperature/humidity dashboard |
 | `/preferences.html` | Full device settings (gear icon in navbar) |
-| `/status.html` | System status with colored feature badges |
+| `/status.html` | System status with colored feature badges, `freeHeap`, Largest Free Block, and Max Loop Time |
 | `/calibration.html` | Live CO₂ readings and FRC calibration form |
-| `/charts.html` | Historical data with interactive Chart.js graphs, CSV/JSON export |
+| `/charts.html` | Historical data with interactive Highcharts graphs and CSV/JSON/PNG/SVG export |
 | `/low_power.html` | Deep sleep threshold configuration (4-tab interface) |
 | `/ota.html` | OTA firmware upload (linked from Preferences → Maintenance). `/update` and `/ota/*` answer `403` while OTA is off (device menu: WIFI Config → OTA Enable) |
 
@@ -215,7 +223,7 @@ All pages support dark/light mode (auto-detected + manual toggle, persisted in `
 | `/preferences.js` | `application/javascript` | Device settings page |
 | `/status.js` | `application/javascript` | System status page |
 | `/calibration.js` | `application/javascript` | CO₂ calibration page |
-| `/charts.js` | `application/javascript` | Historical charts with Chart.js |
+| `/charts.js` | `application/javascript` | Historical charts with Highcharts |
 | `/low_power.js` | `application/javascript` | Deep sleep threshold config |
 | `/ota.js` | `application/javascript` | OTA firmware upload |
 | `/style.css` | `text/css` | Apple-inspired design system |
