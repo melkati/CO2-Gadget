@@ -27,7 +27,7 @@
 
 This repository is primarily aimed at **developers and advanced users**. If you're an end user looking to install the firmware on your device, visit the [CO2 Gadget page](https://emariete.com/medidor-co2-gadget/) for pre-built binaries, one-click browser installation, and detailed guides — no compilation required.
 
-> 📚 **Guides available**: [WiFi](https://emariete.com/co2-gadget-guia-wifi/), [MQTT & Home Assistant](https://emariete.com/co2-gadget-guia-mqtt/), [BLE/MyAmbiance](https://emariete.com/co2-gadget-guia-ble/), [ESP-NOW](https://emariete.com/co2-gadget-guia-espnow/), [Low Power](https://emariete.com/co2-gadget-guia-low-power/), [Calibration](https://emariete.com/co2-gadget-guia-calibracion/), [Outputs](https://emariete.com/co2-gadget-guia-salidas/), [Web UI](https://emariete.com/co2-gadget-guia-web/), [Sensors](https://emariete.com/co2-gadget-guia-sensores/), [Installation](https://emariete.com/co2-gadget-instalacion/) (Spanish, English coming soon).
+> 📚 **Guides available**: [WiFi](https://emariete.com/co2-gadget-guia-wifi/), [MQTT & Home Assistant](https://emariete.com/co2-gadget-guia-mqtt/), [BTHome v2](https://emariete.com/co2-gadget-guia-bthome/), [BLE](https://emariete.com/co2-gadget-guia-ble/), [MyAmbience](https://emariete.com/co2-gadget-guia-myambiance/), [ESP-NOW](https://emariete.com/co2-gadget-guia-espnow/), [Low Power](https://emariete.com/co2-gadget-guia-low-power/), [Menu](https://emariete.com/co2-gadget-guia-menu/), [Calibration](https://emariete.com/co2-gadget-guia-calibracion/), [Outputs](https://emariete.com/co2-gadget-guia-salidas/), [Web UI](https://emariete.com/co2-gadget-guia-web/), [Sensors](https://emariete.com/co2-gadget-guia-sensores/), [Installation](https://emariete.com/co2-gadget-instalacion/), [Migration](https://emariete.com/co2-gadget-guia-migracion/), [FAQ](https://emariete.com/co2-gadget-guia-faq/) (Spanish, English coming soon).
 
 <p align="center">
   <img src="https://github.com/melkati/CO2-Gadget/assets/11509521/6d577770-b83c-4f3e-9c87-a00ac28ae72c" width="600" alt="CO2 Gadget on TTGO T-Display">
@@ -54,7 +54,7 @@ Premium web UI hosted directly on the ESP32 with:
 - **Dark/light mode** with system preference auto-detection and manual toggle (persisted via `localStorage`)
 - **Responsive design** — hamburger nav on mobile, fluid layout on desktop
 - **Card-based layout** with subtle shadows, rounded corners, and Apple-style typography
-- **Interactive charts page** — historical CO₂/temperature/humidity data with date filtering and CSV/JSON export (powered by Chart.js)
+- **Interactive charts page** — historical CO₂/temperature/humidity data with date filtering and CSV/JSON/PNG/SVG export (powered by Highcharts)
 - **Dedicated calibration page** — live CO₂ readings with Forced Re-Calibration (FRC) form
 - **Low Power configuration page** — 4-tab interface for Display, Bluetooth, MQTT, and ESP-NOW thresholds
 - **Status page** with colored feature badges, RSSI, uptime, and real-time sensor values
@@ -83,8 +83,8 @@ Two power modes, switchable at runtime without reboot:
 | Protocol | Function |
 |---|---|
 | **WiFi** | Web server (REST API), MQTT, OTA updates, Captive Portal |
-| **BLE** | Sensirion MyAmbiance App (iOS/Android) — real-time data, history download, WiFi configuration, SCD4x calibration |
-| **BTHome v2** | Home Assistant BLE auto-discovery — zero-config, no MQTT/WiFi needed. Encrypted (AES-CCM), wake-aware, 10 selectable measurements with smart byte-budget. Independently togglable from Sensirion MyAmbiance. |
+| **BLE** | Sensirion MyAmbience App (iOS/Android) — real-time data, history download, WiFi configuration, SCD4x calibration |
+| **BTHome v2** | Home Assistant BLE auto-discovery — zero-config, no MQTT/WiFi needed. Encrypted (AES-CCM), wake-aware, 10 selectable measurements with smart byte-budget. Independently togglable from Sensirion MyAmbience. |
 | **MQTT** | Publish measurements, battery, alarms; receive remote commands; Home Assistant Discovery (auto-config) |
 | **ESP-NOW** | Long-range, low-power Espressif protocol for mesh/gateway setups |
 | **HTTP/REST** | Full web API for configuration, sensor data, system status |
@@ -95,7 +95,7 @@ Two power modes, switchable at runtime without reboot:
 - **On-screen menu** — full device configuration via push buttons (TFT/OLED/E-Ink)
 - **Web-based management** — all settings configurable from any browser
 - **Serial console** — text-based menu over USB
-- **BLE configuration** — WiFi credentials and calibration from MyAmbiance App
+- **BLE configuration** — WiFi credentials and calibration from MyAmbience App
 - **MQTT remote commands** — calibration and pressure settings over the air
 - **ThresholdManager library** — NVS-persisted thresholds (absolute + percentage) for CO₂, temperature, humidity; gates MQTT/BLE/ESP-NOW publishing to save bandwidth and power
 
@@ -120,7 +120,7 @@ Two power modes, switchable at runtime without reboot:
 
 ### 📈 Data Logging
 - **Circular buffer** — in-memory data history for web charts (configurable capacity up to 1440 samples)
-- **BLE history** — downloadable via MyAmbiance App to smartphone (configurable interval)
+- **BLE history** — downloadable via MyAmbience App to smartphone (configurable interval)
 - **CSV/JSON export** — from the web Charts page
 - **Configurable intervals** — measurement, sampling, history, and MQTT publish intervals independently configurable
 - **Accumulated uptime** — retained across deep sleep cycles (not reset on wake)
@@ -140,7 +140,7 @@ The project supports multiple ESP32 boards with pre-configured GPIO mappings. Ad
 | **TDISPLAY_S3** | ESP32-S3 | TFT 320×170 (ST7789) | USB CDC, PSRAM, DW8904 backlight IC |
 | **esp32dev** | ESP32 | None | Generic dev board, headless operation |
 | **esp32dev_OLED** | ESP32 | OLED 128×64 (SSH1106) | Generic board with I2C OLED |
-| **esp32dev-ST7789_240x320** | ESP32 | TFT 240×320 (ST7789) | Larger TFT on dev board |
+| **esp32dev_ST7789_240x320** | ESP32 | TFT 240×320 (ST7789) | Larger TFT on dev board |
 | **ttgo-t5-EINKBOARDGDEM0213B74** | ESP32 | E-Ink 2.13″ (GDEM0213B74) | LilyGO T5 variant |
 | **ttgo-t5-EINKBOARDDEPG0213BN** | ESP32 | E-Ink 2.13″ (DEPG0213BN) | LilyGO T5 with DEPG0213BN |
 | **ttgo-t5-EINKBOARDGDEW0213M21** | ESP32 | E-Ink 2.13″ (GDEW0213M21) | LilyGO T5 with GDEW0213M21 |
@@ -158,7 +158,7 @@ The project supports multiple ESP32 boards with pre-configured GPIO mappings. Ad
 | TDISPLAY_S3 | 18/17 | 43/44 | 14/0 | 3 | 1 | 4 | 16 | 2 |
 | esp32dev_OLED | 17/16 | 21/22 | 15/0 | 32 | 33 | 34 | 26 | 2 |
 | esp32dev | 17/16 | 21/22 | 15/0 | 32 | 33 | 34 | 26 | 2 |
-| esp32dev-ST7789_240x320 | 17/16 | 21/22 | 19/0 | 32 | 33 | 34 | 26 | 2 |
+| esp32dev_ST7789_240x320 | 17/16 | 21/22 | 19/0 | 32 | 33 | 34 | 26 | 2 |
 | ttgo-t5-* (E-Ink) | 15/14 | 21/22 | -1/-1 | 32 | 33 | 35 | 26 | 2 |
 | ttgo-t7-* (E-Ink) | 15/14 | 21/22 | -1/-1 | 32 | 33 | 35 | 26 | 2 |
 | ttgo-t7-WEACT_* (E-Ink) | 15/14 | 21/22 | -1/-1 | 32 | 33 | 35 | 26 | 2 |
@@ -306,7 +306,7 @@ Once connected to WiFi, open the device's IP address in any browser. The interfa
 
 ## 📱 Mobile App (BLE)
 
-CO2-Gadget works with the **Sensirion MyAmbiance** app for iOS and Android:
+CO2-Gadget works with the **Sensirion MyAmbience** app for iOS and Android:
 - Real-time CO₂, temperature, and humidity visualization
 - Historical data charts and download to phone
 - WiFi configuration via BLE
@@ -323,7 +323,7 @@ auto-discovers — no MQTT, no WiFi, no cloud.
 - **Optional AES-CCM encryption** with auto-generated bind key, configurable via Web UI
   (Reveal/Copy/Regenerate) and serial menu
 - **Low-power-aware**: PM omitted on deep sleep; pressure on wake requires opt-in build flag
-- **Fully independent** from Sensirion MyAmbiance — both can be active simultaneously
+- **Fully independent** from Sensirion MyAmbience — both can be active simultaneously
 
 ---
 
@@ -344,7 +344,7 @@ CO2-Gadget/
 ├── CO2_Gadget_Buttons.h        # Push button handling (Button2 library)
 ├── CO2_Gadget_WIFI.h           # WiFi + Web server + REST API + Captive Portal
 ├── CO2_Gadget_Improv.h         # Improv WiFi serial configuration
-├── CO2_Gadget_BLE.h            # BLE (Sensirion MyAmbiance App)
+├── CO2_Gadget_BLE.h            # BLE (Sensirion MyAmbience App)
 ├── CO2_Gadget_BTHome.h         # BTHome v2 BLE advertising (encoding, encryption, budget)
 ├── CO2_Gadget_MQTT.h           # MQTT client + Home Assistant Discovery
 ├── CO2_Gadget_ESP-NOW.h        # ESP-NOW communication
@@ -373,7 +373,7 @@ Edit `platformio.ini` under the `[features]` section. Comment or uncomment any l
 ```ini
 [features]
 build_flags =
-    -DSUPPORT_BLE              ; BLE / MyAmbiance App
+    -DSUPPORT_BLE              ; BLE / MyAmbience App
     -DSUPPORT_BTHOME_BLE       ; BTHome v2 BLE advertisements for Home Assistant
     -DSUPPORT_BUZZER           ; Piezo buzzer
     ; -DSUPPORT_ESPNOW         ; ESP-NOW (comment to disable)
