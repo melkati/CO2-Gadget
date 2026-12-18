@@ -73,6 +73,8 @@ Two power modes, switchable at runtime without reboot:
   - Automatic display off on battery with configurable timeout
   - Wake display on CO₂ alert when crossing the warning threshold
 - **TDISPLAY_S3 deep sleep** validated with ESP32-S3 deep sleep support
+- **ESP32-S3 with native USB** — stays awake while a PC is connected (the COM port does not vanish) and sleeps again once unplugged; a charger, power bank or battery does not keep it awake
+- **External power detection** — from the battery voltage, plus the USB host on ESP32-S3 with native USB (a PC always counts as external power)
 - **TTGO T-Display power sequencing** optimized for minimal deep sleep current
 - **RTC memory corruption workaround** — wake flags reloaded from NVS on every wake cycle
 

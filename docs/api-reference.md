@@ -75,7 +75,7 @@ Sets a single preference and applies it immediately where possible.
 | `CalibrateCO2` | 400–2000 | Forced Re-Calibration target (PPM) |
 | `Brightness` | 0–255 | Display brightness |
 | `TimeToOff` | 0–3600 | Display auto-off timeout (seconds, 0=always on) |
-| `OffOnUSB` | true/false | Turn display off when on USB power |
+| `OffOnUSB` | true/false | Turn display off when on external power (battery voltage; on ESP32-S3 with native USB, also a connected PC) |
 | `Orientation` | Normal/Reversed | Display orientation |
 | `ShowTemperature` | true/false | Show temperature on display |
 | `ShowHumidity` | true/false | Show humidity on display |
