@@ -13,6 +13,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **TFT showed "°F°C" with Fahrenheit selected** (#317): only the selected unit is shown now, and a trailing space overwrites leftover characters when the text gets shorter. (`CO2_Gadget_TFT.h`)
 
 ### Changed
+- **External power detection on ESP32-S3 (native USB)** (#319): a connected USB host now counts as external power, whatever the battery voltage reads (a LiPo charger limits it to about 4.2 V, which looked like battery power). With no host the voltage criterion applies as before, so chargers and power banks still work. Boards with a USB-UART bridge are unchanged. (`CO2_Gadget_Battery.h`)
 - **Bluetooth notice in Preferences**: it blamed Bluetooth for the web interface not responding. Measurements on two boards show that Bluetooth only adds some latency and that the long stalls come from a congested WiFi channel, with Bluetooth on or off. (`webserver/preferences.html`)
 
 ## [0.16.033-beta] - 2026-12-16
