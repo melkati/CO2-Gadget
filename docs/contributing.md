@@ -3,6 +3,8 @@
 > Guidelines for developers who want to contribute code, documentation, or testing.
 > **Audience:** Developers and contributors.
 
+If you work with a coding agent, it should read [AGENTS.md](../AGENTS.md).
+
 ---
 
 ## Getting Started
@@ -34,15 +36,11 @@
 git clone https://github.com/melkati/CO2-Gadget.git
 cd CO2-Gadget
 
-# Configure ports in platformio.ini
-#   upload_port = COM13
-#   monitor_port = COM13
-
-# Build and upload
-pio run -e TTGO_TDISPLAY --target upload
+# Build and upload (replace COM13 with your port; do not commit port changes)
+pio run -e TTGO_TDISPLAY --target upload --upload-port COM13
 
 # Monitor serial output
-pio run -e TTGO_TDISPLAY --target monitor
+pio device monitor -e TTGO_TDISPLAY --port COM13
 ```
 
 **Note:** Arduino IDE is not officially supported. Use PlatformIO.
@@ -52,10 +50,22 @@ pio run -e TTGO_TDISPLAY --target monitor
 ## Code Style
 
 - Follow the [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html)
-- Run `clang-format` (Google style) before committing
+- Format the lines you change with `clang-format`, using the repository's `.clang-format`
 - Use descriptive variable names — avoid single-letter names except for loop counters
 - Comment public functions with purpose, parameters, and return values
 - Use `RTC_DATA_ATTR` for variables that must persist across deep sleep
+
+---
+
+## Git Hooks
+
+Enable the repository checks once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+`pre-commit` blocks likely credentials.
 
 ---
 
