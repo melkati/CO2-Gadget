@@ -2,7 +2,9 @@
 
 Instructions for coding agents working on CO2-Gadget.
 
-If `AGENTS.local.md` exists next to this file, read it before doing anything. It is not committed.
+This file is the single source of instructions for every coding agent. Do not copy it into tool-specific files (`CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`).
+
+If `AGENTS.local.md` exists, read it before doing anything. It is not committed, so a git worktree does not have it: look in the main checkout, the parent directory of the path printed by `git rev-parse --git-common-dir`.
 
 ## Project
 
@@ -41,11 +43,19 @@ pio run -e <environment>
 - **Web UI**: edit `webserver/`, then build. The pre-build script regenerates `data/` (it runs PowerShell scripts). Commit sources and generated assets together.
 - **Version**: defined by `CO2_GADGET_VERSION` and `CO2_GADGET_REV` in `platformio.ini`. Do not bump it unless asked.
 
+## Working alongside other agents
+
+- One agent per checkout. For parallel work, give each agent its own git worktree and branch.
+- Do not edit, switch or delete a worktree or branch you did not create. Do not discard changes you did not make.
+- Boards and serial ports are shared. If a port is busy, another process is using it: do not kill it, ask.
+- When you hand work over, say what is done, what is not, and what was not tested.
+
 ## Style
 
 - Google C++ style, using the repository's `.clang-format`. Format only the lines you change.
 - New source files carry `SPDX-License-Identifier: GPL-3.0-or-later`.
 - Do not leave one-off scripts, dumps or logs in the repository root.
+- `.gitignore` excludes `*.py`. A new script that belongs in the repository needs a `!path` exception, or it is silently left out.
 
 ## Git and pull requests
 
@@ -53,5 +63,6 @@ pio run -e <environment>
 - Conventional commit messages, for example `fix(web): ...`.
 - Ask before pushing, merging or opening a pull request.
 - Add an entry to [CHANGELOG.md](CHANGELOG.md) for user-visible changes, and update `README.md` and `docs/` when behaviour, build flags or the API change.
-- Never commit credentials. Enable the check with `git config core.hooksPath .githooks`.
+- A push to `development` publishes a public beta when its last commit message contains `beta` in any letter case (and not `low-power`), and so does running `release3_beta.yml` by hand. Do not write that word in a commit message unless a release is intended.
+- Never commit credentials. Enable the checks with `git config core.hooksPath .githooks`.
 - The person submitting is responsible for every line: see [AI-assisted contributions](docs/ai-guidelines.md). Do not use agents to review other people's pull requests.
