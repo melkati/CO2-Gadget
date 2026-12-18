@@ -65,7 +65,7 @@ pio run -e TTGO_TDISPLAY --target monitor
 - Target the `development` branch (not `master`)
 - Update [CHANGELOG.md](../CHANGELOG.md) with your changes under the appropriate section
 - For major changes, open an issue first to discuss
-- Include compile results (RAM/Flash usage) for affected environments
+- If the change may affect flash or RAM usage, include compile results for the affected environments
 
 ### PR Title Convention
 ```

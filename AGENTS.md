@@ -28,7 +28,7 @@ Read the relevant document before changing a subsystem:
 pio run -e <environment>
 ```
 
-- Environments are defined in `platformio.ini`. Plain `pio run` builds all the default ones, which is what CI does.
+- Environments are defined in `platformio.ini`. Plain `pio run` builds all the default ones. CI does not build pull requests, so build before opening one.
 - Build at least one environment that compiles the code you changed. Shared code: check a TFT, an e-ink and a headless or OLED board. ESP32-S3 specific code: `TDISPLAY_S3`.
 - A successful build is not a test on hardware. Say which of the two you did.
 - Do not change the upload or monitor ports in `platformio.ini`; pass `--upload-port` instead.
