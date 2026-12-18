@@ -607,7 +607,7 @@ void showBTHomeIcon(int32_t posX, int32_t posY, bool forceRedraw) {
 #endif
     if (!bthomeStatusActive) return;
 
-    display.drawBitmap(posX, posY, iconBTHome, 16, 16, GxEPD_BLACK);
+    display.drawInvertedBitmap(posX, posY, iconBTHome, 16, 16, GxEPD_BLACK);
 #endif
 }
 

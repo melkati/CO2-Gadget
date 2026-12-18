@@ -26,6 +26,7 @@ Define these in `platformio.ini` under `[features]` → `build_flags`. Comment o
 | `SUPPORT_TFT` | Board-specific | TFT color display (ST7789, ST7735) |
 | `SUPPORT_OLED` | Board-specific | OLED display (SSH1106, SSD1306) |
 | `SUPPORT_EINK` | Board-specific | E-Ink display (GxEPD2) |
+| `CO2_GADGET_ICON_SET` | `1` | Display `16×16` icon set (`1`=Minimal Line, `2`=Solid Bold, `3`=Color-Coded, `4`=Tech Instrument). Only the selected set is compiled, so memory usage stays the same. |
 | `SUPPORT_CAPTIVE_PORTAL` | **Always ON** | Captive portal for first-boot WiFi config (defined in `CO2_Gadget.ino`) |
 
 ---
