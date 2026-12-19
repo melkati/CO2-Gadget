@@ -780,9 +780,9 @@ void showBatteryIcon(int32_t posX, int32_t posY, bool forceRedraw) {  // For TTG
     spr.fillSprite(TFT_BLACK);
 
     if (workingOnExternalPower) {
-        spr.drawRoundRect(12, 0, 16 + 4, 16 + 4, 2, TFT_DARKGREY);
+        spr.drawRoundRect(12, 0, 16 + 4, 16 + 4, 2, ICON_BORDER_USB);
         spr.setSwapBytes(true);
-        spr.drawBitmap(14, 2, iconUSB, 16, 16, TFT_BLACK, iconDefaultColor);
+        spr.drawBitmap(14, 2, iconUSB, 16, 16, TFT_BLACK, ICON_COLOR_USB);
     } else {
         uint32_t upperLine = 4;
         spr.drawRoundRect(0, upperLine, 32, 14, 2, color);  // Battery outter rectangle
@@ -827,26 +827,26 @@ void showWiFiIconOn(Canvas &canvas, int32_t posX, int32_t posY) {
         }
         return;
     }
-    canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, TFT_DARKGREY);
+    canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, ICON_BORDER_WIFI);
     int16_t rssi = getWiFiRSSIForStatus();
     if (troubledWIFI) {
         canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, TFT_RED);
-        canvas.drawBitmap(posX, posY, iconWiFi, 16, 16, TFT_BLACK, iconDefaultColor);
+        canvas.drawBitmap(posX, posY, iconWiFi, 16, 16, TFT_BLACK, ICON_COLOR_WIFI_HIGH);
         return;
     }
-    canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, TFT_DARKGREY);
+    canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, ICON_BORDER_WIFI);
     if (deepSleepData.lastWifiRSSIValid) {
         int16_t signalStrength = abs(rssi);
         if (signalStrength < 60)
-            canvas.drawBitmap(posX, posY, iconWiFi, 16, 16, TFT_BLACK, iconDefaultColor);
+            canvas.drawBitmap(posX, posY, iconWiFi, 16, 16, TFT_BLACK, ICON_COLOR_WIFI_HIGH);
         else if (signalStrength < 70)
-            canvas.drawBitmap(posX, posY, iconWiFiMed, 16, 16, TFT_BLACK, TFT_ORANGE);
+            canvas.drawBitmap(posX, posY, iconWiFiMed, 16, 16, TFT_BLACK, ICON_COLOR_WIFI_MED_HIGH);
         else if (signalStrength < 80)
-            canvas.drawBitmap(posX, posY, iconWiFiMed, 16, 16, TFT_BLACK, TFT_YELLOW);
+            canvas.drawBitmap(posX, posY, iconWiFiMed, 16, 16, TFT_BLACK, ICON_COLOR_WIFI_MED);
         else
-            canvas.drawBitmap(posX, posY, iconWiFiLow, 16, 16, TFT_BLACK, TFT_BLUE);
+            canvas.drawBitmap(posX, posY, iconWiFiLow, 16, 16, TFT_BLACK, ICON_COLOR_WIFI_LOW);
     } else {
-        canvas.drawBitmap(posX, posY, iconWiFiLow, 16, 16, TFT_BLACK, TFT_BLUE);
+        canvas.drawBitmap(posX, posY, iconWiFiLow, 16, 16, TFT_BLACK, ICON_COLOR_WIFI_LOW);
     }
 }
 
@@ -861,8 +861,8 @@ void showBLEIconOn(Canvas &canvas, int32_t posX, int32_t posY) {
 #endif
     if (!bleStatusActive) return;
 
-    canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, TFT_DARKGREY);
-    canvas.drawBitmap(posX, posY, iconBLE, 16, 16, TFT_BLACK, iconDefaultColor);
+    canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, ICON_BORDER_BLE);
+    canvas.drawBitmap(posX, posY, iconBLE, 16, 16, TFT_BLACK, ICON_COLOR_BLE);
 }
 
 template <typename Canvas>
@@ -877,8 +877,8 @@ void showBTHomeIconOn(Canvas &canvas, int32_t posX, int32_t posY) {
 #endif
     if (!bthomeStatusActive) return;
 
-    canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, TFT_DARKGREY);
-    canvas.drawBitmap(posX, posY, iconBTHome, 16, 16, TFT_BLACK, iconDefaultColor);
+    canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, ICON_BORDER_BTHOME);
+    canvas.drawBitmap(posX, posY, iconBTHome, 16, 16, TFT_BLACK, ICON_COLOR_BTHOME);
 #endif
 }
 
@@ -895,11 +895,11 @@ void showMQTTIconOn(Canvas &canvas, int32_t posX, int32_t posY) {
 
     if (troubledMQTT) {
         canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, TFT_RED);
-        canvas.drawBitmap(posX, posY, iconMQTT, 16, 16, TFT_BLACK, iconDefaultColor);
+        canvas.drawBitmap(posX, posY, iconMQTT, 16, 16, TFT_BLACK, ICON_COLOR_MQTT);
         return;
     }
-    canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, TFT_DARKGREY);
-    canvas.drawBitmap(posX, posY, iconMQTT, 16, 16, TFT_BLACK, iconDefaultColor);
+    canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, ICON_BORDER_MQTT);
+    canvas.drawBitmap(posX, posY, iconMQTT, 16, 16, TFT_BLACK, ICON_COLOR_MQTT);
 }
 
 template <typename Canvas>
@@ -916,11 +916,11 @@ void showEspNowIconOn(Canvas &canvas, int32_t posX, int32_t posY) {
 
     if (troubledESPNOW) {
         canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, TFT_RED);
-        canvas.drawBitmap(posX, posY, iconEspNow, 16, 16, TFT_BLACK, iconDefaultColor);
+        canvas.drawBitmap(posX, posY, iconEspNow, 16, 16, TFT_BLACK, ICON_COLOR_ESPNOW);
         return;
     }
-    canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, TFT_DARKGREY);
-    canvas.drawBitmap(posX, posY, iconEspNow, 16, 16, TFT_BLACK, iconDefaultColor);
+    canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, ICON_BORDER_ESPNOW);
+    canvas.drawBitmap(posX, posY, iconEspNow, 16, 16, TFT_BLACK, ICON_COLOR_ESPNOW);
 #endif
 }
 
