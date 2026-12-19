@@ -810,8 +810,10 @@ template <typename Canvas>
 void showWiFiIconOn(Canvas &canvas, int32_t posX, int32_t posY) {
     if (!displayShowStatusIcons) return;
     bool wifiStatusActive = activeWIFI;
+    bool isTimerDeepSleepWake = false;
 #ifdef SUPPORT_LOW_POWER
-    if ((esp_reset_reason() == ESP_RST_DEEPSLEEP) && (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER) && !interactiveMode) {
+    isTimerDeepSleepWake = (esp_reset_reason() == ESP_RST_DEEPSLEEP) && (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER) && !interactiveMode;
+    if (isTimerDeepSleepWake) {
         wifiStatusActive = deepSleepData.activeWifiOnWake;
     }
 #endif
@@ -827,11 +829,15 @@ void showWiFiIconOn(Canvas &canvas, int32_t posX, int32_t posY) {
         }
         return;
     }
-    canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, ICON_BORDER_WIFI);
     int16_t rssi = getWiFiRSSIForStatus();
     if (troubledWIFI) {
         canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, TFT_RED);
         canvas.drawBitmap(posX, posY, iconWiFi, 16, 16, TFT_BLACK, ICON_COLOR_WIFI_HIGH);
+        return;
+    }
+    if (!isTimerDeepSleepWake && WiFi.status() != WL_CONNECTED) {
+        canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, TFT_ORANGE);
+        canvas.drawBitmap(posX, posY, iconWiFiLow, 16, 16, TFT_BLACK, ICON_COLOR_WIFI_LOW);
         return;
     }
     canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, ICON_BORDER_WIFI);

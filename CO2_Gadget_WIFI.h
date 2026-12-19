@@ -2154,10 +2154,14 @@ bool connectToWiFi() {
     Serial.println("-->[WiFi] Connecting to WiFi (SSID: " + wifiSSID + " with password: " + wifiPass + ")");
 #endif
 
-    WiFi.onEvent(WiFiStationConnected, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_CONNECTED);
-    WiFi.onEvent(WiFiStationGotIP, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
-    WiFi.onEvent(WiFiStationDisconnected, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
-    WiFi.onEvent(customWiFiEventHandler);
+    static bool wifiEventsRegistered = false;
+    if (!wifiEventsRegistered) {
+        wifiEventsRegistered = true;
+        WiFi.onEvent(WiFiStationConnected, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_CONNECTED);
+        WiFi.onEvent(WiFiStationGotIP, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_GOT_IP);
+        WiFi.onEvent(WiFiStationDisconnected, WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+        WiFi.onEvent(customWiFiEventHandler);
+    }
 
     unsigned long checkTimer = 0;  // Timer-variables MUST be of type unsigned long
     troubledWIFI = false;
@@ -2325,12 +2329,15 @@ void wifiCaptivePortalLoop() {
 
 // WiFi watchdog. Under memory pressure the station can stay "connected" for the Arduino core while
 // the device no longer answers ARP/ICMP and no disconnect event is ever raised, so the normal
-// troubledWIFI path never runs. Every WIFI_WATCHDOG_INTERVAL_MS the gateway is pinged once; the
+// troubledWIFI path never runs. The station can also stay disconnected without setting troubledWIFI
+// after non-reconnectable disconnect reasons (e.g. WIFI_REASON_AUTH_FAIL or WIFI_REASON_ASSOC_LEAVE)
+// or a failed reconnect attempt. Every WIFI_WATCHDOG_INTERVAL_MS the gateway is pinged once; the
 // ping session lives only a few seconds, so its task stack is not held permanently. Failed probes
 // only count once the gateway has answered at least one ping since boot (some routers drop ICMP). That
 // is remembered across reconnects; otherwise a reconnect that does not help disarms the watchdog and the
-// restart never comes. After WIFI_WATCHDOG_MAX_FAILS failures, or if the driver reports no association,
-// WiFi is reconnected; after WIFI_WATCHDOG_MAX_RECONNECTS reconnects without recovery, restart.
+// restart never comes. After WIFI_WATCHDOG_MAX_FAILS failures, unanswered disconnected ticks, or if the
+// driver reports no association, WiFi is reconnected; after WIFI_WATCHDOG_MAX_RECONNECTS reconnects
+// without recovery, restart.
 #define WIFI_WATCHDOG_INTERVAL_MS 30000
 #define WIFI_WATCHDOG_MAX_FAILS 3
 #define WIFI_WATCHDOG_MAX_RECONNECTS 2
@@ -2341,6 +2348,7 @@ static unsigned long wifiWatchdogPingStarted = 0;
 static unsigned long wifiWatchdogLastCheck = 0;
 static bool wifiWatchdogGatewayAnswers = false;
 static uint8_t wifiWatchdogFails = 0;
+static uint8_t wifiWatchdogDisconnectedTicks = 0;
 static uint8_t wifiWatchdogReconnects = 0;
 static uint32_t wifiWatchdogLastRejected = 0;
 
@@ -2371,9 +2379,39 @@ void wifiWatchdogLoop() {
         wifiWatchdogLastRejected = webRequestsRejectedBusy;
     }
 
-    if (!activeWIFI || troubledWIFI || WiFi.status() != WL_CONNECTED) {
+#ifdef SUPPORT_CAPTIVE_PORTAL
+    if (captivePortalActive) {
         wifiWatchdogFails = 0;
+        wifiWatchdogDisconnectedTicks = 0;
         return;
+    }
+#endif
+    if (isDownloadingBLE || !activeWIFI || troubledWIFI || wifiSSID.isEmpty()) {
+        wifiWatchdogFails = 0;
+        wifiWatchdogDisconnectedTicks = 0;
+        return;
+    }
+
+    wl_status_t status = WiFi.status();
+    if (status != WL_CONNECTED) {
+        wifiWatchdogFails = 0;
+        if (++wifiWatchdogDisconnectedTicks < WIFI_WATCHDOG_MAX_FAILS) return;
+        Serial.printf("-->[WiFi] Watchdog: WiFi disconnected without recovery (status: %d, free heap: %u)\n",
+                      status, ESP.getFreeHeap());
+        wifiWatchdogDisconnectedTicks = 0;
+        if (++wifiWatchdogReconnects > WIFI_WATCHDOG_MAX_RECONNECTS) {
+            Serial.println("-->[WiFi] Watchdog: reconnecting did not help, restarting");
+            delay(100);
+            ESP.restart();
+        }
+        Serial.println("-->[WiFi] Watchdog: reconnecting WiFi");
+        WiFi.begin(wifiSSID.c_str(), wifiPass.c_str());
+        return;
+    }
+
+    wifiWatchdogDisconnectedTicks = 0;
+    if (!wifiWatchdogGatewayAnswers) {
+        wifiWatchdogReconnects = 0;
     }
 
     wifi_ap_record_t apInfo;
@@ -2388,8 +2426,9 @@ void wifiWatchdogLoop() {
             ESP.restart();
         }
         Serial.println("-->[WiFi] Watchdog: reconnecting WiFi");
-        WiFi.disconnect();
-        WiFi.reconnect();
+        if (!WiFi.reconnect()) {
+            WiFi.begin(wifiSSID.c_str(), wifiPass.c_str());
+        }
         return;
     }
 
