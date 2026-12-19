@@ -35,7 +35,7 @@ This folder contains official datasheets, manuals, and technical documentation f
 
 | Board | MCU | Display | File |
 |-------|-----|---------|------|
-| **LilyGo T-Display-S3** | ESP32-S3 | 1.9" TFT 170×320 | ⚠️ *Not found - please provide* |
+| **LilyGo T-Display-S3** | ESP32-S3 | 1.9" TFT 170×320 | [LilyGo_T-Display-S3_Schematic.pdf](ESP32/LilyGo_T-Display-S3_Schematic.pdf) |
 | **LilyGo TTGO T7 Mini32** | ESP32 | Depends on configuration | ⚠️ *Not found - please provide* |
 | **Generic ESP32 DevKit** | ESP32 | None (bring your own) | *(See ESP32 datasheet)* |
 
@@ -72,11 +72,11 @@ This folder contains official datasheets, manuals, and technical documentation f
 
 | Component | Manufacturer | Type | Protocol | File |
 |-----------|---------------|------|----------|------|
-| **SCD30** | Sensirion | NDIR | I2C | ⚠️ *Not found - please provide* |
+| **SCD30** | Sensirion | NDIR | I2C | [SCD30_Datasheet.pdf](CO2_Sensors/SCD30_Datasheet.pdf) |
 | **SCD40** | Sensirion | PAS (Photoacoustic) | I2C | [CD_DS_SCD4x_Datasheet_D1.pdf](CO2_Sensors/SCD4x/CD_DS_SCD4x_Datasheet_D1.pdf) |
 | **SCD41** | Sensirion | PAS (Photoacoustic) | I2C | [CD_DS_SCD4x_Datasheet_D1.pdf](CO2_Sensors/SCD4x/CD_DS_SCD4x_Datasheet_D1.pdf) |
-| **MH-Z19C** | Winsen | NDIR | UART | ⚠️ *Not found - please provide* |
-| **S8** | SenseAir | NDIR | UART | ⚠️ *Not found - please provide* |
+| **MH-Z19C** | Winsen | NDIR | UART | [MH-Z19C_Datasheet.pdf](CO2_Sensors/MH-Z19C_Datasheet.pdf) |
+| **S8** | SenseAir | NDIR | UART | [S8_Datasheet.pdf](CO2_Sensors/S8_Datasheet.pdf) |
 | **CM1106** | Cubic | NDIR | UART | ⚠️ *Not found - please provide* |
 | **CM1106SL-NS** | Cubic | NDIR | UART | [CM1106SL-NS_Datasheet.pdf](CO2_Sensors/CM1106SL-NS_Datasheet.pdf) |
 
@@ -149,13 +149,9 @@ The following datasheets could not be found or verified as valid PDFs. If you ha
 - **SSD1680** / **SSD1681** e-paper controller datasheets
 
 ### CO2 Sensors
-- **Sensirion SCD30** datasheet
-- **Winsen MH-Z19C** datasheet
-- **SenseAir S8** datasheet
 - **Cubic CM1106** datasheet
 
 ### Other
-- **LilyGo T-Display-S3** board schematic
 - **TTGO T7 Mini32** board schematic
 
 ### How to Contribute
@@ -173,11 +169,15 @@ If you have any of these documents, please:
 datasheets/
 ├── ESP32/
 │   ├── ESP32_Datasheet.pdf
-│   └── ESP32-S3_Datasheet.pdf
+│   ├── ESP32-S3_Datasheet.pdf
+│   └── LilyGo_T-Display-S3_Schematic.pdf
 ├── Displays/
 │   └── SSD1306_Datasheet.pdf
 ├── CO2_Sensors/
 │   ├── CM1106SL-NS_Datasheet.pdf
+│   ├── MH-Z19C_Datasheet.pdf
+│   ├── S8_Datasheet.pdf
+│   ├── SCD30_Datasheet.pdf
 │   └── SCD4x/
 │       ├── CD_AN_Sensor_Operation_Guide_D1.pdf
 │       ├── CD_DS_SCD4x_Datasheet_D1.pdf
