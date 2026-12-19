@@ -9,6 +9,7 @@ This folder contains official datasheets, manuals, and technical documentation f
 ## 📋 Table of Contents
 
 - [ESP32 Microcontrollers](#esp32-microcontrollers)
+- [Development Boards](#development-boards)
 - [Displays](#displays)
   - [TFT Displays](#tft-displays)
   - [OLED Displays](#oled-displays)
@@ -18,7 +19,8 @@ This folder contains official datasheets, manuals, and technical documentation f
 - [LEDs & Lighting](#leds--lighting)
 - [Other Components](#other-components)
 - [Libraries & Software](#libraries--software)
-- [📄 Missing Documentation](#-missing-documentation)
+- [⚠️ Missing Documentation](#-missing-documentation)
+- [📂 Folder Structure](#-folder-structure)
 
 ---
 
@@ -33,7 +35,7 @@ This folder contains official datasheets, manuals, and technical documentation f
 
 | Board | MCU | Display | File |
 |-------|-----|---------|------|
-| **LilyGo T-Display-S3** | ESP32-S3 | 1.9" TFT 170×320 | [LilyGo_T-Display-S3_Schematic.pdf](ESP32/LilyGo_T-Display-S3_Schematic.pdf) |
+| **LilyGo T-Display-S3** | ESP32-S3 | 1.9" TFT 170×320 | ⚠️ *Not found - please provide* |
 | **LilyGo TTGO T7 Mini32** | ESP32 | Depends on configuration | ⚠️ *Not found - please provide* |
 | **Generic ESP32 DevKit** | ESP32 | None (bring your own) | *(See ESP32 datasheet)* |
 
@@ -70,13 +72,22 @@ This folder contains official datasheets, manuals, and technical documentation f
 
 | Component | Manufacturer | Type | Protocol | File |
 |-----------|---------------|------|----------|------|
-| **SCD30** | Sensirion | NDIR | I2C | [SCD30_Datasheet.pdf](CO2_Sensors/SCD30_Datasheet.pdf) |
-| **SCD40** | Sensirion | NDIR | I2C | [SCD40_SCD41_Datasheet.pdf](CO2_Sensors/SCD40_SCD41_Datasheet.pdf) |
-| **SCD41** | Sensirion | NDIR | I2C | [SCD40_SCD41_Datasheet.pdf](CO2_Sensors/SCD40_SCD41_Datasheet.pdf) |
-| **MH-Z19C** | Winsen | NDIR | UART | [MH-Z19C_Datasheet.pdf](CO2_Sensors/MH-Z19C_Datasheet.pdf) |
-| **S8** | SenseAir | NDIR | UART | [S8_Datasheet.pdf](CO2_Sensors/S8_Datasheet.pdf) |
+| **SCD30** | Sensirion | NDIR | I2C | ⚠️ *Not found - please provide* |
+| **SCD40** | Sensirion | PAS (Photoacoustic) | I2C | [CD_DS_SCD4x_Datasheet_D1.pdf](CO2_Sensors/SCD4x/CD_DS_SCD4x_Datasheet_D1.pdf) |
+| **SCD41** | Sensirion | PAS (Photoacoustic) | I2C | [CD_DS_SCD4x_Datasheet_D1.pdf](CO2_Sensors/SCD4x/CD_DS_SCD4x_Datasheet_D1.pdf) |
+| **MH-Z19C** | Winsen | NDIR | UART | ⚠️ *Not found - please provide* |
+| **S8** | SenseAir | NDIR | UART | ⚠️ *Not found - please provide* |
 | **CM1106** | Cubic | NDIR | UART | ⚠️ *Not found - please provide* |
 | **CM1106SL-NS** | Cubic | NDIR | UART | [CM1106SL-NS_Datasheet.pdf](CO2_Sensors/CM1106SL-NS_Datasheet.pdf) |
+
+### SCD4x Additional Documentation
+
+| Document | Description | File |
+|----------|-------------|------|
+| **Sensor Operation Guide** | Sensirion SCD4x operation modes, ASC, and FRC guide | [CD_AN_Sensor_Operation_Guide_D1.pdf](CO2_Sensors/SCD4x/CD_AN_Sensor_Operation_Guide_D1.pdf) |
+| **Low Power Operation** | Sensirion SCD4x Low Power Operation Modes Application Note | [SCD4x_Low_Power_Operation.pdf](CO2_Sensors/SCD4x/SCD4x_Low_Power_Operation.pdf) |
+| **Testing Guideline** | Sensirion SCD4x Testing Guideline | [Sensirion_CO2_Sensors_SCD4x_testing_guide.pdf](CO2_Sensors/SCD4x/Sensirion_CO2_Sensors_SCD4x_testing_guide.pdf) |
+| **Adafruit Learning Guide** | External reference guide for SCD-40 / SCD-41 breakouts | [Adafruit SCD-40 and SCD-41 Learning Guide](https://learn.adafruit.com/adafruit-scd-40-and-scd-41) |
 
 ---
 
@@ -84,7 +95,13 @@ This folder contains official datasheets, manuals, and technical documentation f
 
 | Component | Manufacturer | Type | File |
 |-----------|-------------|------|------|
-| **SPS30** | Sensirion | PM Sensor | [SPS30_Datasheet.pdf](PM_Sensors/SPS30_Datasheet.pdf) |
+| **SPS30** | Sensirion | PM Sensor | [Sensirion_PM_Sensors_Datasheet_SPS30.pdf](PM_Sensors/SPS30/Sensirion_PM_Sensors_Datasheet_SPS30.pdf) |
+
+### SPS30 Additional Documentation
+
+| Document | Description | File |
+|----------|-------------|------|
+| **Low Power Operation** | Sensirion SPS30 Low Power Operation Application Note | [Sensirion_Particulate_Matter_AppNotes_SPS30_Low_Power_Operation_D1.pdf](PM_Sensors/SPS30/Sensirion_Particulate_Matter_AppNotes_SPS30_Low_Power_Operation_D1.pdf) |
 
 ---
 
@@ -117,20 +134,25 @@ This folder contains official datasheets, manuals, and technical documentation f
 | **NimBLE-Arduino** | [NimBLE-Arduino_Library.md](Other/NimBLE-Arduino_Library.md) |
 | **ElegantOTA** | [ElegantOTA_Library.md](Other/ElegantOTA_Library.md) |
 | **ArduinoJson** | [ArduinoJson_Library.md](Other/ArduinoJson_Library.md) |
+| **CanAirIO SensorLib** | [canairio_sensorlib_Library.md](Other/canairio_sensorlib_Library.md) |
 
 ---
 
 ## ⚠️ Missing Documentation
 
-The following datasheets could not be found online. If you have access to these documents, please add them to the appropriate folder:
+The following datasheets could not be found or verified as valid PDFs. If you have access to these official documents, please add them to the appropriate folder:
 
 ### Displays
+- **ST7789** TFT controller datasheet
 - **SH1106** OLED controller datasheet
 - **SSD1608** e-paper controller datasheet
 - **SSD1680** / **SSD1681** e-paper controller datasheets
 
 ### CO2 Sensors
-- **SenseAir CM1106** datasheet
+- **Sensirion SCD30** datasheet
+- **Winsen MH-Z19C** datasheet
+- **SenseAir S8** datasheet
+- **Cubic CM1106** datasheet
 
 ### Other
 - **LilyGo T-Display-S3** board schematic
@@ -153,35 +175,34 @@ datasheets/
 │   ├── ESP32_Datasheet.pdf
 │   └── ESP32-S3_Datasheet.pdf
 ├── Displays/
-│   ├── SSD1306_Datasheet.pdf
-│   └── (SH1106, ST7789, SSD1608 - missing)
+│   └── SSD1306_Datasheet.pdf
 ├── CO2_Sensors/
-│   ├── SCD30_Datasheet.pdf
-│   ├── SCD40_SCD41_Datasheet.pdf
-│   ├── MH-Z19C_Datasheet.pdf
-│   ├── S8_Datasheet.pdf
-│   └── (CM1106, CM1106SL-NS - missing)
+│   ├── CM1106SL-NS_Datasheet.pdf
+│   └── SCD4x/
+│       ├── CD_AN_Sensor_Operation_Guide_D1.pdf
+│       ├── CD_DS_SCD4x_Datasheet_D1.pdf
+│       ├── SCD4x_Low_Power_Operation.pdf
+│       └── Sensirion_CO2_Sensors_SCD4x_testing_guide.pdf
 ├── PM_Sensors/
-│   └── SPS30_Datasheet.pdf
-├── Battery/
-│   └── (empty - battery sense is software)
-├── Connectivity/
-│   └── (empty - no specific hardware)
+│   └── SPS30/
+│       ├── Sensirion_PM_Sensors_Datasheet_SPS30.pdf
+│       └── Sensirion_Particulate_Matter_AppNotes_SPS30_Low_Power_Operation_D1.pdf
 ├── Other/
-│   ├── WS2812B_Datasheet.pdf
+│   ├── ArduinoJson_Library.md
 │   ├── BatterySense_Library.md
 │   ├── Button2_Library.md
-│   ├── NeoPixel_Library.md
+│   ├── ElegantOTA_Library.md
 │   ├── GxEPD2_Library.md
+│   ├── NeoPixel_Library.md
+│   ├── NimBLE-Arduino_Library.md
+│   ├── PubSubClient_Library.md
 │   ├── TFT_eSPI_Library.md
 │   ├── U8g2_Library.md
-│   ├── PubSubClient_Library.md
-│   ├── NimBLE-Arduino_Library.md
-│   ├── ElegantOTA_Library.md
-│   └── ArduinoJson_Library.md
+│   ├── WS2812B_Datasheet.pdf
+│   └── canairio_sensorlib_Library.md
 └── README.md (this file)
 ```
 
 ---
 
-*Last updated: June 2026*
+*Last updated: December 2026*
