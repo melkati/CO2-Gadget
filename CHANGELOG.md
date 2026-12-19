@@ -12,6 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Selectable 16×16 display icon sets** (`CO2_GADGET_ICON_SET=1..4` in `platformio.ini`, default `1`): redesigned cohesive icons for BLE, BTHome, WiFi (full/med/low/empty), MQTT, ESP-NOW, USB, temperature, and humidity in four compile-time styles (`1`=Minimal Line, `2`=Solid Bold, `3`=Color-Coded, `4`=Tech Instrument) with zero extra memory overhead. (`icons.h`, `CO2_Gadget_TFT.h`, `CO2_Gadget_EINK.h`)
 
 ### Fixed
+- **WiFi watchdog stuck disconnected without `troubledWIFI`** (#330): recover when the station stays disconnected after non-reconnectable disconnect reasons (e.g. `WIFI_REASON_AUTH_FAIL` or `WIFI_REASON_ASSOC_LEAVE`) or a failed reconnect attempt, avoid duplicate `WiFi.onEvent()` callback registration across `connectToWiFi()` retries, drop the redundant `WiFi.disconnect()` before `WiFi.reconnect()`, and draw an orange border on the TFT WiFi icon while disconnected outside deep sleep timer wakes. (`CO2_Gadget_WIFI.h`, `CO2_Gadget_TFT.h`)
 - **Unified `iconBTHome` bitmap polarity**: aligned `iconBTHome` with the rest of the 1-bit status icons (`active_bit = 0`), fixing inverted rendering on TFT displays and updating E-Ink to `drawInvertedBitmap`. (`icons.h`, `CO2_Gadget_EINK.h`)
 
 ## [0.17.000-beta] - 2026-12-18
