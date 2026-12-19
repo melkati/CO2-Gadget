@@ -141,6 +141,7 @@ void initESPNow() {
         Serial.printf("-->[ESPN] Initializing ESP-NOW in already connected WiFi channel: %u\n", channelESPNow);
     } else {
         WiFi.mode(WIFI_STA);
+        esp_wifi_start();  // the radio may have been stopped by disableWiFi()
         Serial.printf("-->[ESPN] Initializing ESP-NOW in channel: %u\n", channelESPNow);
     }
 

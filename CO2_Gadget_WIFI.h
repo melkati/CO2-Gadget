@@ -2134,6 +2134,9 @@ bool connectToWiFi() {
     WiFi.disconnect(true);  // disconnect form wifi to set new wifi connection
     delay(100);
     WiFi.mode(WIFI_STA);
+    // disableWiFi() stops the radio with esp_wifi_stop() and the Arduino core still reports WIFI_STA,
+    // so WiFi.mode() above does nothing and WiFi.begin() would fail silently. Start the radio again.
+    esp_wifi_start();
 
     if (useStaticIP) {
         if (!WiFi.config(staticIP, gateway, subnet, dns1, dns2)) {
