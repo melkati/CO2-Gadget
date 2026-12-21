@@ -286,6 +286,9 @@ void initSensors() {
             Serial.println("-->[SENS] Trying to init CO2 sensor: AutoSensor (I2C)");
             sensors.detectI2COnly(true);
             sensors.init();
+            // The SCD4x driver sets a 5 s sample time when it starts periodic
+            // measurement: apply the configured interval again.
+            applyMeasurementIntervalToSensors();
         } else if (selectedCO2Sensor == MHZ19) {
             Serial.println("-->[SENS] Trying to init CO2 sensor: MHZ19(A/B/C/D)");
             sensors.detectI2COnly(false);
