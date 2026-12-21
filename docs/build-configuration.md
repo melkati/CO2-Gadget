@@ -31,6 +31,21 @@ Define these in `platformio.ini` under `[features]` → `build_flags`. Comment o
 
 ---
 
+## Sensor Drivers
+
+The CanAirIO sensor library can leave sensor drivers out at compile time. `platformio.ini` lists them under `[SENSORS]` → `build_flags`, one `-DSLIB_DISABLE_<NAME>` per driver. CO2 Gadget leaves out the sensors it does not support, which saves about 15 KB of flash:
+
+| Flag | Sensor |
+|---|---|
+| `SLIB_DISABLE_PMS`, `SLIB_DISABLE_SDS011`, `SLIB_DISABLE_IKEAVK`, `SLIB_DISABLE_PM5003T` | UART particulate sensors (Plantower, Honeywell, Nova SDS011, IKEA Vindriktning, PM5003T) |
+| `SLIB_DISABLE_SGP41` | Sensirion SGP41 VOC/NOx |
+| `SLIB_DISABLE_NOISE` | CanAirIO noise node |
+| `SLIB_DISABLE_DFRNO2`, `SLIB_DISABLE_DFRO3` | DFRobot NO₂ and O₃ |
+
+Remove a line to build that driver back in. The full list of names is in the library's `src/SensorsConfig.hpp`.
+
+---
+
 ## Debug Flags
 
 Uncomment in `platformio.ini` under `[debug]` → `build_flags`:
@@ -91,7 +106,7 @@ pio run -e TTGO_TDISPLAY --target upload
 | Adafruit NeoPixel | `^1.10.3` | adafruit |
 | NimBLE-Arduino | `^2.3.4` | h2zero |
 | arduino-ble-gadget | `#historyInterval-v2` | melkati (fork) |
-| canairio_sensorlib | latest | kike-canaries |
+| canairio_sensorlib | pinned commit of `devel-co2gadget` | melkati (fork of kike-canaries `devel`) |
 
 ---
 
