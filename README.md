@@ -39,7 +39,7 @@ This repository is primarily aimed at **developers and advanced users**. If you'
 
 ### 🅲 CO₂ & Air Quality Monitoring
 - **7+ CO₂ sensor families** — Sensirion SCD30/SCD40/SCD41, Senseair S8 LP, Winsen MH-Z19 (A/B/C/D/E), Cubic CM1106 & CM1106SL-NS (ultra-low power)
-- **Particulate matter (PM)** — auto-detected via CanAirIO sensorlib (SPS30, SN-GCJA5, Plantower, SDS011, IKEA Vindriktning, etc.); PM1.0, PM2.5, PM4.0, PM10 published via MQTT with Home Assistant Discovery
+- **Particulate matter (PM)** — I²C sensors (SPS30, SN-GCJA5, SEN5x) auto-detected via CanAirIO sensorlib; PM1.0, PM2.5, PM4.0, PM10 published via MQTT with Home Assistant Discovery, and PM2.5/PM10 via BTHome. Not shown on the display or in the web UI yet; UART PM sensors are not supported yet
 - **Environmental sensors** — BME280, BMP280, BME680, SHT31, AHT10, AM2320, and more
 - **Sensor auto-detection** via CanAirIO sensorlib — plug and play
 
@@ -197,15 +197,20 @@ Sensor support is provided by [CanAirIO sensorlib](https://github.com/kike-canar
 
 #### Particulate Matter (PM) Sensors
 
-Auto-detected via CanAirIO; PM1.0, PM2.5, PM4.0, PM10 variables published via MQTT with Home Assistant Discovery.
+PM sensors on the I²C bus are auto-detected via CanAirIO, whichever CO₂ sensor is selected. PM1.0, PM2.5, PM4.0 and PM10 are published via MQTT with Home Assistant Discovery, and PM2.5/PM10 (optionally PM1.0/PM4.0) via [BTHome](docs/BTHome.md). They are not shown on the display or in the web UI yet.
+
+UART PM sensors are not supported yet: auto-detection only scans the I²C bus, and the UART is used by the selected UART CO₂ sensor. Support, with manual selection, is planned.
 
 | Sensor | Interface | Detection | Status |
 |---|---|---|---|
-| Sensirion SPS30 | UART / I²C | Select / Auto | ✅ STABLE |
-| Panasonic SN-GCJA5 | UART / I²C | Auto | ✅ STABLE |
-| Plantower models (PMS x003) | UART | Auto | ✅ STABLE |
-| Nova SDS011 | UART | Auto | ✅ STABLE |
-| IKEA Vindriktning | UART | Select | ✅ STABLE |
+| Sensirion SPS30 | I²C | Auto | ✅ STABLE |
+| Panasonic SN-GCJA5 | I²C | Auto | ✅ STABLE |
+| Sensirion SEN5x (SEN50/54/55) | I²C | Auto | ⚠️ Untested; PM10 reports the PM4.0 value (library bug) |
+| Sensirion SPS30 | UART | — | 🚧 Planned |
+| Panasonic SN-GCJA5 | UART | — | 🚧 Planned |
+| Plantower models (PMS x003) | UART | — | 🚧 Planned |
+| Nova SDS011 | UART | — | 🚧 Planned |
+| IKEA Vindriktning | UART | — | 🚧 Planned |
 
 #### Environmental Sensors
 
