@@ -116,6 +116,18 @@ Key points:
 - Disclosure in the PR description is appreciated but not required
 - AI code review on other people's PRs is not permitted
 
+## Stable Releases
+
+For maintainers. Pushing a `v*` tag (not ending in `-beta`) runs `.github/workflows/release3.yml`, which publishes the manifests and firmware at the root of the `gh-pages` branch. It does not update the web installer on emariete.com.
+
+After the workflow finishes:
+
+1. Check that `https://melkati.github.io/CO2-Gadget/CO2-Gadget-<environment>.manifest.json` shows the new version, and that the `beta/` folder is still on `gh-pages`.
+2. Switch the stable install table on emariete.com (WordPress reusable block 242122) to those URLs. As of December 2026 it reads v0.014.006 from `emariete.com/wp-content/uploads/firmware/CO2-Gadget/`. Do not switch it before the release: the new URLs return 404 until then.
+3. Check that the installer page offers the new version. The cache of the JSON Content Importer plugin may need clearing.
+
+---
+
 ## Licensing
 
 - Contributions are accepted under the project license, **GPL-3.0-or-later**.

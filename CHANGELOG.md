@@ -234,7 +234,7 @@ New and updated pages in the CO2 Gadget category:
 - **FAQ (post 243105)** — frequently asked questions covering installation, calibration, MQTT discovery, BLE pairing, and troubleshooting.
 - **Hub page (post 238964)** — restructured with 1-click install entry point and unified navigation.
 - **Guides enhanced** — BLE, WiFi, MQTT, Low Power, ESP-NOW, BTHome, Sensores, Web UI, Salidas, and Instalación guides reviewed and updated.
-- **Reusable block 242122 (stable install table)** — known issue: uses `/v/` manifest path while `release3.yml` deploys to root of `gh-pages`. Will be fixed on next stable release. See `release-pipeline.md` notes.
+- **Reusable block 242122 (stable install table)** — pending: it still reads the v0.014.006 manifests from emariete.com, while `release3.yml` publishes at the root of `gh-pages`. Switch it with the next stable release (see "Stable Releases" in `docs/contributing.md`).
 
 ---
 
