@@ -58,6 +58,7 @@ uint64_t getReliableUptimeSeconds();                // Accumulated uptime across
 String getReliableUptimeFormatted();                // Accumulated uptime formatted as <dd>d <hh>h <mm>m
 void restartTimerToDeepSleep();                     // Defined in CO2_Gadget_DeepSleep.h
 void toDeepSleep();                                 // Defined in CO2_Gadget_DeepSleep.h
+uint16_t getValidatedDeepSleepSeconds();            // Defined in CO2_Gadget_DeepSleep.h
 void processPendingCommands();                      // Defined below; called from CO2_Gadget_DeepSleep.h wake path
 void beginCalibrationSequence(uint16_t ppm);        // Defined below; starts the warm-up sequence
 void advanceCalibrationSequence();                  // Defined below; advances one warm-up reading (also called on wake)
