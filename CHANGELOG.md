@@ -17,6 +17,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **README: particulate sensor support corrected**: it listed Plantower, SDS011, IKEA Vindriktning and UART SPS30/SN-GCJA5 as auto-detected, but only I²C PM sensors are detected today, and PM values are not shown on the display or in the web UI. UART PM sensors are now marked as planned. (`README.md`)
 
 ### Fixed
+- **SCD40/SCD41 measured every 5 s instead of the configured interval**: in normal mode the sensor library set a 5 s sample time when it started the SCD4x, after CO2 Gadget had applied the measurement interval, so the setting only took effect once it was changed again from the web or the menu. The interval is now applied again after the sensor is detected. (`CO2_Gadget_Sensors.h`)
 - **WiFi never reconnected after it was troubled or turned off**: `disableWiFi()` stops the radio with `esp_wifi_stop()`, but the Arduino core still reports `WIFI_STA`, so the later `WiFi.mode(WIFI_STA)` did nothing and `WiFi.begin()` failed silently. After an access point outage longer than about 30 s, or after turning WiFi off and on again from the menu, the device stayed offline until it was restarted. The radio is now started again before connecting and before initializing ESP-NOW. (`CO2_Gadget_WIFI.h`, `CO2_Gadget_ESP-NOW.h`)
 - **WiFi watchdog stuck disconnected without `troubledWIFI`** (#330): recover when the station stays disconnected after non-reconnectable disconnect reasons (e.g. `WIFI_REASON_AUTH_FAIL` or `WIFI_REASON_ASSOC_LEAVE`) or a failed reconnect attempt, avoid duplicate `WiFi.onEvent()` callback registration across `connectToWiFi()` retries, drop the redundant `WiFi.disconnect()` before `WiFi.reconnect()`, and draw an orange border on the TFT WiFi icon while disconnected outside deep sleep timer wakes. (`CO2_Gadget_WIFI.h`, `CO2_Gadget_TFT.h`)
 - **Unified `iconBTHome` bitmap polarity**: aligned `iconBTHome` with the rest of the 1-bit status icons (`active_bit = 0`), fixing inverted rendering on TFT displays and updating E-Ink to `drawInvertedBitmap`. (`icons.h`, `CO2_Gadget_EINK.h`)
@@ -235,7 +236,7 @@ New and updated pages in the CO2 Gadget category:
 - **FAQ (post 243105)** — frequently asked questions covering installation, calibration, MQTT discovery, BLE pairing, and troubleshooting.
 - **Hub page (post 238964)** — restructured with 1-click install entry point and unified navigation.
 - **Guides enhanced** — BLE, WiFi, MQTT, Low Power, ESP-NOW, BTHome, Sensores, Web UI, Salidas, and Instalación guides reviewed and updated.
-- **Reusable block 242122 (stable install table)** — known issue: uses `/v/` manifest path while `release3.yml` deploys to root of `gh-pages`. Will be fixed on next stable release. See `release-pipeline.md` notes.
+- **Reusable block 242122 (stable install table)** — pending: it still reads the v0.014.006 manifests from emariete.com, while `release3.yml` publishes at the root of `gh-pages`. Switch it with the next stable release (see "Stable Releases" in `docs/contributing.md`).
 
 ---
 

@@ -4,6 +4,8 @@ name: Release V3.0 (Stable)
 # Manifests and firmware .bin files are deployed to GitHub Pages (melkati.github.io/CO2-Gadget/)
 # and the .bin files are also attached to the GitHub Release
 # (emariete.com is no longer used for binaries — see issue #300).
+# The web installer on emariete.com is updated by hand: follow "Stable Releases"
+# in docs/contributing.md after this workflow finishes.
 #
 # Architecture:
 #   build_release (matrix, parallel) → uploads artifacts
@@ -271,4 +273,25 @@ jobs:
       # The WordPress install page caches the rendered version table. Purge the
       # LiteSpeed page cache so the newly published version shows up immediately.
       - name: Purge LiteSpeed page cache
-        run: curl -sf "https://emariete.com/clean_cache_litespeed.php" || true
+        env:
+          LSCACHE_PURGE_TOKEN: ${{ secrets.LSCACHE_PURGE_TOKEN }}
+        run: |
+          # El token viaja en una CABECERA HTTP, nunca en la URL: asi no queda
+          # en los access logs del servidor ni en los logs de Cloudflare.
+          code=$(curl -sS -o /tmp/lscache-purge.out -w '%{http_code}' \
+            --max-time 30 --retry 3 --retry-delay 3 --retry-max-time 25 \
+            -H "X-Purge-Token: ${LSCACHE_PURGE_TOKEN}" \
+            "https://emariete.com/clean_cache_litespeed.php")
+          echo "litespeed purge http=${code}"
+          # El codigo HTTP no basta: el anti-bot del hosting puede responder 200
+          # con su propia pagina sin llegar al PHP. Se exige el cuerpo esperado.
+          # 429 "throttled" = purgado hace menos de 30 s (cache ya fresca).
+          body=$(head -c 200 /tmp/lscache-purge.out | tr '\r\n' '  ')
+          if [[ "$code" = "200" && "$body" = PURGE_OK* ]] ||
+             [[ "$code" = "429" && "$body" = throttled* ]]; then
+            echo "litespeed cache purge ok (http=${code})"
+          else
+            echo "::error::Fallo la purga de la cache LiteSpeed (http=${code}): ${body}"
+            exit 1
+          fi
+
