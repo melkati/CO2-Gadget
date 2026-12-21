@@ -21,7 +21,7 @@ on:
 
 jobs:
   build_release:
-    name: Build ${env} matrix.environment
+    name: Build ${{ matrix.environment }}
 
     runs-on: ubuntu-latest
 
@@ -43,7 +43,7 @@ jobs:
           - ttgo-t7-WEACT_GxEPD2_290_BS
 
     env:
-      CHIP_FAMILY: ${ matrix.environment == 'TDISPLAY_S3' && 'ESP32-S3' || 'ESP32' }
+      CHIP_FAMILY: ${{ matrix.environment == 'TDISPLAY_S3' && 'ESP32-S3' || 'ESP32' }}
 
     timeout-minutes: 30
 
@@ -223,8 +223,8 @@ jobs:
           fi
 
       # force_orphan below replaces the whole gh-pages branch, so first pull the
-      # existing content (beta/ folder) back in to avoid deleting the beta installer.
-      - name: Fetch existing gh-pages content (to preserve beta files)
+      # existing content (beta/ and any other folder) back in to avoid deleting it.
+      - name: Fetch existing gh-pages content (to preserve other folders)
         continue-on-error: true
         uses: actions/checkout@v4
         with:
@@ -235,9 +235,13 @@ jobs:
         run: |
           # Stable manifests and .bin files go to root of gh-pages (not /beta/)
           mkdir -p ./gh-pages
+          # Preserve every folder (beta/, ...) and other root files. Root .json
+          # and .bin files are the previous stable release: drop them.
+          if [ -d ./existing_pages ]; then
+            (cd ./existing_pages && find . -mindepth 1 -maxdepth 1 ! -name .git \
+              ! \( -type f \( -name '*.json' -o -name '*.bin' \) \) -exec cp -r {} ../gh-pages/ \;)
+          fi
           find ./release_firmware \( -name "*.manifest.json" -o -name "*.bin" \) -exec cp {} ./gh-pages/ \;
-          # Preserve the beta installer files
-          if [ -d ./existing_pages/beta ]; then cp -r ./existing_pages/beta ./gh-pages/beta; fi
           # Also keep the .bin files for the GitHub Release assets
           mkdir -p ./ftp_firmware
           find ./release_firmware -name "*.bin" -exec cp {} ./ftp_firmware/ \;

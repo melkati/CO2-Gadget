@@ -241,8 +241,8 @@ jobs:
           fi
 
       # force_orphan below replaces the whole gh-pages branch, so first pull the
-      # existing stable manifests (gh-pages root) back in to avoid deleting them.
-      - name: Fetch existing gh-pages content (to preserve stable manifests)
+      # existing content back in: stable files at the root and any other folder.
+      - name: Fetch existing gh-pages content (to preserve stable files)
         continue-on-error: true
         uses: actions/checkout@v4
         with:
@@ -254,8 +254,12 @@ jobs:
           # Everything goes inside ./gh-pages/beta/ so it ends up at /beta/<file>
           mkdir -p ./gh-pages/beta
           find ./beta_firmware \( -name "*.manifest.json" -o -name "*.bin" \) -exec cp {} ./gh-pages/beta/ \;
-          # Preserve stable files (manifests + .bin) living at the gh-pages root
-          if [ -d ./existing_pages ]; then find ./existing_pages -maxdepth 1 -type f -exec cp {} ./gh-pages/ \; ; fi
+          # Preserve everything else on gh-pages (stable files at the root and
+          # any other folder); only beta/ is replaced by this release.
+          if [ -d ./existing_pages ]; then
+            (cd ./existing_pages && find . -mindepth 1 -maxdepth 1 \
+              ! -name .git ! -name beta -exec cp -r {} ../gh-pages/ \;)
+          fi
           echo "=== Files for GitHub Pages ==="
           ls -laR ./gh-pages/
 
