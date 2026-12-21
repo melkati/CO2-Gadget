@@ -287,12 +287,15 @@ jobs:
             -H "X-Purge-Token: ${LSCACHE_PURGE_TOKEN}" \
             "https://emariete.com/clean_cache_litespeed.php")
           echo "litespeed purge http=${code}"
-          # 200 = purgado. 429 = alguien purgo hace menos de 30 s (la cache ya
-          # esta fresca), asi que tambien es un estado aceptable.
-          if [ "$code" = "200" ] || [ "$code" = "429" ]; then
+          # El codigo HTTP no basta: el anti-bot del hosting puede responder 200
+          # con su propia pagina sin llegar al PHP. Se exige el cuerpo esperado.
+          # 429 "throttled" = purgado hace menos de 30 s (cache ya fresca).
+          body=$(head -c 200 /tmp/lscache-purge.out | tr '\r\n' '  ')
+          if [[ "$code" = "200" && "$body" = PURGE_OK* ]] ||
+             [[ "$code" = "429" && "$body" = throttled* ]]; then
             echo "litespeed cache purge ok (http=${code})"
           else
-            echo "::error::Fallo la purga de la cache LiteSpeed (http=${code}): $(cat /tmp/lscache-purge.out)"
+            echo "::error::Fallo la purga de la cache LiteSpeed (http=${code}): ${body}"
             exit 1
           fi
 
