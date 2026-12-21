@@ -660,7 +660,7 @@ bool cm1106HandleFromDeepSleep() {
 #if defined(UART_RX_GPIO) && defined(UART_TX_GPIO)
     sensors.init(CM1106, UART_RX_GPIO, UART_TX_GPIO);
 #else
-    sensors.init(CM1106);
+    sensors.init(CM1106, CO2_UART_RX, CO2_UART_TX);
 #endif
 
     applyMeasurementIntervalToSensors();

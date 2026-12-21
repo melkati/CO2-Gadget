@@ -6,6 +6,17 @@
 
 #include <Sensors.hpp>
 
+// UART pins for the serial CO2 sensors (MH-Z19, CM1106, SenseAir S8) when the board
+// does not set UART_RX_GPIO/UART_TX_GPIO. The library defaults them to -1 on boards
+// it does not know, which lets the ESP32 core pick other pins: keep RX 17 / TX 16.
+#if PMS_RX < 0 || PMS_TX < 0
+#define CO2_UART_RX 17
+#define CO2_UART_TX 16
+#else
+#define CO2_UART_RX PMS_RX
+#define CO2_UART_TX PMS_TX
+#endif
+
 #include "CO2_Gadget_Thresholds.h"
 
 volatile bool pendingCalibration = false;
@@ -289,7 +300,7 @@ void initSensors() {
         } else if (selectedCO2Sensor == MHZ19) {
             Serial.println("-->[SENS] Trying to init CO2 sensor: MHZ19(A/B/C/D)");
             sensors.detectI2COnly(false);
-            sensors.init(MHZ19);
+            sensors.init(MHZ19, CO2_UART_RX, CO2_UART_TX);
         } else if (selectedCO2Sensor == CM1106) {
             Serial.println("-->[SENS] Trying to init CO2 sensor: CM1106");
             sensors.detectI2COnly(false);
@@ -303,7 +314,7 @@ void initSensors() {
 #if defined(UART_RX_GPIO) && defined(UART_TX_GPIO)
             sensors.init(CM1106, UART_RX_GPIO, UART_TX_GPIO);
 #else
-            sensors.init(CM1106);
+            sensors.init(CM1106, CO2_UART_RX, CO2_UART_TX);
 #endif
             sensors.cm1106->set_working_status(CM1106_CONTINUOUS_MEASUREMENT);
             sensors.cm1106->get_measurement_period(&period, &smooth);
@@ -315,7 +326,7 @@ void initSensors() {
         } else if (selectedCO2Sensor == SENSEAIRS8) {
             Serial.println("-->[SENS] Trying to init CO2 sensor: SENSEAIRS8");
             sensors.detectI2COnly(false);
-            sensors.init(SENSEAIRS8);
+            sensors.init(SENSEAIRS8, CO2_UART_RX, CO2_UART_TX);
         }
     }
 
