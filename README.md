@@ -205,7 +205,7 @@ UART PM sensors are not supported yet: auto-detection only scans the I²C bus, a
 |---|---|---|---|
 | Sensirion SPS30 | I²C | Auto | ✅ STABLE |
 | Panasonic SN-GCJA5 | I²C | Auto | ✅ STABLE |
-| Sensirion SEN5x (SEN50/54/55) | I²C | Auto | ⚠️ Untested; PM10 reports the PM4.0 value (library bug) |
+| Sensirion SEN5x (SEN50/54/55) | I²C | Auto | ⚠️ Untested |
 | Sensirion SPS30 | UART | — | 🚧 Planned |
 | Panasonic SN-GCJA5 | UART | — | 🚧 Planned |
 | Plantower models (PMS x003) | UART | — | 🚧 Planned |
