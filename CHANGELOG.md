@@ -13,6 +13,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 - **ElegantOTA pinned to 4.0.0**: it had no version in `lib_deps`, so builds of different boards could use different major versions (3.1.7 and 4.0.0 were found side by side). 4.0.0 checks the MD5 digest of the uploaded image and requires ESPAsyncWebServer 3.12 or later. OTA tested on three boards, receiving with both 3.1.7 and 4.0.0. (`platformio.ini`)
+- **README: particulate sensor support corrected**: it listed Plantower, SDS011, IKEA Vindriktning and UART SPS30/SN-GCJA5 as auto-detected, but only I²C PM sensors are detected today, and PM values are not shown on the display or in the web UI. UART PM sensors are now marked as planned. (`README.md`)
 
 ### Fixed
 - **WiFi never reconnected after it was troubled or turned off**: `disableWiFi()` stops the radio with `esp_wifi_stop()`, but the Arduino core still reports `WIFI_STA`, so the later `WiFi.mode(WIFI_STA)` did nothing and `WiFi.begin()` failed silently. After an access point outage longer than about 30 s, or after turning WiFi off and on again from the menu, the device stayed offline until it was restarted. The radio is now started again before connecting and before initializing ESP-NOW. (`CO2_Gadget_WIFI.h`, `CO2_Gadget_ESP-NOW.h`)
