@@ -21,7 +21,8 @@ CO2_Gadget_Menu.h                     # On-screen menu system (ArduinoMenu libra
 CO2_Gadget_Buttons.h                  # Push button handling (Button2 library)
 CO2_Gadget_WIFI.h                     # WiFi + Web server + REST API + Captive Portal
 CO2_Gadget_Improv.h                   # Improv WiFi serial configuration
-CO2_Gadget_BLE.h                      # BLE (Sensirion MyAmbiance App)
+CO2_Gadget_BLE.h                      # BLE (Sensirion MyAmbience App)
+CO2_Gadget_BTHome.h                   # BTHome v2 BLE advertising, encoding and encryption
 CO2_Gadget_MQTT.h                     # MQTT client + Home Assistant Discovery
 CO2_Gadget_ESP-NOW.h                  # ESP-NOW communication
 CO2_Gadget_TFT.h                      # TFT display driver (TFT_eSPI)
@@ -65,21 +66,22 @@ setup()
 
 ```
 loop()
-  ├── readingsLoop()              # Every loop iteration
-  │     ├── sensors.loop()        # CanAirIO sensor polling
-  │     ├── applyMeasurementIntervalToSensors()  # Runtime interval changes
-  │     ├── publishBLE()          # (if SUPPORT_BLE, gated by thresholds)
-  │     ├── publishMQTT()         # (if SUPPORT_MQTT, gated by thresholds)
-  │     ├── publishESPNow()       # (if SUPPORT_ESPNOW, gated by thresholds)
-  │     ├── checkWakeOnCO2Alert() # Auto-wake display at orange threshold
-  │     └── updateDisplay()       # Refresh display if values changed
-  │
+  ├── updateLoopMetrics()         # Track max loop duration (loopMaxMs)
+  ├── batteryLoop()               # Battery voltage and external power checks
+  ├── utilityLoop()               # Periodic housekeeping tasks
+  ├── improvLoop()                # Improv WiFi serial configuration
+  ├── wifiClientLoop()            # WiFi maintenance, watchdog, captive portal
+  ├── mqttClientLoop()            # Non-blocking MQTT connect + 1-entity/cycle HA Discovery
+  ├── sensorsLoop()               # CanAirIO sensor polling
+  ├── deepSleepLoop()             # (when deepSleepEnabled) Enter deep sleep when due
   ├── outputsLoop()               # Buzzer + NeoPixel + relay state machine
-  ├── server.handleClient()       # Async web server
-  ├── mqttLoop()                  # MQTT connection + incoming commands
+  ├── processPendingCommands()    # Handle deferred calibration/settings commands
+  ├── readingsLoop()              # Publish BLE/MQTT/ESP-NOW (gated by thresholds), update display
+  ├── OTALoop()                   # ElegantOTA handler (when activeOTA is enabled)
+  ├── adjustBrightnessLoop()      # Adaptive TFT brightness
+  ├── buttonsLoop()               # Push button handling
   ├── menuLoop()                  # ArduinoMenu input processing
-  ├── handleBLE()                 # BLE connection state
-  └── checkDeepSleep()            # Enter deep sleep if conditions met
+  └── BLELoop()                   # BLE / BTHome advertising and history sync
 ```
 
 ---
@@ -115,6 +117,16 @@ Variables declared with `RTC_DATA_ATTR` are preserved across deep sleep:
 - Boot and wake cycle counters
 - Calibration warm-up progress
 
+**ESP32-S3 with native USB:** while a USB host (a PC) is connected, the device stays awake instead of entering deep sleep so the COM port does not vanish (and counts the USB host as external power). Chargers, power banks, and batteries still sleep normally. Build with `-DDEEP_SLEEP_EVEN_WITH_USB` to override this for testing.
+
+---
+
+## Network & Heap Resilience
+
+- **Web server**: `ESPAsyncWebServer` caps concurrent requests at `WEB_MAX_REQUESTS_IN_FLIGHT` (default `3`), serializes static `.gz` asset delivery one file at a time, and responds with `503 Busy` (`Retry-After: 1`) when free heap drops below `WEB_MIN_FREE_HEAP`.
+- **WiFi watchdog**: pings the gateway every 30 s; reconnects WiFi after 3 consecutive failures and restarts the device after 2 failed reconnect attempts.
+- **Non-blocking MQTT**: DNS lookup and TCP connect run asynchronously without blocking `loop()`. Home Assistant Discovery publishes one entity per loop cycle to avoid overflowing the TCP send buffer, and system telemetry reports `maxAllocHeap` and `loopMaxMs`.
+
 ---
 
 ## ThresholdManager
@@ -146,7 +158,7 @@ Three independent display drivers, selected at compile time via feature flags:
 
 | Driver | Library | Board Flavors |
 |---|---|---|
-| `CO2_Gadget_TFT.h` | TFT_eSPI | TTGO_TDISPLAY, TDISPLAY_S3, esp32dev-ST7789 |
+| `CO2_Gadget_TFT.h` | TFT_eSPI | TTGO_TDISPLAY, TDISPLAY_S3, esp32dev_ST7789_240x320 |
 | `CO2_Gadget_OLED.h` | U8g2 | esp32dev_OLED |
 | `CO2_Gadget_EINK.h` | GxEPD2 | All ttgo-t5/ttgo-t7 e-ink variants |
 

@@ -11,7 +11,7 @@ Define these in `platformio.ini` under `[features]` → `build_flags`. Comment o
 
 | Flag | Default | Purpose |
 |---|---|---|
-| `SUPPORT_BLE` | ON | BLE / Sensirion MyAmbiance App via NimBLE-Arduino |
+| `SUPPORT_BLE` | ON | BLE / Sensirion MyAmbience App via NimBLE-Arduino |
 | `SUPPORT_BTHOME_BLE` | ON | BTHome v2 BLE advertisements for Home Assistant. Requires `SUPPORT_BLE`. |
 | `SUPPORT_LOW_POWER_PRESSURE` | **OFF** | Read BME280 pressure on deep-sleep wake (forced I²C per wake). Needs `SUPPORT_BTHOME_BLE` + `SUPPORT_LOW_POWER`. |
 | `SUPPORT_BUZZER` | ON | Passive piezo buzzer for CO₂ alerts |
@@ -58,7 +58,7 @@ All available environments are listed under `[platformio]` → `default_envs` in
 |---|---|---|---|
 | `esp32dev` | ESP32 | None | ✅ |
 | `esp32dev_OLED` | ESP32 | OLED 128×64 (SSH1106) | ✅ |
-| `esp32dev-ST7789_240x320` | ESP32 | TFT 240×320 (ST7789) | ✅ |
+| `esp32dev_ST7789_240x320` | ESP32 | TFT 240×320 (ST7789) | ✅ |
 | `TTGO_TDISPLAY` | ESP32 | TFT 240×135 (ST7789) | ✅ ⚠️ Flash tight (93.1%) |
 | `TTGO_TDISPLAY_SANDWICH` | ESP32 | TFT 240×135 (ST7789) | ✅ |
 | `TDISPLAY_S3` | ESP32-S3 | TFT 320×170 (ST7789) | ✅ |
