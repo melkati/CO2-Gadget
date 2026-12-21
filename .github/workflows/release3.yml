@@ -21,7 +21,7 @@ on:
 
 jobs:
   build_release:
-    name: Build ${env} matrix.environment
+    name: Build ${{ matrix.environment }}
 
     runs-on: ubuntu-latest
 
@@ -43,7 +43,7 @@ jobs:
           - ttgo-t7-WEACT_GxEPD2_290_BS
 
     env:
-      CHIP_FAMILY: ${ matrix.environment == 'TDISPLAY_S3' && 'ESP32-S3' || 'ESP32' }
+      CHIP_FAMILY: ${{ matrix.environment == 'TDISPLAY_S3' && 'ESP32-S3' || 'ESP32' }}
 
     timeout-minutes: 30
 
