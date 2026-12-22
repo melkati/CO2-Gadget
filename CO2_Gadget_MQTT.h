@@ -480,32 +480,26 @@ void publishMQTTLogData(String logData) {
 }
 
 void publishMQTTAlarms() {
-    static bool MQTTGreenAlarm, MQTTOrangeAlarm, MQTTRedAlarm = false;
+    // In RTC memory, so that the hysteresis works between wakes from deep sleep
+    RTC_DATA_ATTR static bool MQTTOrangeAlarm = false;
+    RTC_DATA_ATTR static bool MQTTRedAlarm = false;
+    static bool MQTTGreenAlarm = false;
+    // Not in RTC memory: after every restart or wake the three states are sent, changed or not, because the
+    // last message may have been lost and the broker may still have an old "ON"
+    static bool sendAll = true;
 
-    if ((co2 >= co2OrangeRange) && (MQTTGreenAlarm)) {
-        MQTTGreenAlarm = false;
-        publishStrMQTT("/green", "OFF");
-    }
-    if ((co2 < co2OrangeRange) && (!MQTTGreenAlarm)) {
-        MQTTGreenAlarm = true;
-        publishStrMQTT("/green", "ON");
-    }
-    if ((co2 >= co2OrangeRange) && (!MQTTOrangeAlarm)) {
-        MQTTOrangeAlarm = true;
-        publishStrMQTT("/orange", "ON");
-    }
-    if ((co2 < co2OrangeRange - PIN_HYSTERESIS) && (MQTTOrangeAlarm)) {
-        MQTTOrangeAlarm = false;
-        publishStrMQTT("/orange", "OFF");
-    }
-    if ((co2 > co2RedRange) && (!MQTTRedAlarm)) {
-        MQTTRedAlarm = true;
-        publishStrMQTT("/red", "ON");
-    }
-    if ((co2 <= co2RedRange - PIN_HYSTERESIS) && (MQTTRedAlarm)) {
-        MQTTRedAlarm = false;
-        publishStrMQTT("/red", "OFF");
-    }
+    const bool green = co2 < co2OrangeRange;
+    const bool orange = co2 >= co2OrangeRange - (MQTTOrangeAlarm ? PIN_HYSTERESIS : 0);
+    const bool red = co2 > co2RedRange - (MQTTRedAlarm ? PIN_HYSTERESIS : 0);
+
+    if (sendAll || green != MQTTGreenAlarm) publishStrMQTT("/green", green ? "ON" : "OFF");
+    if (sendAll || orange != MQTTOrangeAlarm) publishStrMQTT("/orange", orange ? "ON" : "OFF");
+    if (sendAll || red != MQTTRedAlarm) publishStrMQTT("/red", red ? "ON" : "OFF");
+
+    MQTTGreenAlarm = green;
+    MQTTOrangeAlarm = orange;
+    MQTTRedAlarm = red;
+    sendAll = false;
 }
 
 void publishMQTTSystemData() {
