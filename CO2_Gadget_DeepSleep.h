@@ -432,7 +432,8 @@ void toDeepSleep() {
     } else if ((deepSleepData.co2Sensor == static_cast<CO2SENSORS_t>(CO2Sensor_SCD40))) {
         beginSCD4xOnce();
         sensors.scd4x.stopPeriodicMeasurement();
-        sensors.scd4x.startLowPowerPeriodicMeasurement();
+        // Tell the next wake that it is running, or it would restart it and lose the reading
+        deepSleepData.measurementsStarted = (sensors.scd4x.startLowPowerPeriodicMeasurement() == 0);
     }
 
 #ifdef DEEP_SLEEP_DEBUG
@@ -872,16 +873,16 @@ bool scd40HandleFromDeepSleep(bool blockingMode = true) {
         Serial.println("-->[DEEP] SCD40 periodic measurement ready; skipping readiness wait");
     }
     error = sensors.scd4x.readMeasurement(co2value, temperature, humidity);
+    if (error != 0) {
+        Serial.println("-->[DEEP] Waking up from deep sleep. readMeasurement() error " + String(error));
+        return (false);
+    }
     co2 = co2value;
     temp = temperature;
     hum = humidity;
     deepSleepData.lastCO2Value = co2;
     deepSleepData.lastTemperatureValue = temp;
     deepSleepData.lastHumidityValue = hum;
-    if (error != 0) {
-        Serial.println("-->[DEEP] Waking up from deep sleep. readMeasurement() error " + String(error));
-        return (false);
-    }
     return (true);
 }
 
@@ -1143,13 +1144,13 @@ void handleWiFiConnectionOnWake() {
     }
 }
 
-void handleMQTTPublishOnWake() {
+void handleMQTTPublishOnWake(bool readOK) {
 #ifdef SUPPORT_MQTT
     if (deepSleepData.sendMQTTOnWake && WiFi.status() == WL_CONNECTED) {
 #ifdef DEEP_SLEEP_DEBUG
         Serial.println("-->[DEEP] MQTT connected. Publishing measurements.");
 #endif
-        publishMQTT(true);
+        publishMQTT(true, readOK);
         delay(10);
     }
 #endif
@@ -1164,7 +1165,9 @@ void handleLowPowerModeOnWake() {
 #endif
     initBattery();
     batteryLoop();
-    if (handleLowPowerSensors()) {
+    // Deep sleep clears co2, temp and hum: without a reading in this wake they are 0
+    const bool readOK = handleLowPowerSensors();
+    if (readOK) {
         // This wake produced one fresh sensor reading — advance any in-progress
         // calibration warm-up by one step (collect/discard across wakes; the
         // sensor-specific recalibration fires once the warm-up is satisfied).
@@ -1180,13 +1183,15 @@ void handleLowPowerModeOnWake() {
         displayFromDeepSleep(deepSleepData.cyclesLeftToRedrawDisplay == 0);
     }
     handleBLEOnWake();
-    handleDisplayRedrawOnWake();
-    handleDisplayOnWake();
+    if (readOK) {  // If not, a redraw that is due waits for the next wake
+        handleDisplayRedrawOnWake();
+        handleDisplayOnWake();
+    }
     handleWiFiConnectionOnWake();
 #ifdef DEEP_SLEEP_DEBUG
     Serial.println("-->[DEEP] CO2: " + String(co2) + " CO2temp: " + String(temp) + " CO2humi: " + String(hum));
 #endif
-    handleMQTTPublishOnWake();
+    handleMQTTPublishOnWake(readOK);
 }
 
 void fromDeepSleepTimer() {

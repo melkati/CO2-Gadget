@@ -535,14 +535,17 @@ void publishMeasurementsMQTT() {
     }
 }
 
-void publishMQTT(bool forcePublish = false) {
+// validReadings = false: send only the system data (wake from deep sleep without a sensor reading)
+void publishMQTT(bool forcePublish = false, bool validReadings = true) {
 #ifdef SUPPORT_MQTT
     if (activeMQTT && !troubledMQTT && !troubledWIFI && (WiFi.status() == WL_CONNECTED) && mqttClient.connected()) {
         if (!espClient.canSend()) return;  // Previous data not delivered yet, try again with the next reading
         if (!forcePublish && !thresholdsManager.evaluateThresholds(MQTT_SEND, co2, temp, hum)) return;
         if ((forcePublish) || ((millis() - lastTimeMQTTPublished >= timeBetweenMQTTPublish * 1000) || (millis() - lastTimeMQTTPublished >= timeToKeepAliveMQTT * 1000) || (lastTimeMQTTPublished == 0))) {
-            publishMeasurementsMQTT();
-            publishMQTTAlarms();
+            if (validReadings) {
+                publishMeasurementsMQTT();
+                publishMQTTAlarms();
+            }
             publishMQTTSystemData();
             lastTimeMQTTPublished = millis();
         }
