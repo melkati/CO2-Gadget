@@ -1798,6 +1798,7 @@ bool readSerialLowPowerBool(const char *promptText, bool &target, const char *wi
 }
 
 void applyLowPowerModeRuntimeState() {
+  applyAutoSelfCalibration();  // The SCD41 needs other periods in low power mode
   if (deepSleepData.lowPowerMode == HIGH_PERFORMANCE) {
     deepSleepEnabled = false;
     interactiveMode = false;

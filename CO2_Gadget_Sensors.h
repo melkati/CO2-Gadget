@@ -250,6 +250,15 @@ void applyMeasurementIntervalToSensors() {
     // SCD30 will need setMeasurementInterval() here once implemented (#247)
 }
 
+// Apply the automatic self-calibration (ASC for SCD30/SCD4x, ABC for MH-Z19).
+// The SCD41 is the only sensor read with single shots (low power mode), and it counts
+// each shot as 5 minutes: the library needs the real interval to scale the ASC periods.
+// 0 means periodic measurement. See: https://github.com/melkati/CO2-Gadget/issues/250
+void applyAutoSelfCalibration() {
+    const bool singleShot = (deepSleepData.lowPowerMode != HIGH_PERFORMANCE) && (deepSleepData.co2Sensor == CO2Sensor_SCD41);
+    sensors.setAutoSelfCalibration(autoSelfCalibration, singleShot ? getValidatedDeepSleepSeconds() : 0);
+}
+
 void initSensors() {
     const int8_t None = -1, AUTO = 0, MHZ19 = 4, CM1106 = 5, SENSEAIRS8 = 6, DEMO = 127;
     int16_t period;
@@ -322,17 +331,12 @@ void initSensors() {
         }
     }
 
-    // Apply auto self-calibration now that the sensor is detected/registered (ASC for
-    // SCD30/SCD4x, ABC for MH-Z19). Done here, not before detection, so the library's
-    // isSensorRegistered() checks see the sensor. The sleep interval lets the library
-    // scale the SCD4x ASC periods for the single-shot idle interval (default periods
-    // assume 5-min sampling). initSensors() runs on cold boot / mode entry only —
-    // deep-sleep wakes go through fromDeepSleep() and the ASC setting persists in the
-    // sensor. See: https://github.com/melkati/CO2-Gadget/issues/250
-    sensors.setAutoSelfCalibration(autoSelfCalibration, deepSleepData.timeSleeping);
-
     printSensorsDetected();
     storeSensorSelectedInRTC();
+
+    // Once the sensor is registered and its model is known. initSensors() runs on cold boot
+    // or when another sensor is selected; deep sleep wakes keep the setting stored in it.
+    applyAutoSelfCalibration();
 }
 
 void sensorSCD30LoopLowPower() {
