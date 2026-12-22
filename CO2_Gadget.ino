@@ -805,6 +805,7 @@ void startPendingCalibration() {
 bool recalibrateSCD4x(uint16_t ppm) {
     beginSCD4xOnce();
     sensors.scd4x.stopPeriodicMeasurement();  // The sensor must be idle; the driver waits the 500 ms required
+    deepSleepData.measurementsStarted = false;
     uint16_t frcCorrection = 0xFFFF;
     uint16_t error = sensors.scd4x.performForcedRecalibration(ppm, frcCorrection);
     // In low power leave it idle: toDeepSleep() starts the measurement that each model needs
