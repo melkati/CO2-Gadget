@@ -365,9 +365,7 @@ void sensorSCD4XLoopLowPower() {
     float temperature = 0;
     float humidity = 0;
 
-    Serial.println("-->[DEEP] " + String(__func__) + "() " + sensors.getSCD4xModel());
-
-    // Serial.println("-->[SENS] sensorSCD4XLoopLowPower() " + (sensors.getSCD4xModel() == "SCD40" ? "SCD40" : "SCD41"));
+    // Do not call getSCD4xModel() here: the sensor rejects it during periodic measurement
 
     error = sensors.scd4x.getDataReadyFlag(dataReadyFlag);
     if (error != 0) {
@@ -379,8 +377,7 @@ void sensorSCD4XLoopLowPower() {
         if (error != 0) {
             Serial.printf("-->[DEEP] sensorSCD4XLoopLowPower() error: %d\n", error);
         } else {
-            // Serial.println("-->[SENS] sensorSCD4XLoopLowPower() " + (sensors.getSCD4xModel() == "SCD40" ? "SCD40" : "SCD41"));
-            Serial.printf("-->[SENS] CO2: %d CO2temp: %.2f CO2humi: %.2f H: %.2f T: %.2f Sensor: (%s)\n", co2value, temperature, humidity, humidity, temperature, sensors.getSCD4xModel().c_str());
+            Serial.printf("-->[SENS] CO2: %d CO2temp: %.2f CO2humi: %.2f H: %.2f T: %.2f\n", co2value, temperature, humidity, humidity, temperature);
             co2 = co2value;
             temp = temperature;
             hum = humidity;
