@@ -650,6 +650,23 @@ void beginCalibrationSequence(uint16_t ppm) {
                    String(w.minReadings) + " readings over >=" + String(w.minSeconds) + " s (first reading discarded).");
 }
 
+// Forced recalibration of an SCD40/SCD41, in any power mode. The one in the sensors library
+// does nothing if the sensor is not registered (low power wakes) and does not report failures.
+bool recalibrateSCD4x(uint16_t ppm) {
+    beginSCD4xOnce();
+    sensors.scd4x.stopPeriodicMeasurement();  // The sensor must be idle; the driver waits the 500 ms required
+    uint16_t frcCorrection = 0xFFFF;
+    uint16_t error = sensors.scd4x.performForcedRecalibration(ppm, frcCorrection);
+    // In low power leave it idle: toDeepSleep() starts the measurement that each model needs
+    if (deepSleepData.lowPowerMode == HIGH_PERFORMANCE) sensors.scd4x.startPeriodicMeasurement();
+    if (error || (frcCorrection == 0xFFFF)) {  // 0xFFFF: rejected by the sensor
+        Serial.println("-->[CAL][ERROR] SCD4x forced recalibration failed. Error: " + String(error) + ", correction: 0x" + String(frcCorrection, HEX));
+        return false;
+    }
+    Serial.println("-->[CAL] SCD4x forced recalibration done. Correction: " + String((int)frcCorrection - 0x8000) + " ppm");
+    return true;
+}
+
 // Advance the warm-up by one fresh sensor reading. Called once per reading:
 // from readingsLoop() in high-performance mode and from the deep-sleep wake
 // handler in low-power mode (one reading per wake).
@@ -670,10 +687,14 @@ void advanceCalibrationSequence() {
     // Warm-up satisfied: issue the sensor-specific recalibration now.
     Serial.println("-->[CAL] Warm-up complete. Calibrating sensor to " + String(deepSleepData.calTargetPpm) + " ppm.");
     calibrationValue = deepSleepData.calTargetPpm;
-    sensors.setCO2RecalibrationFactor(calibrationValue);
-    saveCalibrationValue();  // persist so the value survives reboot. See issue #250
     deepSleepData.calPhase = CAL_IDLE;
     deepSleepData.calForceContinuous = false;  // resume deep sleep if it was paused for this calibration
+    if ((deepSleepData.co2Sensor == CO2Sensor_SCD40) || (deepSleepData.co2Sensor == CO2Sensor_SCD41)) {
+        if (!recalibrateSCD4x(calibrationValue)) return;
+    } else {
+        sensors.setCO2RecalibrationFactor(calibrationValue);
+    }
+    saveCalibrationValue();  // persist so the value survives reboot. See issue #250
     Serial.println("-->[CAL] Calibration command sent and value persisted.");
 }
 
@@ -712,7 +733,8 @@ void processPendingCommands() {
             bool isScd4x = (deepSleepData.co2Sensor == CO2Sensor_SCD40) ||
                            (deepSleepData.co2Sensor == CO2Sensor_SCD41);
             bool isScd30 = (deepSleepData.co2Sensor == CO2Sensor_SCD30);
-            if (isScd4x && sensors.isSensorRegistered(SENSORS::SSCD4X)) {
+            if (isScd4x) {
+                beginSCD4xOnce();
                 // SCD4x takes hPa (== mbar) and accepts it during periodic measurement.
                 uint16_t err = sensors.scd4x.setAmbientPressure(ambientPressureValue);
                 if (err) Serial.println("-->[MAIN][ERROR] SCD4x setAmbientPressure error: " + String(err));
