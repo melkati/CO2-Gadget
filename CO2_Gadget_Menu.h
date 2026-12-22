@@ -1802,6 +1802,8 @@ void applyLowPowerModeRuntimeState() {
   if (deepSleepData.lowPowerMode == HIGH_PERFORMANCE) {
     deepSleepEnabled = false;
     interactiveMode = false;
+    // A button wake from deep sleep does not initialize the sensors
+    if (sensors.getSensorsRegisteredCount() == 0) initSensors();
     Serial.println("-->[MENU] Runtime mode applied: deep sleep disabled.");
     return;
   }
