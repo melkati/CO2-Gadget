@@ -966,6 +966,10 @@ bool handleLowPowerSensors() {
     } else if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER) {
         blockingMode = false;
     }
+    // The library starts with both offsets at 0 after deep sleep, and its init writes them to the
+    // sensor when they differ from the stored ones: set them before any sensor is initialized.
+    sensors.setTempOffset(tempOffset);
+    sensors.setCO2AltitudeOffset(altitudeMeters);
     if (deepSleepData.co2Sensor == static_cast<CO2SENSORS_t>(CO2Sensor_SCD30)) {
 #ifdef DEEP_SLEEP_DEBUG
         if (!interactiveMode) Serial.println("-->[DEEP][SCD30] Waking up from deep sleep. Handling SCD30");

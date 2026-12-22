@@ -14,9 +14,9 @@ uint16_t calibrationValue = 415;
 uint16_t customCalibrationValue = 415;
 bool pendingAmbientPressure = false;
 uint16_t ambientPressureValue = 0;
-uint16_t altitudeMeters = 600;
+RTC_DATA_ATTR uint16_t altitudeMeters = 600;  // In RTC memory: timer wakes do not load the preferences
 bool autoSelfCalibration = false;
-float tempOffset = 0.0f;
+RTC_DATA_ATTR float tempOffset = 0.0f;         // In RTC memory: timer wakes do not load the preferences
 
 volatile uint16_t co2 = 0;
 volatile uint16_t previousCO2Value = 0;
