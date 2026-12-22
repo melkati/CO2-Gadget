@@ -1181,9 +1181,6 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
         }
 
         // Low power preferences
-        if (JsonDocument.containsKey("lowPowerMode")) {
-            deepSleepData.lowPowerMode = JsonDocument["lowPowerMode"];
-        }
         if (JsonDocument.containsKey("waitToDeep")) {
             deepSleepData.waitToGoDeepSleepOn1stBoot = JsonDocument["waitToDeep"];
         }
@@ -1213,6 +1210,10 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
         }
         if (JsonDocument.containsKey("displayReverseOnWake")) {
             deepSleepData.displayReverseOnWake = JsonDocument["displayReverseOnWake"];
+        }
+        // Last of its group: loop() applies the new mode as soon as it changes and uses the values above
+        if (JsonDocument.containsKey("lowPowerMode")) {
+            deepSleepData.lowPowerMode = JsonDocument["lowPowerMode"];
         }
 
         // Captive Portal preferences
