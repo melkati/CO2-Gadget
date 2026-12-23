@@ -16,6 +16,7 @@
 /*****************************************************************************************************/
 // clang-format on
 #include <GxEPD2_BW.h>
+#include <driver/rtc_io.h>
 
 #if defined(EINKBOARDDEPG0213BN) || defined(EINKBOARD_WEACT_DEPG0213BN)
 #define EINK_PANEL_213BN
@@ -487,8 +488,27 @@ void setDisplayReverse(bool reverse) {
     shouldRedrawDisplay = true;
 }
 
+// Partial refreshes need the previous image, that the panel keeps in its memory. Some modules (Waveshare) lose it if the
+// reset pin floats during deep sleep, and the changed digits come out speckled. gpio_deep_sleep_hold_en() already holds
+// the digital pins, but not the RTC ones.
+void holdPanelResetPin() {
+    if (!rtc_gpio_is_valid_gpio((gpio_num_t)EPD_RST)) return;
+    pinMode(EPD_RST, OUTPUT);
+    digitalWrite(EPD_RST, HIGH);
+    gpio_hold_en((gpio_num_t)EPD_RST);
+}
+
+// Must be called before display.init(), which resets the panel
+void releasePanelResetPin() {
+    if (!rtc_gpio_is_valid_gpio((gpio_num_t)EPD_RST)) return;
+    pinMode(EPD_RST, OUTPUT);
+    digitalWrite(EPD_RST, HIGH);
+    gpio_hold_dis((gpio_num_t)EPD_RST);
+}
+
 void initDisplayFromDeepSleep(bool forceRedraw = false) {
     RTC_DATA_ATTR static bool firstBoot = true;
+    releasePanelResetPin();
     SPI.begin(EPD_SCLK, EPD_MISO, EPD_MOSI);
     display.epd2.setBusyCallback(busyCallbackDeepSleep);  // register callback to be called during BUSY active time
     if (firstBoot) {
@@ -545,6 +565,7 @@ void initDisplay(bool fastMode = false) {
     }
 #endif
     display.epd2.setBusyCallback(busyCallbackHighPerformance);  // register callback to be called during BUSY active time (attend menu)
+    releasePanelResetPin();
     SPI.begin(EPD_SCLK, EPD_MISO, EPD_MOSI);
 
     // display.init(115200, true, RESETDURATION, false);

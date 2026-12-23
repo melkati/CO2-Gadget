@@ -556,10 +556,7 @@ void toDeepSleep() {
     // processPendingCommands()), kick it off now so the warm-up resumes on the next
     // wake; the sequence state itself lives in RTC and survives sleep.
     // See: https://github.com/melkati/CO2-Gadget/issues/250
-    if (pendingCalibration && (deepSleepData.calPhase == CAL_IDLE)) {
-        beginCalibrationSequence(calibrationValue);
-    }
-    pendingCalibration = false;
+    if (pendingCalibration) startPendingCalibration();
     if (pendingAmbientPressure) {
         deepSleepData.setAmbientPressureOnNextWake = true;
         deepSleepData.pendingAmbientPressureValue = ambientPressureValue;
@@ -575,6 +572,9 @@ void toDeepSleep() {
         return;
     }
 
+#ifdef SUPPORT_EINK
+    holdPanelResetPin();
+#endif
     gpio_deep_sleep_hold_en();
     // adc_oneshot_del_unit(adc_handle); // TO-DO: Check if this is needed measuring current consumption in deep sleep
     esp_deep_sleep_start();

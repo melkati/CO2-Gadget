@@ -60,7 +60,7 @@ void restartTimerToDeepSleep();                     // Defined in CO2_Gadget_Dee
 void toDeepSleep();                                 // Defined in CO2_Gadget_DeepSleep.h
 uint16_t getValidatedDeepSleepSeconds();            // Defined in CO2_Gadget_DeepSleep.h
 void processPendingCommands();                      // Defined below; called from CO2_Gadget_DeepSleep.h wake path
-void beginCalibrationSequence(uint16_t ppm);        // Defined below; waits for stable readings
+void startPendingCalibration();                     // Defined below; waits for stable readings
 void advanceCalibrationSequence();                  // Defined below; call it on every reading (also on wake)
 void setDisplayReverse(bool reverse);               // Defined in CO2_Gadget_TFT.h or CO2_Gadget_OLED.h or CO2_Gadget_EINK.h
 void setDisplayBrightness(uint16_t newBrightness);  // Defined in CO2_Gadget_TFT.h or CO2_Gadget_OLED.h
@@ -788,6 +788,18 @@ void beginCalibrationSequence(uint16_t requestedPpm) {
                    " readings over >=" + String(w.minSeconds) + " s in stable air, before or after the request.");
 }
 
+// Start the calibration requested from the menu, web, MQTT, BLE or ESP-NOW. If another one is
+// still waiting for stable readings, the new request replaces it.
+void startPendingCalibration() {
+    pendingCalibration = false;  // Before reading the value: a request sets the value first
+    if ((deepSleepData.calPhase != CAL_IDLE) && !getCalTargetPpm(calibrationValue)) {
+        Serial.println("-->[CAL] Ignoring request for " + String(calibrationValue) + " ppm, not valid. Still waiting to calibrate to " + String(deepSleepData.calTargetPpm) + " ppm");
+        calibrationValue = deepSleepData.calTargetPpm;
+        return;
+    }
+    beginCalibrationSequence(calibrationValue);  // Checks the value
+}
+
 // Forced recalibration of an SCD40/SCD41, in any power mode. The one in the sensors library
 // does nothing if the sensor is not registered (low power wakes) and does not report failures.
 bool recalibrateSCD4x(uint16_t ppm) {
@@ -852,24 +864,25 @@ void applyCalibrationIfStable() {
         return;
     }
 
+    const uint16_t ppm = deepSleepData.calTargetPpm;
     Serial.println("-->[CAL] Stable readings (spread " + String(air.spreadPpm) + " ppm, drift " + String(air.driftPpm) +
-                   " ppm in " + String(air.spanSec) + " s). Calibrating sensor to " + String(deepSleepData.calTargetPpm) + " ppm.");
-    calibrationValue = deepSleepData.calTargetPpm;
+                   " ppm in " + String(air.spanSec) + " s). Calibrating sensor to " + String(ppm) + " ppm.");
     calHistoryResetPending = true;  // The next readings are not comparable with the previous ones
     CalResult result = CAL_RESULT_OK;
     if ((deepSleepData.co2Sensor == CO2Sensor_SCD40) || (deepSleepData.co2Sensor == CO2Sensor_SCD41)) {
-        if (!recalibrateSCD4x(calibrationValue)) result = CAL_RESULT_FAILED;
+        if (!recalibrateSCD4x(ppm)) result = CAL_RESULT_FAILED;
     } else if (deepSleepData.co2Sensor == CO2Sensor_SCD30) {
-        if (!recalibrateSCD30(calibrationValue)) result = CAL_RESULT_FAILED;
+        if (!recalibrateSCD30(ppm)) result = CAL_RESULT_FAILED;
     } else {
-        result = recalibrateUartSensor(calibrationValue);
+        result = recalibrateUartSensor(ppm);
     }
     finishCalibration(result);
     if (result == CAL_RESULT_FAILED) {
         Serial.println("-->[CAL][ERROR] The sensor did not accept the calibration, or did not reply.");
         return;
     }
-    saveCalibrationValue();  // persist so the value survives reboot. See issue #250
+    if (!pendingCalibration) calibrationValue = ppm;  // Keep the value of a request that has just arrived
+    saveCalibrationValue(ppm);  // persist so the value survives reboot. See issue #250
     Serial.println((result == CAL_RESULT_OK) ? "-->[CAL] Calibration done and value persisted." : "-->[CAL] Calibration sent, but the sensor does not confirm it. Check the readings.");
 }
 
@@ -894,22 +907,7 @@ void processPendingCommands() {
     if (pendingCalibration == true) {
         // Calibrated below if the last readings are stable; if not, it waits for them
         // (across wakes in low power).
-        if (deepSleepData.calPhase == CAL_IDLE) {
-            pendingCalibration = false;  // Only clear when calibration actually starts
-            beginCalibrationSequence(calibrationValue);  // Checks the value
-        } else if (getCalTargetPpm(calibrationValue)) {
-            // Keep pendingCalibration=true so the request retries on next loop;
-            // the warm-up may complete before the next call to processPendingCommands().
-            // See: https://github.com/melkati/CO2-Gadget/issues/286
-            static uint16_t lastDeferredPpm = 0;
-            if (calibrationValue != lastDeferredPpm) {
-                lastDeferredPpm = calibrationValue;
-                Serial.println("-->[MAIN] Calibration already in progress (warming up to " + String(deepSleepData.calTargetPpm) + " ppm); deferring new request for " + String(calibrationValue) + " PPM");
-            }
-        } else {
-            pendingCalibration = false;
-            Serial.println("-->[MAIN] Avoiding calibrating CO2 sensor with invalid value at " + String(calibrationValue) + " PPM");
-        }
+        startPendingCalibration();
     }
 
     // In low power mode only right after a reading, from advanceCalibrationSequence()
