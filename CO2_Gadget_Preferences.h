@@ -558,6 +558,12 @@ void saveCalibrationValue() {
     preferences.end();
 }
 
+void loadCalibrationValue() {
+    preferences.begin("CO2-Gadget", true);
+    calibrationValue = preferences.getUInt("calValue", 415);
+    preferences.end();
+}
+
 void putPreferences() {
     Serial.println("-->[PREF] Saving preferences to NVR");
     // MQTT on wake requires WiFi on wake — auto-enable WiFi if MQTT is set.
