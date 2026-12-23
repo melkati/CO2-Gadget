@@ -1029,6 +1029,9 @@ String getCalibrationStatusAsJson() {
     doc["warmupReadings"] = usableReadings;
     doc["warmupReadingsRequired"] = w.minReadings;
     doc["warmupSecondsRequired"] = w.minSeconds;
+    doc["calibrationDurationSeconds"] = getCalibrationDurationSeconds();
+    doc["calibrationRemainingSeconds"] = getCalibrationRemainingSeconds();
+    doc["calibrationResult"] = (calResult == CAL_RESULT_OK) ? "ok" : (calResult == CAL_RESULT_FAILED) ? "failed" : "";
     // Derived per-sensor facts (see getCalibrationTraits).
     doc["calibrationRetainedAcrossReboot"] = traits.retainedAcrossReboot;
     doc["autoSelfCalibrationSupported"] = traits.autoSelfCalSupported;
@@ -1726,7 +1729,7 @@ void initWebServer() {
                     if ((inputString.toInt() >= 400) && (inputString.toInt() <= 2000)) {
                         calibrationValue = inputString.toInt();
                         pendingCalibration = true;
-                        request->send(200, "text/plain", "OK. Recalibrating CO2 sensor to " + inputString);
+                        request->send(200, "text/plain", "OK. Calibration to " + inputString + " ppm requested. It is not applied yet.");
                     } else {
                         request->send(400, "text/plain", "Error. CO2 calibration value must be between 400 and 2000");
                     }

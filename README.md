@@ -102,6 +102,7 @@ Two power modes, switchable at runtime without reboot:
 ### 📊 Calibration
 - **Datasheet-compliant warm-up sequence** — per-sensor warm-up (readings + time) before applying field calibration
 - **Forced Re-Calibration (FRC)** — via web page, serial menu, on-screen menu, BLE, or MQTT (400–2000 ppm range)
+- **Visible progress** — the web page shows a countdown and the result, and the screen shows a notice while calibrating (normal mode)
 - **Ambient pressure compensation** — SCD30 and SCD4x with mbar/hPa support
 - **Calibration warm-up across deep sleep** — progress preserved in RTC across sleep cycles
 - **CM1106 continuous mode** — pauses deep sleep automatically during calibration (needs continuous operation)

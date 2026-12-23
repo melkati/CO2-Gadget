@@ -720,11 +720,39 @@ void testRedrawValues(bool randomNumbers = false) {
     lastTimeDrawn = millis();
 }
 
+// Takes over the screen during a calibration. Sets forceRedraw when the readings must come back.
+bool showCalibrationNotice(bool &forceRedraw) {
+    static String shown;
+    String line1, line2, line3;
+    if (!getCalibrationNotice(line1, line2, line3, false)) {
+        if (shown.length()) forceRedraw = true;
+        shown = "";
+        return false;
+    }
+    if (!forceRedraw && (shown == line1 + line2)) return true;
+    shown = line1 + line2;
+    einkDisplayUpdateInProgress = true;
+    display.setPartialWindow(0, 0, display.width(), display.height());
+    display.firstPage();
+    do {
+        display.fillScreen(GxEPD_WHITE);
+        display.setTextColor(GxEPD_BLACK);
+        display.setFont(&SmallFont);
+        int16_t third = display.height() / 3;
+        drawTextAligned(0, 0, display.width(), third, line1);
+        drawTextAligned(0, third, display.width(), third, line2);
+        drawTextAligned(0, 2 * third, display.width(), third, line3);
+    } while (display.nextPage());
+    einkDisplayUpdateInProgress = false;
+    return true;
+}
+
 #ifdef EINKBOARDGDEM0213B74
 void displayShowValues(bool forceRedraw = false) {
     static uint32_t lastDisplayUpdate = 0;
     if (einkDisplayUpdateInProgress) return;
     if (isDownloadingBLE) return;  // Do not update display while downloading BLE data to MyAmbiance
+    if (showCalibrationNotice(forceRedraw)) return;
     if (forceRedraw) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);
     } else if (!thresholdsManager.evaluateThresholds(DISPLAY_SHOW, co2, temp, hum)) {
@@ -805,6 +833,7 @@ void displayShowValues(bool forceRedraw = false) {
     static uint32_t lastDisplayUpdate = 0;
     if (einkDisplayUpdateInProgress) return;
     if (isDownloadingBLE) return;  // Do not update display while downloading BLE data to MyAmbiance
+    if (showCalibrationNotice(forceRedraw)) return;
     if (forceRedraw) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);
     } else {

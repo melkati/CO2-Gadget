@@ -150,14 +150,16 @@ Returns JSON with current threshold configuration for all output types.
 
 | Endpoint | Description |
 |---|---|
-| `GET /getCalibrationStatus` | Returns JSON: `state` (idle/warming/ready/completed), `progress` (0–100%), `message` |
+| `GET /getCalibrationStatus` | Returns the calibration state as JSON (see below) |
 | `GET /settings?CalibrateCO2=400` | Start FRC at 400 PPM. Valid range: 400–2000. |
 
-### Calibration states:
-- `idle` — No calibration in progress
-- `warming` — Sensor warm-up in progress (datasheet-compliant)
-- `ready` — Warm-up complete, ready for calibration
-- `completed` — Calibration applied successfully
+### Calibration status fields
+- `pendingCalibration`: requested, not started yet
+- `calibrationInProgress`: warm-up running; the value is not applied yet
+- `calibrationTargetPpm`: reference value
+- `calibrationDurationSeconds`, `calibrationRemainingSeconds`: approximate total and remaining time
+- `calibrationResult`: `"ok"`, `"failed"` or empty, for the last calibration since boot
+- `warmupReadings`, `warmupReadingsRequired`, `warmupSecondsRequired`: warm-up detail
 
 Calibration warm-up progress is preserved across deep sleep cycles.
 
