@@ -182,7 +182,8 @@ calibrating to 400 in air with more CO2 would spoil the readings. The same limit
 
 ### When the calibration is applied
 The sensor is calibrated only if its last readings are stable. The readings before the request count, so it is
-applied right away if the device was already in stable air. If not, it waits.
+applied right away if the device was already in stable air. If not, it waits. A new request replaces the one that is
+waiting; if its value is not valid, it is ignored.
 
 | Sensor | Stable readings needed | Cancelled after |
 |---|---|---|
