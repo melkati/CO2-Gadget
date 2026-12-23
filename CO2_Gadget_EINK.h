@@ -17,6 +17,57 @@
 // clang-format on
 #include <GxEPD2_BW.h>
 
+#if defined(EINKBOARDDEPG0213BN) || defined(EINKBOARD_WEACT_DEPG0213BN)
+#define EINK_PANEL_213BN
+// Partial refresh waveform of GxEPD2_213_BN with one change. In the original, black pixels that do not change get
+// paler on every partial refresh, and more so if the panel is powered off in between. Here they are also driven to
+// black, for 2 of the 10 frames that changed pixels get: the least that kept them as black as a full refresh.
+const uint8_t lutPartial213BN[153] PROGMEM = {
+    0x40, 0x40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  // Black to black
+    0xA0, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  // Black to white
+    0x50, 0x40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  // White to black
+    0x00, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  // White to white
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,        // VCOM
+    2, 8, 0, 0, 0, 0, 2,                       // Frames of phases A and B (2 + 8), repeated
+    1, 0, 0, 0, 0, 0, 0,
+    1, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0,
+    0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0, 0, 0,
+};
+
+class CO2GadgetPanel213BN : public GxEPD2_213_BN {
+   public:
+    using GxEPD2_213_BN::GxEPD2_213_BN;
+    using GxEPD2_213_BN::refresh;
+    void refresh(int16_t x, int16_t y, int16_t w, int16_t h) override {
+        if (!_initial_refresh && !_power_is_on) {
+            // The library writes the waveform before powering the panel on, but this command loads the factory settings
+            // for the panel temperature. From about 28 C on they replace the waveform, and the whole image fades.
+            _writeCommand(0x22);
+            _writeData(0xf8);
+            _writeCommand(0x20);
+            _waitWhileBusy("_PowerOn", power_on_time);
+            _power_is_on = true;
+            _using_partial_mode = false;
+        }
+        if (!_initial_refresh && !_using_partial_mode) {
+            _writeCommand(0x32);
+            _writeDataPGM(lutPartial213BN, sizeof(lutPartial213BN));
+            _using_partial_mode = true;  // Keeps the library from writing its own waveform
+        }
+        GxEPD2_213_BN::refresh(x, y, w, h);
+    }
+};
+#endif
+
 #ifndef RESETDURATION
 #define RESETDURATION 2 // Default reset duration in seconds for WaveShare displays with clever reset circuit
 #endif
@@ -40,7 +91,7 @@ const GFXfont SmallFont = NotoSans_SemiCondensed_Bold10pt7b;
 const GFXfont BigFont = Digits_NotoSans_Bold46pt7b;
 int displayWidth = 250;
 int displayHeight = 122;
-GxEPD2_BW<GxEPD2_213_BN, GxEPD2_213_BN::HEIGHT> display(GxEPD2_213_BN(EPD_CS, EPD_DC, EPD_RST, EPD_BUSY));  // DEPG0213BN https://s.click.aliexpress.com/e/_DDFb2gl
+GxEPD2_BW<CO2GadgetPanel213BN, CO2GadgetPanel213BN::HEIGHT> display(CO2GadgetPanel213BN(EPD_CS, EPD_DC, EPD_RST, EPD_BUSY));  // DEPG0213BN https://s.click.aliexpress.com/e/_DDFb2gl
 #endif
 #ifdef EINKBOARDGDEM0213B74
 #include <Digits_NotoSans_Bold46pt7b.h>
@@ -101,7 +152,7 @@ int displayHeight = 122;
 #include "bootlogo.h"  // Made with https://javl.github.io/image2cpp/
 #include "icons.h"
 
-GxEPD2_BW<GxEPD2_213_BN, GxEPD2_213_BN::HEIGHT> display(GxEPD2_213_BN(EPD_CS, EPD_DC, EPD_RST, EPD_BUSY));  // DEPG0213BN https://s.click.aliexpress.com/e/_DDvVZ4N
+GxEPD2_BW<CO2GadgetPanel213BN, CO2GadgetPanel213BN::HEIGHT> display(CO2GadgetPanel213BN(EPD_CS, EPD_DC, EPD_RST, EPD_BUSY));  // DEPG0213BN https://s.click.aliexpress.com/e/_DDvVZ4N
 #endif
 
 #ifdef EINKBOARD_WEACT_GDEH0154D67
@@ -387,6 +438,35 @@ void busyCallbackDeepSleep(const void* p) {
 
 static bool einkDisplayUpdateInProgress = false;
 static bool einkDisplayUpdateFromDeepSleep = false;
+
+// Partial refreshes leave a residue that only a full refresh removes. Low power mode has its own counter:
+// deepSleepData.cyclesLeftToRedrawDisplay
+#ifndef EINK_FULL_REFRESH_EVERY
+#define EINK_FULL_REFRESH_EVERY 30
+#endif
+static uint16_t einkPartialRefreshes = 0;
+
+// GxEPD2 advises to turn off the panel driving voltages, as the image fades over time with them on. Only done where it
+// has been tested: with the waveforms of the library, turning them off after every partial refresh can fade it more.
+void powerOffPanel() {
+#ifdef EINK_PANEL_213BN
+    display.powerOff();
+#endif
+}
+
+// Sends the buffer to the panel
+void refreshPanel(bool fullRefresh) {
+    einkDisplayUpdateInProgress = true;
+    if (fullRefresh) {
+        display.display();  // Also turns off the panel driving voltages
+        einkPartialRefreshes = 0;
+    } else {
+        display.display(true);
+        powerOffPanel();
+        ++einkPartialRefreshes;
+    }
+    einkDisplayUpdateInProgress = false;
+}
 
 void busyCallbackHighPerformance(const void* p) {
 #ifdef DEBUG_EINK
@@ -743,6 +823,7 @@ bool showCalibrationNotice(bool &forceRedraw) {
         drawTextAligned(0, third, display.width(), third, line2);
         drawTextAligned(0, 2 * third, display.width(), third, line3);
     } while (display.nextPage());
+    powerOffPanel();
     einkDisplayUpdateInProgress = false;
     return true;
 }
@@ -789,6 +870,8 @@ void displayShowValues(bool forceRedraw = false) {
 #endif
     }
 
+    if (einkPartialRefreshes >= EINK_FULL_REFRESH_EVERY) forceRedraw = true;
+
     bool drawAllElements = true;
 
     if (forceRedraw) {
@@ -811,13 +894,7 @@ void displayShowValues(bool forceRedraw = false) {
 #endif
     showEspNowIcon(elementPosition.espNowIconX, elementPosition.espNowIconY, drawAllElements);
 
-    einkDisplayUpdateInProgress = true;
-    if (forceRedraw) {
-        display.display();  // Full update
-    } else {
-        display.display(true);  // Partial update
-    }
-    einkDisplayUpdateInProgress = false;
+    refreshPanel(forceRedraw);
 
 #ifdef TIMEDEBUG
     uint32_t elapsed = timer.read();
@@ -870,6 +947,8 @@ void displayShowValues(bool forceRedraw = false) {
 #endif
     }
 
+    if (einkPartialRefreshes >= EINK_FULL_REFRESH_EVERY) forceRedraw = true;
+
     bool drawAllElements = true;
 
     if (forceRedraw) {
@@ -895,13 +974,7 @@ void displayShowValues(bool forceRedraw = false) {
     showEspNowIcon(elementPosition.espNowIconX, elementPosition.espNowIconY, drawAllElements);
     // display.hibernate();
 
-    einkDisplayUpdateInProgress = true;
-    if (forceRedraw) {
-        display.display();  // Full update
-    } else {
-        display.displayWindow(0, 0, display.width(), display.height());  // Refresh screen in partial mode
-    }
-    einkDisplayUpdateInProgress = false;
+    refreshPanel(forceRedraw);
 
 #ifdef TIMEDEBUG
     uint32_t elapsed = timer.read();
