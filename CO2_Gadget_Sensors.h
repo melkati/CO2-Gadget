@@ -259,6 +259,9 @@ void applyAutoSelfCalibration() {
     sensors.setAutoSelfCalibration(autoSelfCalibration, singleShot ? getValidatedDeepSleepSeconds() : 0);
 }
 
+// Altitude already set in the sensor. In RTC memory, so a button wake can tell if it changed.
+RTC_DATA_ATTR uint16_t appliedAltitudeMeters = 0;
+
 void initSensors() {
     const int8_t None = -1, AUTO = 0, MHZ19 = 4, CM1106 = 5, SENSEAIRS8 = 6, DEMO = 127;
     int16_t period;
@@ -278,6 +281,7 @@ void initSensors() {
     sensors.setDebugMode(debugSensors);              // [optional] debug mode
     sensors.setTempOffset(tempOffset);
     sensors.setCO2AltitudeOffset(altitudeMeters);
+    appliedAltitudeMeters = altitudeMeters;
     // sensors.setAutoSelfCalibration(false); // TO-DO: Implement in CanAirIO Sensors Lib
     applyMeasurementIntervalToSensors();
 
@@ -337,6 +341,24 @@ void initSensors() {
     // Once the sensor is registered and its model is known. initSensors() runs on cold boot
     // or when another sensor is selected; deep sleep wakes keep the setting stored in it.
     applyAutoSelfCalibration();
+}
+
+// Send the altitude to the sensor after it is changed from the web or the menu. Call it from
+// loop(): the web handlers run in another task and the sensor may be in use.
+void applyAltitudeToSensors() {
+    // Wait until the menu is closed: the SCD30 stores every value in its non-volatile memory
+    if (inMenu || (altitudeMeters == appliedAltitudeMeters)) return;
+    // A button wake from deep sleep does not initialize the sensors. For the SCD30 that is not
+    // needed: the next timer wake sends the altitude without the reset that alters its readings.
+    const bool notInitialized = (sensors.getSensorsRegisteredCount() == 0);
+    if (notInitialized && (deepSleepData.co2Sensor == CO2Sensor_SCD30)) return;
+    Serial.println("-->[SENS] Applying new altitude: " + String(altitudeMeters) + " m");
+    if (notInitialized) {
+        initSensors();
+        return;
+    }
+    appliedAltitudeMeters = altitudeMeters;
+    sensors.setCO2AltitudeOffset(appliedAltitudeMeters);
 }
 
 void sensorSCD30LoopLowPower() {
