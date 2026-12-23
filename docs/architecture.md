@@ -116,7 +116,7 @@ Variables declared with `RTC_DATA_ATTR` are preserved across deep sleep:
 - `measurementInterval` — Sensor sampling interval
 - WiFi/BLE/MQTT wake flags (with NVS fallback in case of RTC corruption)
 - Boot and wake cycle counters
-- Calibration warm-up progress
+- Requested calibration and history of the last readings, to check that they are stable (`CO2_Gadget_Calibration.h`)
 
 **ESP32-S3 with native USB:** while a USB host (a PC) is connected, the device stays awake instead of entering deep sleep so the COM port does not vanish (and counts the USB host as external power). Chargers, power banks, and batteries still sleep normally. Build with `-DDEEP_SLEEP_EVEN_WITH_USB` to override this for testing.
 
