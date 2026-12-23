@@ -123,6 +123,7 @@ function populateFormWithPreferences(preferences) {
     setFormValue("co2OrangeRange", preferences.co2OrangeRange);
     setFormValue("co2RedRange", preferences.co2RedRange);
     setFormValue("tempOffset", preferences.tempOffset);
+    setFormValue("tempOffsetLP", preferences.tempOffsetLP);
     setFormCheckbox("showFahrenheit", preferences.showFahrenheit);
     setFormValue("altitudeMeters", preferences.altitudeMeters);
     setFormValue("measurementInterval", preferences.measurementInterval);
@@ -528,6 +529,7 @@ function applyFeatureVisibility() {
 
     setFormGroupVisibility("activeBLE", features.SUPPORT_BLE);
     setBTHomeSupportVisibility(isBTHomeSupported());
+    setFormGroupVisibility("tempOffsetLP", features.SUPPORT_LOW_POWER);
     setFormGroupVisibility("activeMQTT", features.SUPPORT_MQTT);
     setFormGroupVisibility("activeESPNOW", features.SUPPORT_ESPNOW);
     setFormGroupVisibility("mqttShowInCon", features.SUPPORT_MQTT);
@@ -617,6 +619,7 @@ function collectPreferencesData() {
         // Setting values for preferencesData
         setValue("customCalValue");
         setValue("tempOffset");
+        if (!featuresLoaded || features.SUPPORT_LOW_POWER) setValue("tempOffsetLP");
         setValue("altitudeMeters");
         setValue("autoSelfCalibration", 'checked');
         setValue("co2OrangeRange");

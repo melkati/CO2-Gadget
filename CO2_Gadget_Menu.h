@@ -1556,22 +1556,16 @@ MENU(batteryConfigMenu, "Battery Config", doNothing, noEvent, wrapStyle
   ,FIELD(batteryDischargedMillivolts, "Bat Empty (mV):", "", 2700, 3700, 10, 10, doNothing, noEvent, noStyle)
   ,EXIT("<Back"));
 
-result doSetTempOffset(eventMask e, navNode &nav, prompt &item) {
-  #ifdef DEBUG_ARDUINOMENU
-    Serial.printf("-->[MENU] Setting setTempOffset to %.2f\n",tempOffset);
-  #endif
-  sensors.setTempOffset(tempOffset);
-  nav.target-> dirty = true;
-  return proceed;
-}
-
 TOGGLE(showFahrenheit, showFahrenheitMenu, "Units: ", doNothing,noEvent, wrapStyle
   ,VALUE("Celsius ", false, doNothing, noEvent)
   ,VALUE("Fahrenheit ", true, doNothing, noEvent));
 
 MENU(temperatureConfigMenu, "Temp Config", doNothing, noEvent, wrapStyle
   ,FIELD(temp, "Temp", " deg C", 0, 9, 0, 0, doNothing, noEvent, noStyle)
-  ,altFIELD(decPlaces<1>::menuField,tempOffset,"Offset"," deg C",0,30,1,0.1,doSetTempOffset,(eventMask)(enterEvent | exitEvent | updateEvent),wrapStyle)
+  ,altFIELD(decPlaces<1>::menuField,tempOffset,"Offset"," deg C",0,30,1,0.1,doNothing,noEvent,wrapStyle)
+#ifdef SUPPORT_LOW_POWER
+  ,altFIELD(decPlaces<1>::menuField,tempOffsetLowPower,"LowPwr(-1=same)","",-1,30,1,0.1,doNothing,noEvent,wrapStyle)
+#endif
   ,SUBMENU(showFahrenheitMenu)
   ,EXIT("<Back"));
 

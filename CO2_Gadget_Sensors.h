@@ -17,6 +17,7 @@ uint16_t ambientPressureValue = 0;
 RTC_DATA_ATTR uint16_t altitudeMeters = 600;  // In RTC memory: timer wakes do not load the preferences
 bool autoSelfCalibration = false;
 RTC_DATA_ATTR float tempOffset = 0.0f;         // In RTC memory: timer wakes do not load the preferences
+RTC_DATA_ATTR float tempOffsetLowPower = -1;   // Used in low power mode instead of tempOffset. Negative: not set, use tempOffset
 
 volatile uint16_t co2 = 0;
 volatile uint16_t previousCO2Value = 0;
@@ -259,8 +260,15 @@ void applyAutoSelfCalibration() {
     sensors.setAutoSelfCalibration(autoSelfCalibration, singleShot ? getValidatedDeepSleepSeconds() : 0);
 }
 
-// Altitude already set in the sensor. In RTC memory, so a button wake can tell if it changed.
+// Asleep, the board and the sensor give off much less heat, so low power mode can have its own offset
+float getActiveTempOffset() {
+    const bool useLowPower = (deepSleepData.lowPowerMode != HIGH_PERFORMANCE) && (tempOffsetLowPower >= 0);
+    return useLowPower ? tempOffsetLowPower : tempOffset;
+}
+
+// Values already set in the sensor. In RTC memory, so a button wake can tell if they changed.
 RTC_DATA_ATTR uint16_t appliedAltitudeMeters = 0;
+RTC_DATA_ATTR float appliedTempOffset = 0;
 
 void initSensors() {
     const int8_t None = -1, AUTO = 0, MHZ19 = 4, CM1106 = 5, SENSEAIRS8 = 6, DEMO = 127;
@@ -279,7 +287,8 @@ void initSensors() {
     sensors.setOnDataCallBack(&onSensorDataOk);      // all data read callback
     sensors.setOnErrorCallBack(&onSensorDataError);  // [optional] error callback
     sensors.setDebugMode(debugSensors);              // [optional] debug mode
-    sensors.setTempOffset(tempOffset);
+    appliedTempOffset = getActiveTempOffset();
+    sensors.setTempOffset(appliedTempOffset);
     sensors.setCO2AltitudeOffset(altitudeMeters);
     appliedAltitudeMeters = altitudeMeters;
     // sensors.setAutoSelfCalibration(false); // TO-DO: Implement in CanAirIO Sensors Lib
@@ -343,22 +352,33 @@ void initSensors() {
     applyAutoSelfCalibration();
 }
 
-// Send the altitude to the sensor after it is changed from the web or the menu. Call it from
-// loop(): the web handlers run in another task and the sensor may be in use.
-void applyAltitudeToSensors() {
+// Send the altitude and the temperature offset to the sensor after they are changed from the web or
+// the menu, or when the power mode needs another offset. Call it from loop(): the web handlers run
+// in another task and the sensor may be in use.
+void applyOffsetsToSensors() {
+    const float newTempOffset = getActiveTempOffset();
+    const bool altitudeChanged = (altitudeMeters != appliedAltitudeMeters);
+    const bool tempOffsetChanged = (newTempOffset != appliedTempOffset);
     // Wait until the menu is closed: the SCD30 stores every value in its non-volatile memory
-    if (inMenu || (altitudeMeters == appliedAltitudeMeters)) return;
+    if (inMenu || (!altitudeChanged && !tempOffsetChanged)) return;
     // A button wake from deep sleep does not initialize the sensors. For the SCD30 that is not
-    // needed: the next timer wake sends the altitude without the reset that alters its readings.
+    // needed: the next timer wake sends them without the reset that alters its readings.
     const bool notInitialized = (sensors.getSensorsRegisteredCount() == 0);
     if (notInitialized && (deepSleepData.co2Sensor == CO2Sensor_SCD30)) return;
-    Serial.println("-->[SENS] Applying new altitude: " + String(altitudeMeters) + " m");
+    if (altitudeChanged) Serial.println("-->[SENS] Applying new altitude: " + String(altitudeMeters) + " m");
+    if (tempOffsetChanged) Serial.println("-->[SENS] Applying new temperature offset: " + String(newTempOffset, 1));
     if (notInitialized) {
         initSensors();
         return;
     }
-    appliedAltitudeMeters = altitudeMeters;
-    sensors.setCO2AltitudeOffset(appliedAltitudeMeters);
+    if (altitudeChanged) {
+        appliedAltitudeMeters = altitudeMeters;
+        sensors.setCO2AltitudeOffset(appliedAltitudeMeters);
+    }
+    if (tempOffsetChanged) {
+        appliedTempOffset = newTempOffset;
+        sensors.setTempOffset(appliedTempOffset);
+    }
 }
 
 void sensorSCD30LoopLowPower() {

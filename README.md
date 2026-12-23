@@ -66,6 +66,7 @@ Two power modes, switchable at runtime without reboot:
 - **HIGH_PERFORMANCE** — continuous operation, no deep sleep, all radios active
 - **LOW_POWER** — deep sleep with configurable wake cycles, per-cycle WiFi/BLE/MQTT enable
   - Configurable wait time before first deep sleep entry
+  - Own temperature offset, because the device heats up less when it sleeps. To adjust each offset, leave the device in that mode for at least 30 minutes, compare it with a reference thermometer and add the difference to the offset if it reads too high, or subtract it if it reads too low
   - WiFi connect every N cycles (save power between MQTT publishes)
   - Display redraw every N cycles
   - Wake-up reason tracking (timer, GPIO, touchpad)
