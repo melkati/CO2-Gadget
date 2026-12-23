@@ -965,6 +965,14 @@ bool scd30ReadWithoutReset() {
     if (!ready) Serial.println("-->[DEEP][SCD30] No measurement ready after deep sleep");
     const bool readOK = ready && scd30.read() && (scd30.CO2 > 0);
     scd30SendChangedSettings(scd30);
+    if (!ready) {
+        // A new interval is not used until the current one ends, and that can be much longer: stop
+        // the measurement and start it again
+        scd30.stopContinuousMeasurement();
+        delay(50);
+        scd30.startContinuousMeasurement();
+        delay(50);
+    }
     // When reading the measurement is the last command before deep sleep, there is none ready on the
     // next wake and it has to wait for several seconds. Any other command avoids it.
     scd30.dataReady();
