@@ -13,19 +13,30 @@
             .then(function (r) { return r.json(); })
             .then(function (s) {
                 var noteEl = document.getElementById('pendingCalibrationNote');
-                if (s.calibrationInProgress) {
-                    var warmupText = 'Warm-up: ' + s.warmupReadings + '/' + s.warmupReadingsRequired +
-                        ' readings, target ' + s.calibrationTargetPpm + ' ppm';
-                    noteEl.textContent = '⏳ ' + warmupText + ' — calibration in progress...';
-                    noteEl.className = 'status-pending';
-                    noteEl.style.display = '';
-                } else if (s.pendingCalibration) {
-                    noteEl.textContent = '⚠ A calibration is pending — the sensor will calibrate on its next measurement cycle.';
-                    noteEl.className = 'status-pending';
-                    noteEl.style.display = '';
-                } else {
-                    noteEl.style.display = 'none';
+                var text = '';
+                var cls = 'status-pending';
+                if (s.calibrationDurationSeconds) {
+                    document.getElementById('calDurationNote').textContent = 'The calibration takes about ' +
+                        Math.ceil(s.calibrationDurationSeconds / 60) + ' min. Keep the device in fresh air and do not touch it until it finishes.';
                 }
+                if (s.calibrationInProgress) {
+                    var left = s.calibrationRemainingSeconds;
+                    text = '\u23f3 Calibrating to ' + s.calibrationTargetPpm + ' ppm: about ' + Math.floor(left / 60) + ':' +
+                        ('0' + (left % 60)).slice(-2) + ' left. Not applied yet.';
+                } else if (s.pendingCalibration) {
+                    text = '\u23f3 Calibration requested, starting on the next measurement cycle.';
+                } else if (s.calibrationResult === 'ok') {
+                    text = '\u2713 Calibration to ' + s.calibrationTargetPpm + ' ppm applied.';
+                    cls = 'status-ok';
+                } else if (s.calibrationResult === 'failed') {
+                    text = '\u2717 Calibration to ' + s.calibrationTargetPpm + ' ppm failed.';
+                    cls = 'status-err';
+                }
+                // The reply to the button is superseded once there is progress to show
+                if (text) document.getElementById('calibStatus').textContent = '';
+                noteEl.textContent = text;
+                noteEl.className = cls;
+                noteEl.style.display = text ? '' : 'none';
             })
             .catch(function () { /* endpoint may not respond during deep sleep */ })
             .finally(function () { clearTimeout(timeoutId); calPollInFlight = false; });
@@ -46,7 +57,7 @@
 
     updateReadings();
     setInterval(updateReadings, 5000);
-    setInterval(pollCalibrationStatus, 8000);  // poll warm-up status every 8s
+    setInterval(pollCalibrationStatus, 3000);  // countdown while calibrating
     pollCalibrationStatus();                   // immediate first poll
 
     // Calibrate button
