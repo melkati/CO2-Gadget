@@ -157,13 +157,34 @@ Returns JSON with current threshold configuration for all output types.
 
 ### Calibration status fields
 - `pendingCalibration`: requested, not started yet
-- `calibrationInProgress`: warm-up running; the value is not applied yet
+- `calibrationInProgress`: waiting for stable readings; the value is not applied yet
 - `calibrationTargetPpm`: reference value
-- `calibrationDurationSeconds`, `calibrationRemainingSeconds`: approximate total and remaining time
-- `calibrationResult`: `"ok"`, `"failed"` or empty, for the last calibration since boot
-- `warmupReadings`, `warmupReadingsRequired`, `warmupSecondsRequired`: warm-up detail
+- `calibrationDurationSeconds`: time of stable readings needed, starting from none
+- `calibrationRemainingSeconds`: minimum remaining time. It takes longer if the air is not stable
+- `calibrationMaxWaitSeconds`: the calibration is cancelled if the readings are not stable this long after the request
+- `calibrationAir`: `"stable"`, `"unstable"` or `"measuring"` (not enough readings yet). Also valid with no calibration requested
+- `calibrationSpreadPpm`, `calibrationDriftPpm`: difference between the highest and the lowest reading, and between the averages of the older and the newer half
+- `calibrationResult`: `"ok"`, `"failed"` or empty, for the last calibration since power on
+- `calibrationFailReason`: `"unstable"`, `"noReadings"`, `"rejected"` (by the sensor) or empty
+- `warmupReadings`, `warmupReadingsRequired`, `warmupSecondsRequired`: readings used to check the stability
 
-Calibration warm-up progress is preserved across deep sleep cycles.
+### When the calibration is applied
+The sensor is calibrated only if its last readings are stable. The readings before the request count, so it is
+applied right away if the device was already in stable air. If not, it waits.
+
+| Sensor | Stable readings needed | Cancelled after |
+|---|---|---|
+| SCD40, SCD41 | 3 min and 5 readings | 15 min |
+| SCD30 | 2 min and 4 readings | 15 min |
+| SCD30 in low power mode | 6 min or 5 sleep intervals, and 4 readings | 3 times that |
+| MH-Z19 | 20 min | 40 min |
+| CM1106, CM1106SL-NS | 2 min or 3 measurement periods, and 3 readings | 15 min or 3 times that |
+| Senseair S8 | 2 min and 3 readings | 15 min |
+
+With long measurement or sleep intervals the limit is longer. Stable means a spread of 30 ppm at most (or 5 %)
+and a drift of 10 ppm at most (or 2 %), whichever is greater. The readings are kept across deep sleep cycles.
+They are discarded when the sensor starts or is calibrated, when readings are missing, and when the altitude,
+the pressure (more than 5 mbar) or the measurement interval changes.
 
 ---
 

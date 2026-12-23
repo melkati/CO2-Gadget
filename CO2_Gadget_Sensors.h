@@ -218,6 +218,8 @@ void initSensorsLowPower() {
     }
 }
 
+uint16_t cm1106PeriodSeconds = 0;  // Real measurement period of the CM1106, 0 if unknown
+
 /**
  * @brief Apply the current measurementInterval to the active CO2 sensor.
  *
@@ -232,6 +234,9 @@ void initSensorsLowPower() {
  * - SCD30 (future, see #247):      additionally setMeasurementInterval()
  */
 void applyMeasurementIntervalToSensors() {
+    static uint16_t appliedInterval = 0;  // Every save of the preferences comes here, changed or not
+    if (appliedInterval != measurementInterval) calHistoryResetPending = true;
+    appliedInterval = measurementInterval;
     sensors.setSampleTime(measurementInterval);
     Serial.println("-->[SENS] Applied measurementInterval: " + String(measurementInterval) + "s to " + sensors.getSensorName(static_cast<SENSORS>(selectedCO2Sensor)));
 
@@ -243,7 +248,7 @@ void applyMeasurementIntervalToSensors() {
             sensors.cm1106->set_measurement_period(measurementInterval, 1);
             int16_t period;
             uint8_t smooth;
-            sensors.cm1106->get_measurement_period(&period, &smooth);
+            if (sensors.cm1106->get_measurement_period(&period, &smooth)) cm1106PeriodSeconds = period;
             Serial.println("-->[SENS] CM1106 measurement period set to: " + String(period) + "s smooth: " + String(smooth));
         }
 #endif
@@ -291,6 +296,7 @@ void initSensors() {
     sensors.setTempOffset(appliedTempOffset);
     sensors.setCO2AltitudeOffset(altitudeMeters);
     appliedAltitudeMeters = altitudeMeters;
+    calHistoryResetPending = true;
     // sensors.setAutoSelfCalibration(false); // TO-DO: Implement in CanAirIO Sensors Lib
     applyMeasurementIntervalToSensors();
 
@@ -334,7 +340,7 @@ void initSensors() {
             sensors.cm1106->get_measurement_period(&period, &smooth);
             Serial.println("-->[SENS] CM1106 period before: " + String(period) + " smooth: " + String(smooth));
             applyMeasurementIntervalToSensors();
-            sensors.cm1106->get_measurement_period(&period, &smooth);
+            if (sensors.cm1106->get_measurement_period(&period, &smooth)) cm1106PeriodSeconds = period;
             Serial.println("-->[SENS] CM1106 period after: " + String(period) + " smooth: " + String(smooth));
             // sensors.cm1106->set_working_status(CM1106_SINGLE_MEASUREMENT);
         } else if (selectedCO2Sensor == SENSEAIRS8) {
@@ -371,6 +377,7 @@ void applyOffsetsToSensors() {
         initSensors();
         return;
     }
+    calHistoryResetPending = true;
     if (altitudeChanged) {
         appliedAltitudeMeters = altitudeMeters;
         sensors.setCO2AltitudeOffset(appliedAltitudeMeters);

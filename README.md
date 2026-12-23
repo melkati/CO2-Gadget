@@ -101,11 +101,11 @@ Two power modes, switchable at runtime without reboot:
 - **ThresholdManager library** — NVS-persisted thresholds (absolute + percentage) for CO₂, temperature, humidity; gates MQTT/BLE/ESP-NOW publishing to save bandwidth and power
 
 ### 📊 Calibration
-- **Datasheet-compliant warm-up sequence** — per-sensor warm-up (readings + time) before applying field calibration
+- **Calibrates only in stable air** — applied right away if the last readings are stable; if not, it waits, and it is cancelled if they do not settle
 - **Forced Re-Calibration (FRC)** — via web page, serial menu, on-screen menu, BLE, or MQTT (400–2000 ppm range)
-- **Visible progress** — the web page shows a countdown and the result, and the screen shows a notice while calibrating (normal mode)
+- **Visible progress** — the web page shows the remaining time, if the air is stable, and the result, and the screen shows a notice while calibrating (normal mode)
 - **Ambient pressure compensation** — SCD30 and SCD4x with mbar/hPa support
-- **Calibration warm-up across deep sleep** — progress preserved in RTC across sleep cycles
+- **Calibration across deep sleep** — the readings are kept in RTC memory across sleep cycles
 - **CM1106 continuous mode** — pauses deep sleep automatically during calibration (needs continuous operation)
 
 ### 🎵 Outputs

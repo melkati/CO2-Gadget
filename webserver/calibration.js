@@ -3,7 +3,17 @@
 (function () {
     var calPollInFlight = false;
 
-    // Poll /getCalibrationStatus to show real warm-up progress
+    function minutes(seconds) {
+        return Math.ceil(seconds / 60) + ' min';
+    }
+
+    var failReasons = {
+        unstable: 'the CO\u2082 readings did not become stable. Leave the device longer in still, fresh air and try again.',
+        noReadings: 'there were not enough sensor readings.',
+        rejected: 'the sensor did not accept it.'
+    };
+
+    // Poll /getCalibrationStatus to show real progress
     function pollCalibrationStatus() {
         if (calPollInFlight) return;  // guard against overlapping polls
         calPollInFlight = true;
@@ -16,20 +26,30 @@
                 var text = '';
                 var cls = 'status-pending';
                 if (s.calibrationDurationSeconds) {
-                    document.getElementById('calDurationNote').textContent = 'The calibration takes about ' +
-                        Math.ceil(s.calibrationDurationSeconds / 60) + ' min. Keep the device in fresh air and do not touch it until it finishes.';
+                    document.getElementById('calDurationNote').textContent = (s.calibrationAir === 'stable')
+                        ? '\u2713 The last readings are stable: the calibration can be applied right away.'
+                        : 'The calibration is applied once the readings have been stable for ' + minutes(s.calibrationDurationSeconds) +
+                          (s.calibrationAir === 'unstable' ? ' (they are still changing)' : '') +
+                          '. Keep the device in fresh air and do not touch it until it finishes.';
                 }
                 if (s.calibrationInProgress) {
                     var left = s.calibrationRemainingSeconds;
-                    text = '\u23f3 Calibrating to ' + s.calibrationTargetPpm + ' ppm: about ' + Math.floor(left / 60) + ':' +
-                        ('0' + (left % 60)).slice(-2) + ' left. Not applied yet.';
+                    text = '\u23f3 Calibrating to ' + s.calibrationTargetPpm + ' ppm: ';
+                    if (s.calibrationAir === 'unstable') {
+                        text += 'waiting for the readings to become stable (they changed ' + s.calibrationSpreadPpm +
+                            ' ppm). It will be cancelled if they do not within ' + minutes(s.calibrationMaxWaitSeconds) + ' of the request.';
+                    } else {
+                        text += 'at least ' + Math.floor(left / 60) + ':' + ('0' + (left % 60)).slice(-2) + ' left.';
+                    }
+                    text += ' Not applied yet.';
                 } else if (s.pendingCalibration) {
                     text = '\u23f3 Calibration requested, starting on the next measurement cycle.';
                 } else if (s.calibrationResult === 'ok') {
                     text = '\u2713 Calibration to ' + s.calibrationTargetPpm + ' ppm applied.';
                     cls = 'status-ok';
                 } else if (s.calibrationResult === 'failed') {
-                    text = '\u2717 Calibration to ' + s.calibrationTargetPpm + ' ppm failed.';
+                    text = '\u2717 Calibration to ' + s.calibrationTargetPpm + ' ppm not applied: ' +
+                        (failReasons[s.calibrationFailReason] || 'it failed.');
                     cls = 'status-err';
                 }
                 // The reply to the button is superseded once there is progress to show
@@ -77,7 +97,7 @@
                     return r.text().then(function (t) {
                         statusEl.textContent = '\u2713 ' + t;
                         statusEl.className = 'status-ok';
-                        pollCalibrationStatus();  // immediately show warm-up progress
+                        pollCalibrationStatus();  // immediately show progress
                     });
                 } else {
                     return r.text().then(function (t) {

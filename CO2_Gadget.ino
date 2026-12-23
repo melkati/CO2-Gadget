@@ -60,8 +60,8 @@ void restartTimerToDeepSleep();                     // Defined in CO2_Gadget_Dee
 void toDeepSleep();                                 // Defined in CO2_Gadget_DeepSleep.h
 uint16_t getValidatedDeepSleepSeconds();            // Defined in CO2_Gadget_DeepSleep.h
 void processPendingCommands();                      // Defined below; called from CO2_Gadget_DeepSleep.h wake path
-void beginCalibrationSequence(uint16_t ppm);        // Defined below; starts the warm-up sequence
-void advanceCalibrationSequence();                  // Defined below; advances one warm-up reading (also called on wake)
+void beginCalibrationSequence(uint16_t ppm);        // Defined below; waits for stable readings
+void advanceCalibrationSequence();                  // Defined below; call it on every reading (also on wake)
 void setDisplayReverse(bool reverse);               // Defined in CO2_Gadget_TFT.h or CO2_Gadget_OLED.h or CO2_Gadget_EINK.h
 void setDisplayBrightness(uint16_t newBrightness);  // Defined in CO2_Gadget_TFT.h or CO2_Gadget_OLED.h
 
@@ -279,20 +279,31 @@ typedef enum {
     CO2Sensor_DEMO = 127
 } CO2SENSORS_t;
 
-// Calibration warm-up sequence phase (stored in RTC, survives deep sleep).
+// Calibration phase (stored in RTC, survives deep sleep).
 // See: https://github.com/melkati/CO2-Gadget/issues/250
-enum CalPhase : uint8_t { CAL_IDLE = 0, CAL_WARMUP = 1 };
+enum CalPhase : uint8_t { CAL_IDLE = 0, CAL_WARMUP = 1 };  // CAL_WARMUP: requested, waiting for stable readings
 
-// Per-sensor warm-up requirement before a field calibration may be applied.
+#include "CO2_Gadget_Calibration.h"
+RTC_DATA_ATTR CalHistory calHistory;
+// Set it (from any task) when the previous readings are no longer valid to calibrate: sensor
+// started or calibrated, or a setting that changes the readings.
+RTC_DATA_ATTR volatile bool calHistoryResetPending = false;
+
+// Per-sensor readings that must be stable before a field calibration may be applied.
 struct CalWarmup {
-    uint16_t minReadings;  // usable readings required (excludes the discarded first)
-    uint16_t minSeconds;   // minimum elapsed warm-up time
+    uint16_t minReadings;
+    uint16_t minSeconds;
+    uint16_t maxSeconds;  // Give up if the readings are not stable after this time
 };
 CalWarmup getCalWarmup();  // Defined after the sensor includes; used by the web status endpoints too
 
-// Outcome of the last calibration since boot, for the web page and the display.
-enum CalResult : uint8_t { CAL_RESULT_NONE = 0, CAL_RESULT_OK = 1, CAL_RESULT_FAILED = 2 };
-uint8_t calResult = CAL_RESULT_NONE;
+// Outcome of the last calibration since power on, for the web page and the display.
+enum CalResult : uint8_t { CAL_RESULT_NONE = 0,
+                           CAL_RESULT_OK = 1,
+                           CAL_RESULT_FAILED = 2,       // Rejected by the sensor
+                           CAL_RESULT_UNSTABLE = 3,     // Not applied: the readings did not become stable
+                           CAL_RESULT_NO_READINGS = 4 };  // Not applied: not enough readings
+RTC_DATA_ATTR uint8_t calResult = CAL_RESULT_NONE;
 uint32_t calResultMillis = 0;
 #define CAL_RESULT_SCREEN_MS 10000  // Time the display shows the outcome
 
@@ -326,14 +337,12 @@ typedef struct {
     uint64_t uptimeMillis;
     bool lastWifiRSSIValid;
     int16_t lastWifiRSSI;
-    // Calibration warm-up sequence + pending ambient pressure, carried across deep
-    // sleep so a calibration runs the datasheet-required warm-up (collect N readings
-    // over a minimum time, discarding the first) even when that warm-up spans
-    // several low-power wake cycles. See: https://github.com/melkati/CO2-Gadget/issues/250
+    // Requested calibration + pending ambient pressure, carried across deep sleep: the
+    // calibration can wait for stable readings during several low-power wake cycles.
+    // See: https://github.com/melkati/CO2-Gadget/issues/250
     uint8_t calPhase;            // CalPhase: CAL_IDLE / CAL_WARMUP (set by beginCalibrationSequence)
     uint16_t calTargetPpm;       // reference ppm to calibrate to
-    uint16_t calReadingsSeen;    // readings since the sequence began (the first is discarded)
-    uint32_t calStartUptimeSec;  // reliable uptime when the sequence began (min-time gate)
+    uint32_t calStartUptimeSec;  // reliable uptime when the calibration was requested
     bool calForceContinuous;     // pause deep sleep for sensors needing continuous operation (CM1106)
     bool setAmbientPressureOnNextWake;
     uint16_t pendingAmbientPressureValue;
@@ -490,47 +499,74 @@ bool displayNotification(String notificationText, notificationTypes notification
 #include "CO2_Gadget_CircularBufferManager.h"
 #endif
 
-// Seconds between the readings that advance the calibration warm-up.
-uint32_t getCalReadingInterval() {
-    bool continuous = (deepSleepData.lowPowerMode == HIGH_PERFORMANCE) || deepSleepData.calForceContinuous;
-    return continuous ? measurementInterval : deepSleepData.timeSleeping;
+// The sensor measures continuously. If not, there is one reading per deep sleep wake.
+bool isCalContinuous() {
+    return (deepSleepData.lowPowerMode == HIGH_PERFORMANCE) || deepSleepData.calForceContinuous;
 }
 
-// Approximate length of a whole calibration: warm-up time and readings (plus the discarded one).
+// Seconds between the readings used to calibrate.
+uint32_t getCalReadingInterval() {
+    return isCalContinuous() ? measurementInterval : deepSleepData.timeSleeping;
+}
+
+// Longest time without readings that keeps the previous ones valid to calibrate.
+uint32_t getCalMaxGapSeconds() {
+    return 3 * max(getCalReadingInterval(), (uint32_t)30);
+}
+
+// Stability of the last readings.
+CalAir getCalAir() {
+    if (calHistoryResetPending || ((uint32_t)getReliableUptimeSeconds() - calHistory.lastSec > getCalMaxGapSeconds())) {
+        return {CAL_AIR_COLLECTING, 0, 0, 0, 0};
+    }
+    return calHistoryEvaluate(calHistory, getCalWarmup().minReadings);
+}
+
+// Approximate time to collect the readings needed, starting from none.
 uint32_t getCalibrationDurationSeconds() {
     CalWarmup w = getCalWarmup();
     return max((uint32_t)w.minSeconds, (w.minReadings + 1) * getCalReadingInterval());
 }
 
-// Approximate time until the running calibration is applied to the sensor.
+// Minimum time until the requested calibration is applied: it takes longer if the air is not stable.
 uint32_t getCalibrationRemainingSeconds() {
     if (deepSleepData.calPhase == CAL_IDLE) return 0;
     CalWarmup w = getCalWarmup();
-    uint32_t elapsed = (uint32_t)getReliableUptimeSeconds() - deepSleepData.calStartUptimeSec;
-    uint32_t timeLeft = (elapsed < w.minSeconds) ? w.minSeconds - elapsed : 0;
-    uint32_t readingsLeft = (deepSleepData.calReadingsSeen <= w.minReadings) ? w.minReadings + 1 - deepSleepData.calReadingsSeen : 0;
+    CalAir air = getCalAir();
+    if (air.state != CAL_AIR_COLLECTING) return 0;
+    if (!air.readings) return getCalibrationDurationSeconds();
+    uint32_t timeLeft = (air.spanSec < w.minSeconds) ? w.minSeconds - air.spanSec : 0;
+    uint32_t readingsLeft = (air.readings < w.minReadings) ? w.minReadings - air.readings : 0;
     return max(timeLeft, readingsLeft * getCalReadingInterval());
 }
 
-// Lines for the display while a calibration runs and shortly after it. Returns false if there is nothing to show.
+// Time after the request to give up if the readings are not stable.
+uint32_t getCalibrationMaxWaitSeconds() {
+    CalWarmup w = getCalWarmup();
+    return max((uint32_t)w.maxSeconds, 3 * (w.minReadings + 1) * getCalReadingInterval());
+}
+
+// Lines for the display while a calibration waits and shortly after it. Returns false if there is nothing to show.
 // Only while awake: in low power the sleeping screen must keep showing the readings.
 // countdown: false for displays too slow to refresh every second (e-ink).
 bool getCalibrationNotice(String &line1, String &line2, String &line3, bool countdown) {
-    if ((deepSleepData.lowPowerMode != HIGH_PERFORMANCE) && !deepSleepData.calForceContinuous) return false;
+    if (!isCalContinuous()) return false;
     if (deepSleepData.calPhase != CAL_IDLE) {
-        uint32_t left = countdown ? getCalibrationRemainingSeconds() : getCalibrationDurationSeconds();
+        uint32_t left = getCalibrationRemainingSeconds();
         line1 = "Calibrating " + String(deepSleepData.calTargetPpm) + " ppm";
-        if (countdown) {
-            line2 = String(left / 60) + (left % 60 < 10 ? ":0" : ":") + String(left % 60) + " left";
+        if (getCalAir().state == CAL_AIR_UNSTABLE) {
+            line2 = "Air not stable";
+        } else if (countdown) {
+            line2 = String(left / 60) + (left % 60 < 10 ? ":0" : ":") + String(left % 60) + " or more";
         } else {
-            line2 = "Wait about " + String((left + 59) / 60) + " min";
+            line2 = "Wait " + String((left + 59) / 60) + " min or more";
         }
         line3 = "Keep in fresh air";
         return true;
     }
-    if ((calResult == CAL_RESULT_NONE) || (millis() - calResultMillis > CAL_RESULT_SCREEN_MS)) return false;
-    line1 = (calResult == CAL_RESULT_OK) ? "Calibration done" : "Calibration failed";
-    line2 = String(deepSleepData.calTargetPpm) + " ppm";
+    if ((calResult == CAL_RESULT_NONE) || (calResultMillis == 0) || (millis() - calResultMillis > CAL_RESULT_SCREEN_MS)) return false;
+    line1 = (calResult == CAL_RESULT_OK) ? "Calibration done" : (calResult == CAL_RESULT_FAILED) ? "Calibration failed" : "Not calibrated";
+    line2 = (calResult == CAL_RESULT_UNSTABLE) ? "Air not stable" : (calResult == CAL_RESULT_NO_READINGS) ? "No readings" : String(deepSleepData.calTargetPpm) + " ppm";
     line3 = "";
     return true;
 }
@@ -647,23 +683,30 @@ void wakeUpDisplay() {
     return;
 }
 
-// ---- Datasheet-compliant calibration warm-up sequence ----------------------
+// ---- Calibration once the readings are stable ------------------------------
 // Field calibration on these sensors is only valid after the sensor has been
-// measuring in a stable, homogeneous CO2 environment for a sensor-specific
-// warm-up, and the first reading after start-up must be discarded. In low-power
-// mode the warm-up spans several deep-sleep wakes, so progress lives in RTC
-// (deepSleepData) and advances one reading at a time.
-// See: https://github.com/melkati/CO2-Gadget/issues/250
+// measuring in a stable, homogeneous CO2 environment for a sensor-specific time.
+// The time before the request counts too: calHistory keeps the last readings. In
+// low-power mode there is one reading per wake, so the history is in RTC memory.
+// See: https://github.com/melkati/CO2-Gadget/issues/250, issues/41 and issues/289
 CalWarmup getCalWarmup() {
     switch (deepSleepData.co2Sensor) {
         case CO2Sensor_SCD40:
-        case CO2Sensor_SCD41:        return {5, 180};   // >3 min / 5 single shots (SCD4x Low Power Operation)
-        case CO2Sensor_SCD30:        return {4, 120};   // >2 min continuous (SCD30 interface description)
-        case CO2Sensor_MHZ19:        return {3, 1200};  // ~20 min at 400 ppm before zero-point calibration
+        case CO2Sensor_SCD41:        return {5, 180, 900};    // >3 min / 5 single shots (SCD4x Low Power Operation)
+        case CO2Sensor_SCD30: {
+            if (isCalContinuous()) return {4, 120, 900};      // 2 min (SCD30 Field Calibration)
+            // 6 min or 5 measurement intervals (SCD30 Low Power Mode application note)
+            const uint16_t seconds = min((uint32_t)21600, max((uint32_t)360, 5 * getCalReadingInterval()));
+            return {4, seconds, (uint16_t)(3 * seconds)};
+        }
+        case CO2Sensor_MHZ19:        return {3, 1200, 2400};  // ~20 min at 400 ppm before zero-point calibration
         case CO2Sensor_CM1106:
-        case CO2Sensor_CM1106SL_NS:  return {3, 120};   // warm-up before start_calibration()
-        case CO2Sensor_SENSEAIRS8:   return {3, 120};   // fresh-air exposure, then background manual_calibration()
-        default:                     return {1, 0};     // DEMO / NONE: immediate (for testing)
+        case CO2Sensor_CM1106SL_NS: {                         // 2 min, and 3 measurements: the SL-NS can take 2 min for each
+            const uint16_t seconds = min((uint32_t)21600, max((uint32_t)120, 3 * (uint32_t)cm1106PeriodSeconds));
+            return {3, seconds, (uint16_t)max((uint32_t)900, 3 * (uint32_t)seconds)};
+        }
+        case CO2Sensor_SENSEAIRS8:   return {3, 120, 900};    // fresh-air exposure, then background manual_calibration()
+        default:                     return {1, 0, 900};      // DEMO / NONE: immediate (for testing)
     }
 }
 
@@ -695,11 +738,10 @@ void beginCalibrationSequence(uint16_t ppm) {
     calResult = CAL_RESULT_NONE;
     deepSleepData.calPhase = CAL_WARMUP;
     deepSleepData.calTargetPpm = ppm;
-    deepSleepData.calReadingsSeen = 0;
     deepSleepData.calStartUptimeSec = (uint32_t)getReliableUptimeSeconds();
     CalWarmup w = getCalWarmup();
-    Serial.println("-->[CAL] Starting calibration to " + String(ppm) + " ppm. Warm-up needs " +
-                   String(w.minReadings) + " readings over >=" + String(w.minSeconds) + " s (first reading discarded).");
+    Serial.println("-->[CAL] Calibration to " + String(ppm) + " ppm requested. Needs " + String(w.minReadings) +
+                   " readings over >=" + String(w.minSeconds) + " s in stable air, before or after the request.");
 }
 
 // Forced recalibration of an SCD40/SCD41, in any power mode. The one in the sensors library
@@ -719,48 +761,76 @@ bool recalibrateSCD4x(uint16_t ppm) {
     return true;
 }
 
-// Advance the warm-up by one fresh sensor reading. Called once per reading:
-// from readingsLoop() in high-performance mode and from the deep-sleep wake
-// handler in low-power mode (one reading per wake).
-void advanceCalibrationSequence() {
-    if (deepSleepData.calPhase != CAL_WARMUP) return;
-    deepSleepData.calReadingsSeen++;
-    if (deepSleepData.calReadingsSeen == 1) {
-        Serial.println("-->[CAL] Warm-up: discarding first reading after start.");
-        return;
-    }
-    CalWarmup w = getCalWarmup();
-    uint16_t usable = deepSleepData.calReadingsSeen - 1;  // first reading is discarded
-    uint32_t elapsed = (uint32_t)getReliableUptimeSeconds() - deepSleepData.calStartUptimeSec;
-    Serial.println("-->[CAL] Warm-up: reading " + String(usable) + "/" + String(w.minReadings) +
-                   ", elapsed " + String(elapsed) + "/" + String(w.minSeconds) + " s (CO2 " + String(co2) + " ppm)");
-    if (usable < w.minReadings || elapsed < w.minSeconds) return;
+// Forced recalibration of an SCD30, in any power mode. In low power the sensors library is not
+// initialized, and doing it would reset the sensor and upset the readings just before calibrating.
+bool recalibrateSCD30(uint16_t ppm) {
+    if (sensors.isSensorRegistered(SENSORS::SSCD30)) return sensors.scd30.forceRecalibrationWithReference(ppm);
+    SCD30NoReset scd30;
+    reInitI2C();
+    return scd30.attach(&Wire) && scd30.forceRecalibrationWithReference(ppm);
+}
 
-    // Warm-up satisfied: issue the sensor-specific recalibration now.
-    Serial.println("-->[CAL] Warm-up complete. Calibrating sensor to " + String(deepSleepData.calTargetPpm) + " ppm.");
-    calibrationValue = deepSleepData.calTargetPpm;
+void finishCalibration(CalResult result) {
     deepSleepData.calPhase = CAL_IDLE;
     deepSleepData.calForceContinuous = false;  // resume deep sleep if it was paused for this calibration
+    calResult = result;
+    calResultMillis = millis();
+}
+
+// Apply the requested calibration if the last readings are stable, or give up if it takes too long.
+void applyCalibrationIfStable() {
+    if (deepSleepData.calPhase != CAL_WARMUP) return;
+    const CalAir air = getCalAir();
+    if (air.state != CAL_AIR_STABLE) {
+        if ((uint32_t)getReliableUptimeSeconds() - deepSleepData.calStartUptimeSec < getCalibrationMaxWaitSeconds()) return;
+        Serial.println("-->[CAL][ERROR] Not calibrated: the readings are not stable. Spread " + String(air.spreadPpm) +
+                       " ppm, drift " + String(air.driftPpm) + " ppm, " + String(air.readings) + " readings");
+        finishCalibration(air.state == CAL_AIR_UNSTABLE ? CAL_RESULT_UNSTABLE : CAL_RESULT_NO_READINGS);
+        return;
+    }
+
+    Serial.println("-->[CAL] Stable readings (spread " + String(air.spreadPpm) + " ppm, drift " + String(air.driftPpm) +
+                   " ppm in " + String(air.spanSec) + " s). Calibrating sensor to " + String(deepSleepData.calTargetPpm) + " ppm.");
+    calibrationValue = deepSleepData.calTargetPpm;
+    calHistoryResetPending = true;  // The next readings are not comparable with the previous ones
+    bool ok = true;
     if ((deepSleepData.co2Sensor == CO2Sensor_SCD40) || (deepSleepData.co2Sensor == CO2Sensor_SCD41)) {
-        if (!recalibrateSCD4x(calibrationValue)) {
-            calResult = CAL_RESULT_FAILED;
-            calResultMillis = millis();
-            return;
-        }
+        ok = recalibrateSCD4x(calibrationValue);
+    } else if (deepSleepData.co2Sensor == CO2Sensor_SCD30) {
+        ok = recalibrateSCD30(calibrationValue);
     } else {
         sensors.setCO2RecalibrationFactor(calibrationValue);
     }
+    finishCalibration(ok ? CAL_RESULT_OK : CAL_RESULT_FAILED);
+    if (!ok) {
+        Serial.println("-->[CAL][ERROR] The sensor did not accept the calibration.");
+        return;
+    }
     saveCalibrationValue();  // persist so the value survives reboot. See issue #250
-    calResult = CAL_RESULT_OK;
-    calResultMillis = millis();
     Serial.println("-->[CAL] Calibration command sent and value persisted.");
+}
+
+// Add a fresh sensor reading to the history and advance the requested calibration, if any.
+// Called once per reading: from readingsLoop() in high-performance mode and from the
+// deep-sleep wake handler in low-power mode (one reading per wake).
+void advanceCalibrationSequence() {
+    if (calHistoryResetPending) {
+        calHistoryResetPending = false;
+        memset(&calHistory, 0, sizeof(calHistory));
+    }
+    calHistoryAdd(calHistory, (uint32_t)getReliableUptimeSeconds(), co2, isCalContinuous(), getCalWarmup().minSeconds, getCalMaxGapSeconds());
+    if (deepSleepData.calPhase != CAL_WARMUP) return;
+    const CalAir air = getCalAir();
+    Serial.println("-->[CAL] Waiting for stable air: " + String(air.readings) + " readings in " + String(air.spanSec) +
+                   " s, spread " + String(air.spreadPpm) + " ppm, drift " + String(air.driftPpm) + " ppm (CO2 " + String(co2) + " ppm)");
+    applyCalibrationIfStable();
 }
 
 void processPendingCommands() {
     if (isDownloadingBLE) return;
     if (pendingCalibration == true) {
-        // Don't calibrate immediately — start the datasheet warm-up sequence, which
-        // collects/discards readings (across wakes in low power) before recalibrating.
+        // Calibrated below if the last readings are stable; if not, it waits for them
+        // (across wakes in low power).
         if ((calibrationValue >= 400) && (calibrationValue <= 2000)) {
             if (deepSleepData.calPhase == CAL_IDLE) {
                 pendingCalibration = false;  // Only clear when calibration actually starts
@@ -781,6 +851,9 @@ void processPendingCommands() {
         }
     }
 
+    // In low power mode only right after a reading, from advanceCalibrationSequence()
+    if (isCalContinuous()) applyCalibrationIfStable();
+
     if (pendingAmbientPressure == true) {
         pendingAmbientPressure = false;
         if (ambientPressureValue != 0) {
@@ -788,6 +861,12 @@ void processPendingCommands() {
             // and overrides altitude-based compensation. Only the Sensirion CO2 sensors
             // support it. See: https://github.com/melkati/CO2-Gadget/issues/250
             Serial.println("-->[MAIN] Setting ambient pressure for CO2 sensor to " + String(ambientPressureValue) + " mbar");
+            // CO2 changes about 0.1 % per mbar: the small updates sent by MQTT do not matter
+            RTC_DATA_ATTR static uint16_t calHistoryPressure = 0;
+            if (abs((int)ambientPressureValue - (int)calHistoryPressure) > 5) {
+                calHistoryPressure = ambientPressureValue;
+                calHistoryResetPending = true;
+            }
             bool isScd4x = (deepSleepData.co2Sensor == CO2Sensor_SCD40) ||
                            (deepSleepData.co2Sensor == CO2Sensor_SCD41);
             bool isScd30 = (deepSleepData.co2Sensor == CO2Sensor_SCD30);
@@ -826,11 +905,11 @@ void readingsLoop() {
         if (newReadingsAvailable) {
             lastReadingsCommunicationTime = esp_timer_get_time();
             newReadingsAvailable = false;
-            // Advance any calibration warm-up on each fresh reading. Fires in
+            // Update the calibration history on each fresh reading. Fires in
             // high-performance mode and while a calibration has paused deep sleep
             // (CM1106 forced-continuous); in normal low power the deep-sleep wake
             // handler advances it once per wake instead. See issue #250.
-            if ((deepSleepData.lowPowerMode == HIGH_PERFORMANCE) || deepSleepData.calForceContinuous) advanceCalibrationSequence();
+            if (isCalContinuous()) advanceCalibrationSequence();
             nav.idleChanged = true;  // Must redraw display as there are new readings
 #ifdef SUPPORT_CIRCULAR_BUFFER
             addCO2Value(co2);

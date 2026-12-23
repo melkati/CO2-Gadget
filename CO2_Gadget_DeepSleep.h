@@ -927,6 +927,7 @@ uint16_t scd30LowPowerInterval() {
 void scd30SendIfChanged(Adafruit_SCD30& scd30, const char* name, bool (Adafruit_SCD30::*set)(uint16_t), uint16_t value, int32_t& lastSent) {
     if (lastSent == value) return;
     lastSent = -1;
+    calHistoryResetPending = true;
     for (uint8_t i = 1; (i <= 3) && (lastSent != value); i++) {
         if ((scd30.*set)(value)) lastSent = value;
         Serial.printf("-->[DEEP][SCD30] New %s: %u%s\n", name, value, (lastSent == value) ? "" : " (not accepted)");
@@ -1005,10 +1006,10 @@ bool scd30HandleFromDeepSleep(bool blockingMode = true) {
     RTC_DATA_ATTR static bool lastReadFailed = false;
     unsigned long previousMillis = 0, startTimeoutMillis = millis();
 
-    // Calibration and ambient pressure are sent through the sensor library, which needs its own
+    // Ambient pressure is sent through the sensor library, which needs its own
     // initialization. In any other case read the sensor without resetting it. A reset upsets the
     // readings for minutes: skip a failed reading, and reset only when two in a row fail.
-    if ((deepSleepData.calPhase == CAL_IDLE) && (!deepSleepData.setAmbientPressureOnNextWake)) {
+    if (!deepSleepData.setAmbientPressureOnNextWake) {
         const bool readOK = scd30ReadWithoutReset();
         const bool resetSensor = !readOK && lastReadFailed;
         lastReadFailed = !readOK && !resetSensor;
@@ -1017,6 +1018,7 @@ bool scd30HandleFromDeepSleep(bool blockingMode = true) {
     }
 
     if (!initialized) {
+        calHistoryResetPending = true;
         Serial.println("-->[DEEP] " + String(__func__) + "() Interactive mode: " + String(interactiveMode) + " Blocking mode: " + String(blockingMode));
         reInitI2C();
         sensors.setDebugMode(debugSensors);
@@ -1295,10 +1297,9 @@ void handleLowPowerModeOnWake() {
     // Deep sleep clears co2, temp and hum: without a reading in this wake they are 0
     const bool readOK = handleLowPowerSensors();
     if (readOK) {
-        // This wake produced one fresh sensor reading — advance any in-progress
-        // calibration warm-up by one step (collect/discard across wakes; the
-        // sensor-specific recalibration fires once the warm-up is satisfied).
-        // The sequence state lives in RTC, so it resumes seamlessly across sleeps.
+        // This wake produced one fresh sensor reading: add it to the calibration history
+        // and apply the requested calibration, if any, once the readings are stable.
+        // The state lives in RTC, so it resumes seamlessly across sleeps.
         // See: https://github.com/melkati/CO2-Gadget/issues/250
         advanceCalibrationSequence();
         if (deepSleepData.setAmbientPressureOnNextWake) {
