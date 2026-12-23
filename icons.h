@@ -2,8 +2,8 @@
 //
 // Selectable 16x16 display icon sets for TFT and E-Ink boards.
 // Choose at compile time with -DCO2_GADGET_ICON_SET=<1..4> in platformio.ini:
-//   1 = ICON_SET_MINIMAL_LINE    (default, fine strokes)
-//   2 = ICON_SET_SOLID_BOLD      (high-contrast filled silhouettes)
+//   1 = ICON_SET_MINIMAL_LINE    (default except on e-ink, fine strokes)
+//   2 = ICON_SET_SOLID_BOLD      (default on e-ink, high-contrast filled silhouettes)
 //   3 = ICON_SET_COLOR_CODED     (per-protocol semantic colors & tinted borders)
 //   4 = ICON_SET_TECH_INSTRUMENT (bars WiFi, cloud MQTT, P2P arrows, bolt USB)
 //
@@ -23,7 +23,11 @@
 #define ICON_SET_TECH_INSTRUMENT 4
 
 #ifndef CO2_GADGET_ICON_SET
+#ifdef SUPPORT_EINK
+#define CO2_GADGET_ICON_SET ICON_SET_SOLID_BOLD  // Strokes 1 pixel wide look pale on e-ink
+#else
 #define CO2_GADGET_ICON_SET ICON_SET_MINIMAL_LINE
+#endif
 #endif
 
 #if CO2_GADGET_ICON_SET == ICON_SET_MINIMAL_LINE
