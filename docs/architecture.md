@@ -106,6 +106,7 @@ Wake (timer)
         ├── Cycle counters: bootCount++, wakeCount++
         ├── WiFi connect every N wake cycles
         ├── MQTT publish every N wake cycles
+        ├── ESP-NOW send every N wake cycles (if SUPPORT_ESPNOW)
         ├── Display redraw every N wake cycles
         └── Resume loop()
 ```

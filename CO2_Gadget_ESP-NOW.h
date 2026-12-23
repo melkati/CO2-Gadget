@@ -49,11 +49,15 @@ typedef struct struct_message_CO2_Gadget_t {
 struct_message_CO2_Gadget_t outgoingReadings;
 struct_message_CO2_Gadget_t incomingReadings;
 
+RTC_DATA_ATTR int espNowReadingId = 0;    // In RTC memory so it keeps counting after deep sleep
+volatile bool espNowSendPending = false;  // A frame is queued and OnDataSent() has not been called yet
+
 // Callback when data is sent
 void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status) {
     char macStr[18];
     snprintf(macStr, sizeof(macStr), "%02X:%02X:%02X:%02X:%02X:%02X", mac_addr[0], mac_addr[1], mac_addr[2], mac_addr[3], mac_addr[4], mac_addr[5]);
     Serial.printf("-->[ESPN] Last packet sent to %s with status: %s\n", macStr, (status == ESP_NOW_SEND_SUCCESS ? "Delivery Success" : "Delivery Fail"));
+    espNowSendPending = false;
 }
 
 // Callback when data is received
@@ -178,23 +182,25 @@ void initESPNow() {
     EspNowInititialized = true;
 }
 
-void publishESPNow() {
+void publishESPNow(bool forcePublish = false) {
     if ((!activeESPNOW) || (!EspNowInititialized)) return;
-    if (!thresholdsManager.evaluateThresholds(ESPNOW_SEND, co2, temp, hum)) return;
-    if ((millis() - lastTimeESPNowPublished >= timeBetweenESPNowPublish * 1000) || (millis() - lastTimeESPNowPublished >= timeToKeepAliveMQTT * 1000) || (lastTimeESPNowPublished == 0)) {
+    if (!forcePublish && !thresholdsManager.evaluateThresholds(ESPNOW_SEND, co2, temp, hum)) return;
+    if (forcePublish || (millis() - lastTimeESPNowPublished >= timeBetweenESPNowPublish * 1000) || (millis() - lastTimeESPNowPublished >= timeToKeepAliveMQTT * 1000) || (lastTimeESPNowPublished == 0)) {
         //Set values to send
         outgoingReadings.boardID = boardIdESPNow;
         outgoingReadings.co2 = co2;
         outgoingReadings.temp = temp;
         outgoingReadings.hum = hum;
         outgoingReadings.battery = batteryVoltage;
-        outgoingReadings.readingId++;
+        outgoingReadings.readingId = ++espNowReadingId;
 
         // Send message via ESP-NOW
+        espNowSendPending = true;
         esp_err_t result = esp_now_send(peerESPNowAddress, (uint8_t *)&outgoingReadings, sizeof(outgoingReadings));
         if (result == ESP_OK) {
             Serial.println("-->[ESPN] Sent with success");
         } else {
+            espNowSendPending = false;
             printESPNowError(result);
         }
         lastTimeESPNowPublished = millis();

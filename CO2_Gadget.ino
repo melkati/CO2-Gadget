@@ -1271,6 +1271,7 @@ void loop() {  // Old loop function. Not used anymore. Just for reference
     // The web handlers run in another task and only change the stored mode: apply it here,
     // before the sensors are read, because it can use the I2C sensor.
     if (deepSleepEnabled != (deepSleepData.lowPowerMode != HIGH_PERFORMANCE)) applyLowPowerModeRuntimeState();
+    applyAltitudeToSensors();
     if (deepSleepEnabled) {
         // if ((showDebug) && (!inMenu)) Serial.println("-->[MAIN] Reading sensors in interactive mode (will go into low power mode)");
         sensorsLoop();
