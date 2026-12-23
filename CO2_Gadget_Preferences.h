@@ -550,10 +550,10 @@ void saveWifiCredentials() {
 // deep-sleep wake cycle (which never calls the full putPreferences()) still
 // survives a reboot. Calibration is a rare user action, so flash wear is
 // negligible. See: https://github.com/melkati/CO2-Gadget/issues/250
-void saveCalibrationValue() {
+void saveCalibrationValue(uint16_t ppm) {
     preferences.begin("CO2-Gadget", false);
-    if (preferences.getUInt("calValue", 415) != calibrationValue) {
-        preferences.putUInt("calValue", calibrationValue);
+    if (preferences.getUInt("calValue", 415) != ppm) {
+        preferences.putUInt("calValue", ppm);
     }
     preferences.end();
 }
