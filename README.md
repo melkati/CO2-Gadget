@@ -102,7 +102,7 @@ Two power modes, switchable at runtime without reboot:
 
 ### 📊 Calibration
 - **Calibrates only in stable air** — applied right away if the last readings are stable; if not, it waits, and it is cancelled if they do not settle
-- **Forced Re-Calibration (FRC)** — via web page, serial menu, on-screen menu, BLE, or MQTT (400–2000 ppm range)
+- **Forced Re-Calibration (FRC)** — via web page, serial menu, on-screen menu, BLE, or MQTT (400–2000 ppm; up to 1500 with the CM1106; the MH-Z19 and S8 always calibrate to 400 ppm)
 - **Visible progress** — the web page shows the remaining time, if the air is stable, and the result, and the screen shows a notice while calibrating (normal mode)
 - **Ambient pressure compensation** — SCD30 and SCD4x with mbar/hPa support
 - **Calibration across deep sleep** — the readings are kept in RTC memory across sleep cycles

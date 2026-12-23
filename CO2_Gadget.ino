@@ -297,12 +297,23 @@ struct CalWarmup {
 };
 CalWarmup getCalWarmup();  // Defined after the sensor includes; used by the web status endpoints too
 
+// Reference values accepted for each sensor.
+struct CalRange {
+    uint16_t minPpm;
+    uint16_t maxPpm;
+    uint16_t fixedPpm;  // The sensor always calibrates to this value, whatever is requested. 0: to the requested one
+};
+CalRange getCalRange();
+uint16_t getCalTargetPpm(int ppm);  // Value the sensor will really use, or 0 if it cannot be calibrated to that one
+
 // Outcome of the last calibration since power on, for the web page and the display.
 enum CalResult : uint8_t { CAL_RESULT_NONE = 0,
                            CAL_RESULT_OK = 1,
-                           CAL_RESULT_FAILED = 2,       // Rejected by the sensor
+                           CAL_RESULT_FAILED = 2,       // Rejected by the sensor, or no reply
                            CAL_RESULT_UNSTABLE = 3,     // Not applied: the readings did not become stable
-                           CAL_RESULT_NO_READINGS = 4 };  // Not applied: not enough readings
+                           CAL_RESULT_NO_READINGS = 4,  // Not applied: not enough readings
+                           CAL_RESULT_UNVERIFIED = 5,   // Sent, but the sensor does not confirm it
+                           CAL_RESULT_BAD_VALUE = 6 };  // Not applied: the sensor cannot be calibrated to that value
 RTC_DATA_ATTR uint8_t calResult = CAL_RESULT_NONE;
 uint32_t calResultMillis = 0;
 #define CAL_RESULT_SCREEN_MS 10000  // Time the display shows the outcome
@@ -565,9 +576,11 @@ bool getCalibrationNotice(String &line1, String &line2, String &line3, bool coun
         return true;
     }
     if ((calResult == CAL_RESULT_NONE) || (calResultMillis == 0) || (millis() - calResultMillis > CAL_RESULT_SCREEN_MS)) return false;
-    line1 = (calResult == CAL_RESULT_OK) ? "Calibration done" : (calResult == CAL_RESULT_FAILED) ? "Calibration failed" : "Not calibrated";
+    line1 = (calResult == CAL_RESULT_OK) ? "Calibration done" : (calResult == CAL_RESULT_FAILED) ? "Calibration failed" : (calResult == CAL_RESULT_UNVERIFIED) ? "Calibration sent" : "Not calibrated";
     line2 = (calResult == CAL_RESULT_UNSTABLE) ? "Air not stable" : (calResult == CAL_RESULT_NO_READINGS) ? "No readings" : String(deepSleepData.calTargetPpm) + " ppm";
     line3 = "";
+    if (calResult == CAL_RESULT_UNVERIFIED) line3 = "Check readings";
+    if (calResult == CAL_RESULT_BAD_VALUE) line3 = "Use " + String(getCalRange().minPpm) + "-" + String(getCalRange().maxPpm);
     return true;
 }
 
@@ -710,13 +723,44 @@ CalWarmup getCalWarmup() {
     }
 }
 
-void beginCalibrationSequence(uint16_t ppm) {
-    // Reject implausible targets: fresh air is ~400-430 ppm, so a value below 400 (or
-    // 0) is not a valid calibration reference. Matches the menu's 400-2000 ppm range.
-    if ((ppm < 400) || (ppm > 2000)) {
-        Serial.println("-->[CAL] Ignoring calibration request: invalid value " + String(ppm) + " ppm (valid 400-2000)");
+// Fresh air is ~400-430 ppm, so a value below 400 (or 0) is not a valid reference.
+CalRange getCalRange() {
+    switch (deepSleepData.co2Sensor) {
+        // Their command has no value: it always means 400 ppm. Only values of fresh air are
+        // accepted, because calibrating to 400 in, for example, gas of 800 ppm spoils the readings.
+        case CO2Sensor_MHZ19:
+        case CO2Sensor_SENSEAIRS8:  return {400, 450, 400};
+        case CO2Sensor_CM1106:
+        case CO2Sensor_CM1106SL_NS: return {400, 1500, 0};
+        default:                    return {400, 2000, 0};
+    }
+}
+
+uint16_t getCalTargetPpm(int ppm) {
+    const CalRange range = getCalRange();
+    if ((ppm < range.minPpm) || (ppm > range.maxPpm)) return 0;
+    return range.fixedPpm ? range.fixedPpm : ppm;
+}
+
+void finishCalibration(CalResult result) {
+    deepSleepData.calPhase = CAL_IDLE;
+    deepSleepData.calForceContinuous = false;  // resume deep sleep if it was paused for this calibration
+    calResult = result;
+    calResultMillis = millis();
+}
+
+void beginCalibrationSequence(uint16_t requestedPpm) {
+    const uint16_t ppm = getCalTargetPpm(requestedPpm);
+    if (!ppm) {
+        Serial.println("-->[CAL][ERROR] Not calibrated: this sensor cannot be calibrated to " + String(requestedPpm) + " ppm (valid " +
+                       String(getCalRange().minPpm) + "-" + String(getCalRange().maxPpm) + ")");
+        deepSleepData.calTargetPpm = requestedPpm;
+        loadCalibrationValue();  // It keeps the last one applied
+        finishCalibration(CAL_RESULT_BAD_VALUE);
         return;
     }
+    if (ppm != requestedPpm) Serial.println("-->[CAL] This sensor always calibrates to " + String(ppm) + " ppm");
+    calibrationValue = ppm;
     // CM1106 re-inits its driver and toggles CM1106_ENABLE_PIN on each deep-sleep
     // wake, so it is not guaranteed to stay continuously powered/measuring while a
     // warm-up spans sleeps — and its field calibration needs continuous operation.
@@ -770,11 +814,30 @@ bool recalibrateSCD30(uint16_t ppm) {
     return scd30.attach(&Wire) && scd30.forceRecalibrationWithReference(ppm);
 }
 
-void finishCalibration(CalResult result) {
-    deepSleepData.calPhase = CAL_IDLE;
-    deepSleepData.calForceContinuous = false;  // resume deep sleep if it was paused for this calibration
-    calResult = result;
-    calResultMillis = millis();
+// Calibration of the UART sensors, checking the reply of each one. They are used through their
+// drivers because setCO2RecalibrationFactor() of the sensors library does not return the outcome.
+CalResult recalibrateUartSensor(uint16_t ppm) {
+    if (sensors.isSensorRegistered(SENSORS::SCM1106)) {
+        return sensors.cm1106->start_calibration(ppm) ? CAL_RESULT_OK : CAL_RESULT_FAILED;
+    }
+    if (sensors.isSensorRegistered(SENSORS::SAIRS8)) {
+        if (!sensors.s8->manual_calibration()) return CAL_RESULT_FAILED;
+        // The command was accepted. The sensor sets a flag when it is done, after its next measurement (every 4 s)
+        const uint32_t start = millis();
+        while (millis() - start < 10000) {
+            delay(1000);
+            if (sensors.s8->get_acknowledgement() & S8_MASK_CO2_BACKGROUND_CALIBRATION) return CAL_RESULT_OK;
+        }
+        return CAL_RESULT_UNVERIFIED;
+    }
+    if (sensors.isSensorRegistered(SENSORS::SMHZ19)) {
+        sensors.mhz19.calibrate();  // The sensor does not reply to this command
+        for (uint8_t i = 0; i < 3; i++) {
+            sensors.mhz19.getCO2();
+            if (sensors.mhz19.errorCode == RESULT_OK) return CAL_RESULT_UNVERIFIED;  // At least it is connected
+        }
+    }
+    return CAL_RESULT_FAILED;
 }
 
 // Apply the requested calibration if the last readings are stable, or give up if it takes too long.
@@ -793,21 +856,21 @@ void applyCalibrationIfStable() {
                    " ppm in " + String(air.spanSec) + " s). Calibrating sensor to " + String(deepSleepData.calTargetPpm) + " ppm.");
     calibrationValue = deepSleepData.calTargetPpm;
     calHistoryResetPending = true;  // The next readings are not comparable with the previous ones
-    bool ok = true;
+    CalResult result = CAL_RESULT_OK;
     if ((deepSleepData.co2Sensor == CO2Sensor_SCD40) || (deepSleepData.co2Sensor == CO2Sensor_SCD41)) {
-        ok = recalibrateSCD4x(calibrationValue);
+        if (!recalibrateSCD4x(calibrationValue)) result = CAL_RESULT_FAILED;
     } else if (deepSleepData.co2Sensor == CO2Sensor_SCD30) {
-        ok = recalibrateSCD30(calibrationValue);
+        if (!recalibrateSCD30(calibrationValue)) result = CAL_RESULT_FAILED;
     } else {
-        sensors.setCO2RecalibrationFactor(calibrationValue);
+        result = recalibrateUartSensor(calibrationValue);
     }
-    finishCalibration(ok ? CAL_RESULT_OK : CAL_RESULT_FAILED);
-    if (!ok) {
-        Serial.println("-->[CAL][ERROR] The sensor did not accept the calibration.");
+    finishCalibration(result);
+    if (result == CAL_RESULT_FAILED) {
+        Serial.println("-->[CAL][ERROR] The sensor did not accept the calibration, or did not reply.");
         return;
     }
     saveCalibrationValue();  // persist so the value survives reboot. See issue #250
-    Serial.println("-->[CAL] Calibration command sent and value persisted.");
+    Serial.println((result == CAL_RESULT_OK) ? "-->[CAL] Calibration done and value persisted." : "-->[CAL] Calibration sent, but the sensor does not confirm it. Check the readings.");
 }
 
 // Add a fresh sensor reading to the history and advance the requested calibration, if any.
@@ -831,19 +894,17 @@ void processPendingCommands() {
     if (pendingCalibration == true) {
         // Calibrated below if the last readings are stable; if not, it waits for them
         // (across wakes in low power).
-        if ((calibrationValue >= 400) && (calibrationValue <= 2000)) {
-            if (deepSleepData.calPhase == CAL_IDLE) {
-                pendingCalibration = false;  // Only clear when calibration actually starts
-                beginCalibrationSequence(calibrationValue);
-            } else {
-                // Keep pendingCalibration=true so the request retries on next loop;
-                // the warm-up may complete before the next call to processPendingCommands().
-                // See: https://github.com/melkati/CO2-Gadget/issues/286
-                static uint16_t lastDeferredPpm = 0;
-                if (calibrationValue != lastDeferredPpm) {
-                    lastDeferredPpm = calibrationValue;
-                    Serial.println("-->[MAIN] Calibration already in progress (warming up to " + String(deepSleepData.calTargetPpm) + " ppm); deferring new request for " + String(calibrationValue) + " PPM");
-                }
+        if (deepSleepData.calPhase == CAL_IDLE) {
+            pendingCalibration = false;  // Only clear when calibration actually starts
+            beginCalibrationSequence(calibrationValue);  // Checks the value
+        } else if (getCalTargetPpm(calibrationValue)) {
+            // Keep pendingCalibration=true so the request retries on next loop;
+            // the warm-up may complete before the next call to processPendingCommands().
+            // See: https://github.com/melkati/CO2-Gadget/issues/286
+            static uint16_t lastDeferredPpm = 0;
+            if (calibrationValue != lastDeferredPpm) {
+                lastDeferredPpm = calibrationValue;
+                Serial.println("-->[MAIN] Calibration already in progress (warming up to " + String(deepSleepData.calTargetPpm) + " ppm); deferring new request for " + String(calibrationValue) + " PPM");
             }
         } else {
             pendingCalibration = false;
