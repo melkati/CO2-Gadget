@@ -138,7 +138,8 @@ void storeSensorSelectedInRTC() {
             return;
         }
 
-        if ((sensorsGetMainDeviceSelected()) == "CM1106") {
+        // UART sensors by registration: the library has its own names for them ("SAIRS8")
+        if (sensors.isSensorRegistered(SENSORS::SCM1106)) {
             char softver[CM1106_LEN_SOFTVER];
             sensors.cm1106->get_software_version(softver);
             String softverStr(softver);
@@ -148,12 +149,8 @@ void storeSensorSelectedInRTC() {
             if (softverStr.length() >= 10 && softverStr.endsWith("SL-NS")) {
                 deepSleepData.co2Sensor = CO2Sensor_CM1106SL_NS;
                 Serial.println("-->[SENS][CM1106] Sensor stored: CO2Sensor_CM1106SL_NS");
-            } else if (softverStr.endsWith("CM")) {
-                deepSleepData.co2Sensor = CO2Sensor_CM1106;
-                Serial.println("-->[SENS][CM1106] Sensor stored: CO2Sensor_CM1106");
             } else {
-                deepSleepData.co2Sensor = CO2Sensor_NONE;
-                Serial.println("-->[SENS][CM1106] Sensor stored: CO2Sensor_NONE");
+                deepSleepData.co2Sensor = CO2Sensor_CM1106;
             }
             return;
         }
@@ -164,13 +161,13 @@ void storeSensorSelectedInRTC() {
             return;
         }
 
-        if ((sensorsGetMainDeviceSelected()) == "MHZ19") {
+        if (sensors.isSensorRegistered(SENSORS::SMHZ19)) {
             deepSleepData.co2Sensor = CO2Sensor_MHZ19;
             Serial.println("-->[SENS][MHZ19] Sensor stored: CO2Sensor_MHZ19");
             return;
         }
 
-        if ((sensorsGetMainDeviceSelected()) == "SENSEAIRS8") {
+        if (sensors.isSensorRegistered(SENSORS::SAIRS8)) {
             deepSleepData.co2Sensor = CO2Sensor_SENSEAIRS8;
             Serial.println("-->[SENS][SENSEAIRS8] Sensor stored: CO2Sensor_SENSEAIRS8");
             return;
