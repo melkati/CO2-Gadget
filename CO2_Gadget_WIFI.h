@@ -1019,19 +1019,24 @@ String getCalibrationStatusAsJson() {
     doc["autoSelfCalibration"] = autoSelfCalibration;
     doc["ambientPressureValue"] = ambientPressureValue;
     doc["pendingAmbientPressure"] = pendingAmbientPressure;
-    // Live warm-up sequence progress so the UI shows real state, not a static note.
+    // Live progress so the UI shows real state, not a static note.
     CalWarmup w = getCalWarmup();
     bool calibrating = (deepSleepData.calPhase != CAL_IDLE);
-    uint16_t usableReadings = (deepSleepData.calReadingsSeen > 0) ? (deepSleepData.calReadingsSeen - 1) : 0;
+    const CalAir air = getCalAir();
     doc["calibrationInProgress"] = calibrating;
     doc["calibrationPausedDeepSleep"] = deepSleepData.calForceContinuous;
     doc["calibrationTargetPpm"] = deepSleepData.calTargetPpm;
-    doc["warmupReadings"] = usableReadings;
+    doc["warmupReadings"] = air.readings;
     doc["warmupReadingsRequired"] = w.minReadings;
     doc["warmupSecondsRequired"] = w.minSeconds;
     doc["calibrationDurationSeconds"] = getCalibrationDurationSeconds();
     doc["calibrationRemainingSeconds"] = getCalibrationRemainingSeconds();
-    doc["calibrationResult"] = (calResult == CAL_RESULT_OK) ? "ok" : (calResult == CAL_RESULT_FAILED) ? "failed" : "";
+    doc["calibrationMaxWaitSeconds"] = getCalibrationMaxWaitSeconds();
+    doc["calibrationAir"] = (air.state == CAL_AIR_STABLE) ? "stable" : (air.state == CAL_AIR_UNSTABLE) ? "unstable" : "measuring";
+    doc["calibrationSpreadPpm"] = air.spreadPpm;
+    doc["calibrationDriftPpm"] = air.driftPpm;
+    doc["calibrationResult"] = (calResult == CAL_RESULT_OK) ? "ok" : (calResult == CAL_RESULT_NONE) ? "" : "failed";
+    doc["calibrationFailReason"] = (calResult == CAL_RESULT_FAILED) ? "rejected" : (calResult == CAL_RESULT_UNSTABLE) ? "unstable" : (calResult == CAL_RESULT_NO_READINGS) ? "noReadings" : "";
     // Derived per-sensor facts (see getCalibrationTraits).
     doc["calibrationRetainedAcrossReboot"] = traits.retainedAcrossReboot;
     doc["autoSelfCalibrationSupported"] = traits.autoSelfCalSupported;
