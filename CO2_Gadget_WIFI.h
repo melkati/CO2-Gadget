@@ -2236,6 +2236,17 @@ void initOTA() {
             }).setFilter([](AsyncWebServerRequest *request) { return !activeOTA; });
         }
     }
+    // If an upload is cut off, ElegantOTA leaves the update open and rejects the next ones until a restart. Close it when a
+    // new one starts, unless it is still receiving data. All of this runs in the web server task.
+    static uint32_t lastOTAActivity = 0;
+    ElegantOTA.onStart([]() {
+        if (Update.isRunning() && (millis() - lastOTAActivity > 3000)) {
+            Serial.println("-->[WiFi] OTA: previous update was not finished, discarding it");
+            Update.abort();
+        }
+        if (!Update.isRunning()) lastOTAActivity = millis();
+    });
+    ElegantOTA.onProgress([](size_t current, size_t final) { lastOTAActivity = millis(); });
     ElegantOTA.begin(&server);
     Serial.println("-->[WiFi] OTA ready");
 #endif
