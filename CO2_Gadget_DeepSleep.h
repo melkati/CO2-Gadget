@@ -1274,6 +1274,15 @@ void handleMQTTPublishOnWake(bool readOK) {
 #endif
 }
 
+void handleESPNowPublishOnWake(bool readOK) {
+#ifdef SUPPORT_ESPNOW
+    if (!readOK || !deepSleepData.sendESPNowOnWake) return;
+    publishESPNow(true);
+    // esp_now_send() only queues the frame: let it leave before toDeepSleep() stops the radio
+    for (uint8_t i = 0; (i < 20) && espNowSendPending; i++) delay(10);
+#endif
+}
+
 void handleLowPowerModeOnWake() {
 #ifdef DEEP_SLEEP_DEBUG
     Serial.println("-->[DEEP] Waking up from deep sleep. LowPowerMode: LOW_POWER");
@@ -1310,6 +1319,7 @@ void handleLowPowerModeOnWake() {
     Serial.println("-->[DEEP] CO2: " + String(co2) + " CO2temp: " + String(temp) + " CO2humi: " + String(hum));
 #endif
     handleMQTTPublishOnWake(readOK);
+    handleESPNowPublishOnWake(readOK);
 }
 
 void fromDeepSleepTimer() {
