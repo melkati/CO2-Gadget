@@ -48,6 +48,16 @@ class MQTTNetClient : public WiFiClient {
         return 0;
     }
 
+    void waitClosed(uint32_t timeoutMs) {  // Until the other end closes the connection. Discards received data
+        uint8_t discard[32];
+        const unsigned long started = millis();
+        while (_connected && (millis() - started < timeoutMs)) {
+            int received = recv(fd(), discard, sizeof(discard), MSG_DONTWAIT);
+            if (received == 0 || (received < 0 && errno != EAGAIN)) return;
+            if (received < 0) delay(5);
+        }
+    }
+
     static bool socketWritable(int socketFd) {
         fd_set writeSet;
         struct timeval noWait = {0, 0};
@@ -59,6 +69,19 @@ class MQTTNetClient : public WiFiClient {
 
 MQTTNetClient espClient;
 PubSubClient mqttClient(espClient);
+
+#define MQTT_DELIVERY_TIMEOUT_MS 4000  // Only used up if something is lost. lwIP repeats a lost packet after 2-3 s
+
+// publish() only queues the messages, and turning the radio off loses those not delivered yet. The broker
+// closes the connection when it reads the DISCONNECT, which it does after everything sent before it.
+void disconnectMQTTForDeepSleep() {
+    if (!mqttClient.connected()) return;
+    mqttClient.loop();
+    const uint8_t disconnectPacket[] = {MQTTDISCONNECT, 0};
+    espClient.setNoDelay(true);  // Send all the queue now, without waiting for the reply to the first message
+    if (espClient.write(disconnectPacket, sizeof(disconnectPacket))) espClient.waitClosed(MQTT_DELIVERY_TIMEOUT_MS);
+    espClient.stop();
+}
 
 #define MQTT_PORT 1883
 #define MQTT_TCP_TIMEOUT_MS 10000  // Does not block loop(). Long enough for lwIP to repeat a lost SYN (3 s)
