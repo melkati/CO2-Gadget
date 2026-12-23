@@ -396,6 +396,17 @@ bool usbHostPreventsDeepSleep() {
 #endif
 }
 
+// Settings last sent to the SCD30 on a timer wake. The sensor keeps them in non-volatile memory, and
+// the values read back from it are not reliable enough to decide whether to write them again.
+typedef struct {
+    bool valid;
+    uint16_t altitude;
+    uint16_t tempOffset;  // Hundredths of a degree C
+    uint16_t interval;    // Seconds
+} scd30Sent_t;
+
+RTC_DATA_ATTR scd30Sent_t scd30Sent = {false, 0, 0, 0};
+
 void toDeepSleep() {
 #ifdef SUPPORT_EINK
 // display.hibernate();
@@ -411,6 +422,8 @@ void toDeepSleep() {
 
     if (deepSleepData.co2Sensor == static_cast<CO2SENSORS_t>(CO2Sensor_SCD30)) {
         // sensors.scd30.stopContinuousMeasurement();
+        // The library sets its own measurement interval when it starts the sensor
+        if (sensors.isSensorRegistered(SENSORS::SSCD30)) scd30Sent.valid = false;
     } else if (deepSleepData.co2Sensor == static_cast<CO2SENSORS_t>(CO2Sensor_SCD41)) {
         // SCD41 supports powerDown() but it kills in-progress single-shot
         // measurements. Instead, leave the sensor in idle mode and start a
@@ -891,34 +904,58 @@ class SCD30NoReset : public Adafruit_SCD30 {
 };
 
 /**
+ * @brief Send the altitude, temperature offset and measurement interval that changed to the SCD30.
+ *
+ * After a button wake the sensor is not initialized, so changes saved then do not reach it. The
+ * interval is limited to the sleep time, so there is always a measurement ready on the next wake.
+ */
+void scd30SendChangedSettings(Adafruit_SCD30& scd30) {
+    const uint16_t tempOffsetHundredths = tempOffset * 100;
+    const uint16_t interval = max((uint16_t)2, min(measurementInterval, getValidatedDeepSleepSeconds()));
+    bool sent = true;
+
+    if (!scd30Sent.valid || (scd30Sent.altitude != altitudeMeters)) {
+        Serial.println("-->[DEEP][SCD30] New altitude offset: " + String(altitudeMeters));
+        sent &= scd30.setAltitudeOffset(altitudeMeters);
+        delay(10);
+    }
+    if (!scd30Sent.valid || (scd30Sent.tempOffset != tempOffsetHundredths)) {
+        Serial.println("-->[DEEP][SCD30] New temp offset: " + String(tempOffsetHundredths));
+        sent &= scd30.setTemperatureOffset(tempOffsetHundredths);
+        delay(10);
+    }
+    if (!scd30Sent.valid || (scd30Sent.interval != interval)) {
+        Serial.println("-->[DEEP][SCD30] New measurement interval: " + String(interval));
+        sent &= scd30.setMeasurementInterval(interval);
+        delay(10);
+    }
+    scd30Sent = {sent, altitudeMeters, tempOffsetHundredths, interval};
+}
+
+/**
  * @brief Read the measurement the SCD30 made during deep sleep, without resetting the sensor.
  *
- * Also sends the altitude, temperature offset and measurement interval if they changed: after a
- * button wake the sensor is not initialized, so changes saved then do not reach it. The interval
- * is limited to the sleep time, so there is always a measurement ready on the next wake.
- *
- * @return True when a valid measurement was read. False if the sensor needs a full initialization.
+ * @return True when a valid measurement was read.
  */
 bool scd30ReadWithoutReset() {
     SCD30NoReset scd30;
     reInitI2C();
     if (!scd30.attach(&Wire)) return (false);
 
-    const uint16_t sleepSeconds = getValidatedDeepSleepSeconds();
-    const uint16_t currentInterval = scd30.getMeasurementInterval();
-    uint32_t maxWaitMs = 3000;
-    if (currentInterval > sleepSeconds) maxWaitMs += min(currentInterval - sleepSeconds, 60) * 1000;
-
+    // Without a measurement ready, the next one takes one interval at most
+    const uint16_t currentInterval = scd30Sent.valid ? scd30Sent.interval : measurementInterval;
+    const uint32_t maxWaitMs = (min(currentInterval, (uint16_t)60) + 2) * 1000;
     const uint32_t startMillis = millis();
-    while (!scd30.dataReady()) {
-        if (millis() - startMillis >= maxWaitMs) {
-            Serial.println("-->[DEEP][SCD30] No measurement ready after deep sleep");
-            return (false);
-        }
+    bool ready = scd30.dataReady();
+    while (!ready && (millis() - startMillis < maxWaitMs)) {
         esp_sleep_enable_timer_wakeup(100 * 1000);  // 100 ms light sleep
         esp_light_sleep_start();
+        ready = scd30.dataReady();
     }
-    if (!scd30.read() || !(scd30.CO2 > 0)) return (false);
+    if (!ready) Serial.println("-->[DEEP][SCD30] No measurement ready after deep sleep");
+    const bool readOK = ready && scd30.read() && (scd30.CO2 > 0);
+    scd30SendChangedSettings(scd30);
+    if (!readOK) return (false);
 
     co2 = scd30.CO2;
     temp = scd30.temperature;
@@ -927,24 +964,6 @@ bool scd30ReadWithoutReset() {
     deepSleepData.lastCO2Value = co2;
     deepSleepData.lastTemperatureValue = temp;
     deepSleepData.lastHumidityValue = hum;
-
-    // The sensor keeps these values in non-volatile memory: write them only when they differ.
-    const uint16_t tempOffsetHundredths = tempOffset * 100;
-    if (scd30.getAltitudeOffset() != altitudeMeters) {
-        Serial.println("-->[DEEP][SCD30] New altitude offset: " + String(altitudeMeters));
-        scd30.setAltitudeOffset(altitudeMeters);
-        delay(10);
-    }
-    if (scd30.getTemperatureOffset() != tempOffsetHundredths) {
-        Serial.println("-->[DEEP][SCD30] New temp offset: " + String(tempOffsetHundredths));
-        scd30.setTemperatureOffset(tempOffsetHundredths);
-        delay(10);
-    }
-    const uint16_t wantedInterval = max((uint16_t)2, min(measurementInterval, sleepSeconds));
-    if (currentInterval != wantedInterval) {
-        Serial.println("-->[DEEP][SCD30] New measurement interval: " + String(wantedInterval));
-        scd30.setMeasurementInterval(wantedInterval);
-    }
     return (true);
 }
 
@@ -962,12 +981,17 @@ bool scd30ReadWithoutReset() {
  */
 bool scd30HandleFromDeepSleep(bool blockingMode = true) {
     static bool initialized = false;
+    RTC_DATA_ATTR static bool lastReadFailed = false;
     unsigned long previousMillis = 0, startTimeoutMillis = millis();
 
     // Calibration and ambient pressure are sent through the sensor library, which needs its own
-    // initialization. In any other case read the sensor without resetting it.
+    // initialization. In any other case read the sensor without resetting it. A reset upsets the
+    // readings for minutes: skip a failed reading, and reset only when two in a row fail.
     if ((deepSleepData.calPhase == CAL_IDLE) && (!deepSleepData.setAmbientPressureOnNextWake)) {
-        if (scd30ReadWithoutReset()) return (true);
+        const bool readOK = scd30ReadWithoutReset();
+        const bool resetSensor = !readOK && lastReadFailed;
+        lastReadFailed = !readOK && !resetSensor;
+        if (!resetSensor) return (readOK);
         startTimeoutMillis = millis();
     }
 
