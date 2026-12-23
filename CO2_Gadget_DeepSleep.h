@@ -396,16 +396,16 @@ bool usbHostPreventsDeepSleep() {
 #endif
 }
 
-// Settings last sent to the SCD30 on a timer wake. The sensor keeps them in non-volatile memory, and
-// the values read back from it are not reliable enough to decide whether to write them again.
+// Settings last sent to the SCD30 on a timer wake, or -1 if unknown. The sensor keeps them in
+// non-volatile memory, and the values read back from it are not reliable enough to decide whether to
+// write them again.
 typedef struct {
-    bool valid;
-    uint16_t altitude;
-    uint16_t tempOffset;  // Hundredths of a degree C
-    uint16_t interval;    // Seconds
+    int32_t altitude;
+    int32_t tempOffset;  // Hundredths of a degree C
+    int32_t interval;    // Seconds
 } scd30Sent_t;
 
-RTC_DATA_ATTR scd30Sent_t scd30Sent = {false, 0, 0, 0};
+RTC_DATA_ATTR scd30Sent_t scd30Sent = {-1, -1, -1};
 
 void toDeepSleep() {
 #ifdef SUPPORT_EINK
@@ -423,7 +423,10 @@ void toDeepSleep() {
     if (deepSleepData.co2Sensor == static_cast<CO2SENSORS_t>(CO2Sensor_SCD30)) {
         // sensors.scd30.stopContinuousMeasurement();
         // The library sets its own measurement interval when it starts the sensor
-        if (sensors.isSensorRegistered(SENSORS::SSCD30)) scd30Sent.valid = false;
+        if (sensors.isSensorRegistered(SENSORS::SSCD30)) {
+            scd30Sent = {-1, -1, -1};
+            sensors.scd30.dataReady();  // See scd30ReadWithoutReset()
+        }
     } else if (deepSleepData.co2Sensor == static_cast<CO2SENSORS_t>(CO2Sensor_SCD41)) {
         // SCD41 supports powerDown() but it kills in-progress single-shot
         // measurements. Instead, leave the sensor in idle mode and start a
@@ -903,33 +906,30 @@ class SCD30NoReset : public Adafruit_SCD30 {
     }
 };
 
-/**
- * @brief Send the altitude, temperature offset and measurement interval that changed to the SCD30.
- *
- * After a button wake the sensor is not initialized, so changes saved then do not reach it. The
- * interval is limited to the sleep time, so there is always a measurement ready on the next wake.
- */
-void scd30SendChangedSettings(Adafruit_SCD30& scd30) {
-    const uint16_t tempOffsetHundredths = tempOffset * 100;
-    const uint16_t interval = max((uint16_t)2, min(measurementInterval, getValidatedDeepSleepSeconds()));
-    bool sent = true;
+/// Measurement interval in low power mode: with the sleep time as limit, there is always a
+/// measurement ready on the next wake.
+uint16_t scd30LowPowerInterval() {
+    return max((uint16_t)2, min(measurementInterval, getValidatedDeepSleepSeconds()));
+}
 
-    if (!scd30Sent.valid || (scd30Sent.altitude != altitudeMeters)) {
-        Serial.println("-->[DEEP][SCD30] New altitude offset: " + String(altitudeMeters));
-        sent &= scd30.setAltitudeOffset(altitudeMeters);
-        delay(10);
+/// Send a setting to the SCD30 if it is not the last one sent. The sensor can reject a command while
+/// it stores the previous one.
+void scd30SendIfChanged(Adafruit_SCD30& scd30, const char* name, bool (Adafruit_SCD30::*set)(uint16_t), uint16_t value, int32_t& lastSent) {
+    if (lastSent == value) return;
+    lastSent = -1;
+    for (uint8_t i = 1; (i <= 3) && (lastSent != value); i++) {
+        if ((scd30.*set)(value)) lastSent = value;
+        Serial.printf("-->[DEEP][SCD30] New %s: %u%s\n", name, value, (lastSent == value) ? "" : " (not accepted)");
+        delay(50);
     }
-    if (!scd30Sent.valid || (scd30Sent.tempOffset != tempOffsetHundredths)) {
-        Serial.println("-->[DEEP][SCD30] New temp offset: " + String(tempOffsetHundredths));
-        sent &= scd30.setTemperatureOffset(tempOffsetHundredths);
-        delay(10);
-    }
-    if (!scd30Sent.valid || (scd30Sent.interval != interval)) {
-        Serial.println("-->[DEEP][SCD30] New measurement interval: " + String(interval));
-        sent &= scd30.setMeasurementInterval(interval);
-        delay(10);
-    }
-    scd30Sent = {sent, altitudeMeters, tempOffsetHundredths, interval};
+}
+
+/// Send the settings that changed: after a button wake the sensor is not initialized, so changes
+/// saved then do not reach it.
+void scd30SendChangedSettings(Adafruit_SCD30& scd30) {
+    scd30SendIfChanged(scd30, "altitude offset", &Adafruit_SCD30::setAltitudeOffset, altitudeMeters, scd30Sent.altitude);
+    scd30SendIfChanged(scd30, "temp offset", &Adafruit_SCD30::setTemperatureOffset, tempOffset * 100, scd30Sent.tempOffset);
+    scd30SendIfChanged(scd30, "measurement interval", &Adafruit_SCD30::setMeasurementInterval, scd30LowPowerInterval(), scd30Sent.interval);
 }
 
 /**
@@ -943,8 +943,8 @@ bool scd30ReadWithoutReset() {
     if (!scd30.attach(&Wire)) return (false);
 
     // Without a measurement ready, the next one takes one interval at most
-    const uint16_t currentInterval = scd30Sent.valid ? scd30Sent.interval : measurementInterval;
-    const uint32_t maxWaitMs = (min(currentInterval, (uint16_t)60) + 2) * 1000;
+    const int32_t currentInterval = (scd30Sent.interval > 0) ? scd30Sent.interval : measurementInterval;
+    const uint32_t maxWaitMs = (min(currentInterval, (int32_t)60) + 2) * 1000;
     const uint32_t startMillis = millis();
     bool ready = scd30.dataReady();
     while (!ready && (millis() - startMillis < maxWaitMs)) {
@@ -955,6 +955,9 @@ bool scd30ReadWithoutReset() {
     if (!ready) Serial.println("-->[DEEP][SCD30] No measurement ready after deep sleep");
     const bool readOK = ready && scd30.read() && (scd30.CO2 > 0);
     scd30SendChangedSettings(scd30);
+    // When reading the measurement is the last command before deep sleep, there is none ready on the
+    // next wake and it has to wait for several seconds. Any other command avoids it.
+    scd30.dataReady();
     if (!readOK) return (false);
 
     co2 = scd30.CO2;
@@ -1000,7 +1003,7 @@ bool scd30HandleFromDeepSleep(bool blockingMode = true) {
         reInitI2C();
         sensors.setDebugMode(debugSensors);
         sensors.detectI2COnly(true);
-        applyMeasurementIntervalToSensors();
+        sensors.setSampleTime(scd30LowPowerInterval());  // Also limits the wait for data below
         sensors.setOnDataCallBack(&onSensorDataOk);      // all data read callback
         sensors.setOnErrorCallBack(&onSensorDataError);  // [optional] error callback
         sensors.initCO2LowPowerMode(SENSORS::SSCD30, (LowPowerModes)LOW_POWER);
