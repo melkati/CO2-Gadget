@@ -407,6 +407,8 @@ typedef struct {
 
 RTC_DATA_ATTR scd30Sent_t scd30Sent = {-1, -1, -1};
 
+void beginSCD4xOnce();  // Defined below
+
 void toDeepSleep() {
 #ifdef SUPPORT_EINK
 // display.hibernate();
@@ -433,6 +435,7 @@ void toDeepSleep() {
         // non-blocking single-shot measurement that will complete during the
         // ESP32's deep sleep (~5s vs ~30s interval). On next wake, data is
         // already ready and can be read immediately.
+        beginSCD4xOnce();
         sensors.scd4x.stopPeriodicMeasurement();
         // Start the next measurement without blocking so conversion completes
         // during deep sleep. On the next wake, scd41HandleFromDeepSleep()
@@ -443,8 +446,10 @@ void toDeepSleep() {
             Serial.println("-->[DEEP][ERROR] Failed to start SCD41 single-shot before deep sleep: " + String(error));
         }
     } else if ((deepSleepData.co2Sensor == static_cast<CO2SENSORS_t>(CO2Sensor_SCD40))) {
+        beginSCD4xOnce();
         sensors.scd4x.stopPeriodicMeasurement();
-        sensors.scd4x.startLowPowerPeriodicMeasurement();
+        // Tell the next wake that it is running, or it would restart it and lose the reading
+        deepSleepData.measurementsStarted = (sensors.scd4x.startLowPowerPeriodicMeasurement() == 0);
     }
 
 #ifdef DEEP_SLEEP_DEBUG
@@ -657,6 +662,21 @@ void reInitI2C() {
 }
 
 /**
+ * @brief Start the I2C bus and the SCD4x driver, once per boot.
+ *
+ * Deep sleep wakes do not run initSensors(), and any SCD4x command sent before
+ * begin() uses a null bus pointer and panics. A button wake reaches toDeepSleep()
+ * without having used the sensor. After initSensors() this call changes nothing.
+ */
+void beginSCD4xOnce() {
+    static bool started = false;
+    if (started) return;
+    reInitI2C();
+    sensors.scd4x.begin(Wire);
+    started = true;
+}
+
+/**
  * @brief Power, wait for, and read one CM1106SL-NS measurement.
  *
  * RDY is active-low. Figure 7 documents an approximately 730 ms power-on
@@ -719,17 +739,12 @@ bool cm1106HandleFromDeepSleep() {
  * @return True when a measurement was read successfully.
  */
 bool scd41HandleFromDeepSleep(bool blockingMode = true) {
-    static bool i2cInitialized = false;
     uint16_t error = 0;
     uint16_t co2value = 0;
     float temperature = 0;
     float humidity = 0;
 
-    if (!i2cInitialized) {
-        reInitI2C();
-        sensors.scd4x.begin(Wire);
-        i2cInitialized = true;
-    }
+    beginSCD4xOnce();
     bool dataReady = isDataReadySCD4x();
     Serial.print("-->[DEEP] ");
     Serial.print(__func__);
@@ -823,7 +838,6 @@ bool scd41HandleFromDeepSleep(bool blockingMode = true) {
  * @return True when a periodic measurement was read successfully.
  */
 bool scd40HandleFromDeepSleep(bool blockingMode = true) {
-    static bool initialized = false;
     unsigned long previousMillis = 0;
     unsigned long startTimeoutMillis = 0;
     uint16_t error = 0;
@@ -833,11 +847,7 @@ bool scd40HandleFromDeepSleep(bool blockingMode = true) {
 
     // Serial.println("-->[DEEP] " + __func__ + "() Interactive mode: " + String(interactiveMode) + " Blocking mode: " + String(blockingMode));
 
-    if (!initialized) {
-        reInitI2C();
-        sensors.scd4x.begin(Wire);
-        initialized = true;
-    }
+    beginSCD4xOnce();
 
     if (!deepSleepData.measurementsStarted) {
         sensors.scd4x.stopPeriodicMeasurement();
@@ -879,16 +889,16 @@ bool scd40HandleFromDeepSleep(bool blockingMode = true) {
         Serial.println("-->[DEEP] SCD40 periodic measurement ready; skipping readiness wait");
     }
     error = sensors.scd4x.readMeasurement(co2value, temperature, humidity);
+    if (error != 0) {
+        Serial.println("-->[DEEP] Waking up from deep sleep. readMeasurement() error " + String(error));
+        return (false);
+    }
     co2 = co2value;
     temp = temperature;
     hum = humidity;
     deepSleepData.lastCO2Value = co2;
     deepSleepData.lastTemperatureValue = temp;
     deepSleepData.lastHumidityValue = hum;
-    if (error != 0) {
-        Serial.println("-->[DEEP] Waking up from deep sleep. readMeasurement() error " + String(error));
-        return (false);
-    }
     return (true);
 }
 
@@ -1244,13 +1254,13 @@ void handleWiFiConnectionOnWake() {
     }
 }
 
-void handleMQTTPublishOnWake() {
+void handleMQTTPublishOnWake(bool readOK) {
 #ifdef SUPPORT_MQTT
     if (deepSleepData.sendMQTTOnWake && WiFi.status() == WL_CONNECTED) {
 #ifdef DEEP_SLEEP_DEBUG
         Serial.println("-->[DEEP] MQTT connected. Publishing measurements.");
 #endif
-        publishMQTT(true);
+        publishMQTT(true, readOK);
         delay(10);
     }
 #endif
@@ -1265,7 +1275,9 @@ void handleLowPowerModeOnWake() {
 #endif
     initBattery();
     batteryLoop();
-    if (handleLowPowerSensors()) {
+    // Deep sleep clears co2, temp and hum: without a reading in this wake they are 0
+    const bool readOK = handleLowPowerSensors();
+    if (readOK) {
         // This wake produced one fresh sensor reading — advance any in-progress
         // calibration warm-up by one step (collect/discard across wakes; the
         // sensor-specific recalibration fires once the warm-up is satisfied).
@@ -1281,13 +1293,15 @@ void handleLowPowerModeOnWake() {
         displayFromDeepSleep(deepSleepData.cyclesLeftToRedrawDisplay == 0);
     }
     handleBLEOnWake();
-    handleDisplayRedrawOnWake();
-    handleDisplayOnWake();
+    if (readOK) {  // If not, a redraw that is due waits for the next wake
+        handleDisplayRedrawOnWake();
+        handleDisplayOnWake();
+    }
     handleWiFiConnectionOnWake();
 #ifdef DEEP_SLEEP_DEBUG
     Serial.println("-->[DEEP] CO2: " + String(co2) + " CO2temp: " + String(temp) + " CO2humi: " + String(hum));
 #endif
-    handleMQTTPublishOnWake();
+    handleMQTTPublishOnWake(readOK);
 }
 
 void fromDeepSleepTimer() {

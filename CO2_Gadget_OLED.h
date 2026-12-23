@@ -105,7 +105,30 @@ void initDisplay(bool fastMode = false) {  // fastMode not used in OLED display.
     delay(1000);
 }
 
+// Takes over the screen during a calibration. Sets forceRedraw when the readings must come back.
+bool showCalibrationNotice(bool &forceRedraw) {
+    static String shown;
+    String line1, line2, line3;
+    if (!getCalibrationNotice(line1, line2, line3, true)) {
+        if (shown.length()) forceRedraw = true;
+        shown = "";
+        return false;
+    }
+    if (!forceRedraw && (shown == line1 + line2)) return true;
+    shown = line1 + line2;
+    u8g2.firstPage();
+    do {
+        u8g2.setFont(u8g2_font_5x7_tf);
+        u8g2.drawStr(0, 16, line1.c_str());
+        u8g2.drawStr(0, 32, line2.c_str());
+        u8g2.drawStr(0, 48, line3.c_str());
+    } while (u8g2.nextPage());
+    u8g2.setFont(MENUFONT);
+    return true;
+}
+
 void displayShowValues(bool forceRedraw = false) {
+    if (showCalibrationNotice(forceRedraw)) return;
     if ((co2 == 0) || (co2 > 9999)) return;
     if (forceRedraw) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);

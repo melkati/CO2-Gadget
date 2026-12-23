@@ -1092,11 +1092,36 @@ void showCO2units(int32_t posX, int32_t posY, bool forceRedraw) {
 #define TFT_MIN_FREE_HEAP 16000
 #endif
 
+// Takes over the screen during a calibration. Sets forceRedraw when the readings must come back.
+bool showCalibrationNotice(bool &forceRedraw) {
+    static String shown;
+    String line1, line2, line3;
+    if (!getCalibrationNotice(line1, line2, line3, true)) {
+        if (shown.length()) forceRedraw = true;
+        shown = "";
+        return false;
+    }
+    if (!forceRedraw && (shown == line1 + line2)) return true;
+    shown = line1 + line2;
+    uint8_t datum = tft.getTextDatum();
+    tft.fillScreen(TFT_BLACK);
+    tft.loadFont(SMALL_FONT);
+    tft.setTextDatum(CC_DATUM);
+    tft.setTextColor(TFT_WHITE, TFT_BLACK);
+    tft.drawString(line1, tft.width() / 2, tft.height() / 4);
+    tft.drawString(line2, tft.width() / 2, tft.height() / 2);
+    tft.drawString(line3, tft.width() / 2, tft.height() * 3 / 4);
+    tft.unloadFont();
+    tft.setTextDatum(datum);
+    return true;
+}
+
 void displayShowValues(bool forceRedraw = false) {
     if (ESP.getFreeHeap() < TFT_MIN_FREE_HEAP) {
         if (forceRedraw) redrawDisplayOnNextLoop = true;
         return;
     }
+    if (showCalibrationNotice(forceRedraw)) return;
     if (forceRedraw) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);
     } else {
