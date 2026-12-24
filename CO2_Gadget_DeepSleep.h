@@ -402,7 +402,8 @@ typedef struct {
 
 RTC_DATA_ATTR scd30Sent_t scd30Sent = {-1, -1, -1};
 
-void beginSCD4xOnce();  // Defined below
+void beginSCD4xOnce();          // Defined below
+void startSCD40LowPowerOnce();  // Defined below
 
 void toDeepSleep() {
 #ifdef SUPPORT_EINK
@@ -441,10 +442,7 @@ void toDeepSleep() {
             Serial.println("-->[DEEP][ERROR] Failed to start SCD41 single-shot before deep sleep: " + String(error));
         }
     } else if ((deepSleepData.co2Sensor == static_cast<CO2SENSORS_t>(CO2Sensor_SCD40))) {
-        beginSCD4xOnce();
-        sensors.scd4x.stopPeriodicMeasurement();
-        // Tell the next wake that it is running, or it would restart it and lose the reading
-        deepSleepData.measurementsStarted = (sensors.scd4x.startLowPowerPeriodicMeasurement() == 0);
+        startSCD40LowPowerOnce();
     }
 
 #ifdef DEEP_SLEEP_DEBUG
@@ -672,6 +670,21 @@ void beginSCD4xOnce() {
 }
 
 /**
+ * @brief Start the SCD40 low power periodic measurement, unless it is already running.
+ *
+ * It gives a reading about every 30 s and keeps running while the ESP32 sleeps.
+ * The sensor applies its temperature offset gradually, over some minutes, and begins again
+ * each time the measurement is started: restarting it on every sleep applies it only in part.
+ * measurementsStarted must be false whenever something else stops it or changes its mode.
+ */
+void startSCD40LowPowerOnce() {
+    beginSCD4xOnce();
+    if (deepSleepData.measurementsStarted) return;
+    sensors.scd4x.stopPeriodicMeasurement();
+    deepSleepData.measurementsStarted = (sensors.scd4x.startLowPowerPeriodicMeasurement() == 0);
+}
+
+/**
  * @brief Power, wait for, and read one CM1106SL-NS measurement.
  *
  * RDY is active-low. Figure 7 documents an approximately 730 ms power-on
@@ -842,19 +855,20 @@ bool scd40HandleFromDeepSleep(bool blockingMode = true) {
 
     // Serial.println("-->[DEEP] " + __func__ + "() Interactive mode: " + String(interactiveMode) + " Blocking mode: " + String(blockingMode));
 
-    beginSCD4xOnce();
+    RTC_DATA_ATTR static uint8_t wakesWithoutData = 0;
 
-    if (!deepSleepData.measurementsStarted) {
-        sensors.scd4x.stopPeriodicMeasurement();
-        sensors.scd4x.startLowPowerPeriodicMeasurement();
-        deepSleepData.measurementsStarted = true;
-    }
+    startSCD40LowPowerOnce();
 
     startTimeoutMillis = millis();
     bool dataReady = isDataReadySCD4x();
     if (!dataReady) {
         if (!blockingMode) {
             Serial.println("-->[DEEP] SCD40 periodic data not ready; returning without waiting");
+            // A minute without data: the sensor may have lost power and be idle. Let toDeepSleep() start it again
+            if (++wakesWithoutData * getValidatedDeepSleepSeconds() >= 60) {
+                deepSleepData.measurementsStarted = false;
+                wakesWithoutData = 0;
+            }
             return (false);
         }
         Serial.print("-->[DEEP] Waiting for data from sensor SCD40: ");
@@ -883,6 +897,7 @@ bool scd40HandleFromDeepSleep(bool blockingMode = true) {
     } else {
         Serial.println("-->[DEEP] SCD40 periodic measurement ready; skipping readiness wait");
     }
+    wakesWithoutData = 0;
     error = sensors.scd4x.readMeasurement(co2value, temperature, humidity);
     if (error != 0) {
         Serial.println("-->[DEEP] Waking up from deep sleep. readMeasurement() error " + String(error));
