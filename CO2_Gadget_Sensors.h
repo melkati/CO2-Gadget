@@ -213,7 +213,6 @@ void initSensorsLowPower() {
 
     if (selectedCO2Sensor == AUTO) {
         Serial.println("-->[SENS] Trying to init CO2 sensor in Low Power Mode: AutoSensor (I2C)");
-        deepSleepData.measurementsStarted = false;
         sensors.initCO2LowPowerMode(SENSORS::Auto, (LowPowerModes)LOW_POWER);  // Always use LOW_POWER internally regardless of the binary lowPowerMode value
         return;
     }
@@ -297,6 +296,7 @@ void initSensors() {
     Wire.setTimeout(2000);
 
     Serial.println("-->[SENS] Detecting sensors...");
+    deepSleepData.measurementsStarted = false;       // The library starts the SCD4x in its 5 s mode
     sensors.setOnDataCallBack(&onSensorDataOk);      // all data read callback
     sensors.setOnErrorCallBack(&onSensorDataError);  // [optional] error callback
     sensors.setDebugMode(debugSensors);              // [optional] debug mode
