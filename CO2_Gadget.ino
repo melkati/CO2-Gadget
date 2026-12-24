@@ -932,9 +932,10 @@ void processPendingCommands() {
             bool isScd30 = (deepSleepData.co2Sensor == CO2Sensor_SCD30);
             if (isScd4x) {
                 beginSCD4xOnce();
-                // SCD4x takes hPa (== mbar) and accepts it during periodic measurement.
-                uint16_t err = sensors.scd4x.setAmbientPressure(ambientPressureValue);
-                if (err) Serial.println("-->[MAIN][ERROR] SCD4x setAmbientPressure error: " + String(err));
+                // The Raw method takes hPa (== mbar); setAmbientPressure() takes Pa.
+                // The sensor accepts it during periodic measurement.
+                uint16_t err = sensors.scd4x.setAmbientPressureRaw(ambientPressureValue);
+                if (err) Serial.println("-->[MAIN][ERROR] SCD4x setAmbientPressureRaw error: " + String(err));
             } else if (isScd30 && sensors.isSensorRegistered(SENSORS::SSCD30)) {
                 // SCD30 sets pressure by (re)starting continuous measurement; valid 700-1400 mbar.
                 if ((ambientPressureValue >= 700) && (ambientPressureValue <= 1400)) {

@@ -138,13 +138,14 @@ void onSensorDataError(const char* msg) {
 void storeSensorSelectedInRTC() {
     if (!sensorsGetMainDeviceSelected().isEmpty()) {
         Serial.println("-->[SENS] Storing main device selected to RTC Memory: [" + sensorsGetMainDeviceSelected() + "]");
-        if (sensorsGetMainDeviceSelected() == "SCD40") {
+        if ((sensorsGetMainDeviceSelected() == "SCD40") || (sensorsGetMainDeviceSelected() == "SCD42")) {
             deepSleepData.co2Sensor = CO2Sensor_SCD40;
             Serial.println("-->[SENS][SCD4X] Sensor stored: CO2Sensor_SCD40");
             return;
         }
 
-        if (sensorsGetMainDeviceSelected() == "SCD41") {
+        // The SCD43 has the same single shot mode as the SCD41 and is handled the same way
+        if ((sensorsGetMainDeviceSelected() == "SCD41") || (sensorsGetMainDeviceSelected() == "SCD43")) {
             deepSleepData.co2Sensor = CO2Sensor_SCD41;
             Serial.println("-->[SENS][SCD4X] Sensor stored: CO2Sensor_SCD41");
             return;
@@ -413,9 +414,9 @@ void sensorSCD4XLoopLowPower() {
 
     // Do not call getSCD4xModel() here: the sensor rejects it during periodic measurement
 
-    error = sensors.scd4x.getDataReadyFlag(dataReadyFlag);
+    error = sensors.scd4x.getDataReadyStatus(dataReadyFlag);
     if (error != 0) {
-        Serial.printf("-->[DEEP] SCD4X sensorSCD4XLoopLowPower() --> getDataReadyFlag() error: %d\n", error);
+        Serial.printf("-->[DEEP] SCD4X sensorSCD4XLoopLowPower() --> getDataReadyStatus() error: %d\n", error);
     }
 
     if (dataReadyFlag) {

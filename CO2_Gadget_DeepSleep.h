@@ -437,7 +437,7 @@ void toDeepSleep() {
         // during deep sleep. On the next wake, scd41HandleFromDeepSleep()
         // consumes this prepared result immediately and skips its 5-second
         // conversion light sleep. The reading is therefore one sleep cycle old.
-        uint16_t error = sensors.scd4x.measureSingleShot(true);
+        uint16_t error = sensors.scd4x.startSingleShot();
         if (error != 0) {
             Serial.println("-->[DEEP][ERROR] Failed to start SCD41 single-shot before deep sleep: " + String(error));
         }
@@ -576,7 +576,7 @@ void toDeepSleep() {
 bool isDataReadySCD4x() {
     bool dataReadyFlag = false;
     uint16_t error = 0;
-    error = sensors.scd4x.getDataReadyFlag(dataReadyFlag);
+    error = sensors.scd4x.getDataReadyStatus(dataReadyFlag);
     if (error != 0) {
         Serial.println("-->[DEEP] SCD4X isDataReadySCD4x() error: " + String(error));
     }
@@ -764,11 +764,11 @@ bool scd41HandleFromDeepSleep(bool blockingMode = true) {
             return (false);
         }
 
-        // The forked driver uses true to send measure_single_shot without its
-        // internal blocking delay. The ESP32 then light-sleeps for conversion.
-        error = sensors.scd4x.measureSingleShot(true);
+        // startSingleShot() sends the command without the blocking delay of the
+        // official driver. The ESP32 then light-sleeps for conversion.
+        error = sensors.scd4x.startSingleShot();
         if (error != 0) {
-            Serial.println("-->[DEEP][ERROR] Waking up from deep sleep. measureSingleShot() error: " + String(error));
+            Serial.println("-->[DEEP][ERROR] Waking up from deep sleep. startSingleShot() error: " + String(error));
             return (false);
         }
         esp_sleep_enable_timer_wakeup(5 * 1000000);
