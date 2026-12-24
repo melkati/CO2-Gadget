@@ -70,6 +70,8 @@ GET /getActualSettingsAsJson
 ```
 Returns JSON object with all current settings (sensor type, thresholds, WiFi config, display settings, etc.).
 
+`tempOffset` is the temperature offset (°C, subtracted from the readings). `tempOffsetLP` is the one used in low power mode; an empty string means that it is not set and `tempOffset` is used in both modes.
+
 ### Set Individual Preference (GET)
 ```
 GET /settings?Parameter=Value

@@ -934,7 +934,7 @@ void scd30SendIfChanged(Adafruit_SCD30& scd30, const char* name, bool (Adafruit_
 /// saved then do not reach it.
 void scd30SendChangedSettings(Adafruit_SCD30& scd30) {
     scd30SendIfChanged(scd30, "altitude offset", &Adafruit_SCD30::setAltitudeOffset, altitudeMeters, scd30Sent.altitude);
-    scd30SendIfChanged(scd30, "temp offset", &Adafruit_SCD30::setTemperatureOffset, tempOffset * 100, scd30Sent.tempOffset);
+    scd30SendIfChanged(scd30, "temp offset", &Adafruit_SCD30::setTemperatureOffset, getActiveTempOffset() * 100, scd30Sent.tempOffset);
     scd30SendIfChanged(scd30, "measurement interval", &Adafruit_SCD30::setMeasurementInterval, scd30LowPowerInterval(), scd30Sent.interval);
 }
 
@@ -1089,7 +1089,7 @@ bool handleLowPowerSensors() {
     }
     // The library starts with both offsets at 0 after deep sleep, and its init writes them to the
     // sensor when they differ from the stored ones: set them before any sensor is initialized.
-    sensors.setTempOffset(tempOffset);
+    sensors.setTempOffset(getActiveTempOffset());
     sensors.setCO2AltitudeOffset(altitudeMeters);
     if (deepSleepData.co2Sensor == static_cast<CO2SENSORS_t>(CO2Sensor_SCD30)) {
 #ifdef DEEP_SLEEP_DEBUG
