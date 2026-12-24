@@ -342,12 +342,7 @@ uint16_t getValidatedDeepSleepSeconds() {
 
 void prepareServicesForDeepSleep() {
 #ifdef SUPPORT_MQTT
-    if (mqttClient.connected()) {
-        mqttClient.loop();
-        delay(10);
-        mqttClient.disconnect();
-        delay(20);
-    }
+    disconnectMQTTForDeepSleep();
 #endif
 
 #ifdef SUPPORT_ESPNOW
@@ -556,10 +551,7 @@ void toDeepSleep() {
     // processPendingCommands()), kick it off now so the warm-up resumes on the next
     // wake; the sequence state itself lives in RTC and survives sleep.
     // See: https://github.com/melkati/CO2-Gadget/issues/250
-    if (pendingCalibration && (deepSleepData.calPhase == CAL_IDLE) && (calibrationValue >= 400) && (calibrationValue <= 2000)) {
-        beginCalibrationSequence(calibrationValue);
-    }
-    pendingCalibration = false;
+    if (pendingCalibration) startPendingCalibration();
     if (pendingAmbientPressure) {
         deepSleepData.setAmbientPressureOnNextWake = true;
         deepSleepData.pendingAmbientPressureValue = ambientPressureValue;
@@ -575,6 +567,9 @@ void toDeepSleep() {
         return;
     }
 
+#ifdef SUPPORT_EINK
+    holdPanelResetPin();
+#endif
     gpio_deep_sleep_hold_en();
     // adc_oneshot_del_unit(adc_handle); // TO-DO: Check if this is needed measuring current consumption in deep sleep
     esp_deep_sleep_start();
@@ -927,6 +922,7 @@ uint16_t scd30LowPowerInterval() {
 void scd30SendIfChanged(Adafruit_SCD30& scd30, const char* name, bool (Adafruit_SCD30::*set)(uint16_t), uint16_t value, int32_t& lastSent) {
     if (lastSent == value) return;
     lastSent = -1;
+    calHistoryResetPending = true;
     for (uint8_t i = 1; (i <= 3) && (lastSent != value); i++) {
         if ((scd30.*set)(value)) lastSent = value;
         Serial.printf("-->[DEEP][SCD30] New %s: %u%s\n", name, value, (lastSent == value) ? "" : " (not accepted)");
@@ -938,7 +934,7 @@ void scd30SendIfChanged(Adafruit_SCD30& scd30, const char* name, bool (Adafruit_
 /// saved then do not reach it.
 void scd30SendChangedSettings(Adafruit_SCD30& scd30) {
     scd30SendIfChanged(scd30, "altitude offset", &Adafruit_SCD30::setAltitudeOffset, altitudeMeters, scd30Sent.altitude);
-    scd30SendIfChanged(scd30, "temp offset", &Adafruit_SCD30::setTemperatureOffset, tempOffset * 100, scd30Sent.tempOffset);
+    scd30SendIfChanged(scd30, "temp offset", &Adafruit_SCD30::setTemperatureOffset, getActiveTempOffset() * 100, scd30Sent.tempOffset);
     scd30SendIfChanged(scd30, "measurement interval", &Adafruit_SCD30::setMeasurementInterval, scd30LowPowerInterval(), scd30Sent.interval);
 }
 
@@ -1005,10 +1001,10 @@ bool scd30HandleFromDeepSleep(bool blockingMode = true) {
     RTC_DATA_ATTR static bool lastReadFailed = false;
     unsigned long previousMillis = 0, startTimeoutMillis = millis();
 
-    // Calibration and ambient pressure are sent through the sensor library, which needs its own
+    // Ambient pressure is sent through the sensor library, which needs its own
     // initialization. In any other case read the sensor without resetting it. A reset upsets the
     // readings for minutes: skip a failed reading, and reset only when two in a row fail.
-    if ((deepSleepData.calPhase == CAL_IDLE) && (!deepSleepData.setAmbientPressureOnNextWake)) {
+    if (!deepSleepData.setAmbientPressureOnNextWake) {
         const bool readOK = scd30ReadWithoutReset();
         const bool resetSensor = !readOK && lastReadFailed;
         lastReadFailed = !readOK && !resetSensor;
@@ -1017,6 +1013,7 @@ bool scd30HandleFromDeepSleep(bool blockingMode = true) {
     }
 
     if (!initialized) {
+        calHistoryResetPending = true;
         Serial.println("-->[DEEP] " + String(__func__) + "() Interactive mode: " + String(interactiveMode) + " Blocking mode: " + String(blockingMode));
         reInitI2C();
         sensors.setDebugMode(debugSensors);
@@ -1092,7 +1089,7 @@ bool handleLowPowerSensors() {
     }
     // The library starts with both offsets at 0 after deep sleep, and its init writes them to the
     // sensor when they differ from the stored ones: set them before any sensor is initialized.
-    sensors.setTempOffset(tempOffset);
+    sensors.setTempOffset(getActiveTempOffset());
     sensors.setCO2AltitudeOffset(altitudeMeters);
     if (deepSleepData.co2Sensor == static_cast<CO2SENSORS_t>(CO2Sensor_SCD30)) {
 #ifdef DEEP_SLEEP_DEBUG
@@ -1295,10 +1292,9 @@ void handleLowPowerModeOnWake() {
     // Deep sleep clears co2, temp and hum: without a reading in this wake they are 0
     const bool readOK = handleLowPowerSensors();
     if (readOK) {
-        // This wake produced one fresh sensor reading — advance any in-progress
-        // calibration warm-up by one step (collect/discard across wakes; the
-        // sensor-specific recalibration fires once the warm-up is satisfied).
-        // The sequence state lives in RTC, so it resumes seamlessly across sleeps.
+        // This wake produced one fresh sensor reading: add it to the calibration history
+        // and apply the requested calibration, if any, once the readings are stable.
+        // The state lives in RTC, so it resumes seamlessly across sleeps.
         // See: https://github.com/melkati/CO2-Gadget/issues/250
         advanceCalibrationSequence();
         if (deepSleepData.setAmbientPressureOnNextWake) {

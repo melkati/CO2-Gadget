@@ -28,6 +28,7 @@ uint16_t ambientPressureValue = 0;
 RTC_DATA_ATTR uint16_t altitudeMeters = 600;  // In RTC memory: timer wakes do not load the preferences
 bool autoSelfCalibration = false;
 RTC_DATA_ATTR float tempOffset = 0.0f;         // In RTC memory: timer wakes do not load the preferences
+RTC_DATA_ATTR float tempOffsetLowPower = -1;   // Used in low power mode instead of tempOffset. Negative: not set, use tempOffset
 
 volatile uint16_t co2 = 0;
 volatile uint16_t previousCO2Value = 0;
@@ -149,7 +150,8 @@ void storeSensorSelectedInRTC() {
             return;
         }
 
-        if ((sensorsGetMainDeviceSelected()) == "CM1106") {
+        // UART sensors by registration: the library has its own names for them ("SAIRS8")
+        if (sensors.isSensorRegistered(SENSORS::SCM1106)) {
             char softver[CM1106_LEN_SOFTVER];
             sensors.cm1106->get_software_version(softver);
             String softverStr(softver);
@@ -159,12 +161,8 @@ void storeSensorSelectedInRTC() {
             if (softverStr.length() >= 10 && softverStr.endsWith("SL-NS")) {
                 deepSleepData.co2Sensor = CO2Sensor_CM1106SL_NS;
                 Serial.println("-->[SENS][CM1106] Sensor stored: CO2Sensor_CM1106SL_NS");
-            } else if (softverStr.endsWith("CM")) {
-                deepSleepData.co2Sensor = CO2Sensor_CM1106;
-                Serial.println("-->[SENS][CM1106] Sensor stored: CO2Sensor_CM1106");
             } else {
-                deepSleepData.co2Sensor = CO2Sensor_NONE;
-                Serial.println("-->[SENS][CM1106] Sensor stored: CO2Sensor_NONE");
+                deepSleepData.co2Sensor = CO2Sensor_CM1106;
             }
             return;
         }
@@ -175,13 +173,13 @@ void storeSensorSelectedInRTC() {
             return;
         }
 
-        if ((sensorsGetMainDeviceSelected()) == "MHZ19") {
+        if (sensors.isSensorRegistered(SENSORS::SMHZ19)) {
             deepSleepData.co2Sensor = CO2Sensor_MHZ19;
             Serial.println("-->[SENS][MHZ19] Sensor stored: CO2Sensor_MHZ19");
             return;
         }
 
-        if ((sensorsGetMainDeviceSelected()) == "SENSEAIRS8") {
+        if (sensors.isSensorRegistered(SENSORS::SAIRS8)) {
             deepSleepData.co2Sensor = CO2Sensor_SENSEAIRS8;
             Serial.println("-->[SENS][SENSEAIRS8] Sensor stored: CO2Sensor_SENSEAIRS8");
             return;
@@ -228,6 +226,8 @@ void initSensorsLowPower() {
     }
 }
 
+uint16_t cm1106PeriodSeconds = 0;  // Real measurement period of the CM1106, 0 if unknown
+
 /**
  * @brief Apply the current measurementInterval to the active CO2 sensor.
  *
@@ -242,6 +242,9 @@ void initSensorsLowPower() {
  * - SCD30 (future, see #247):      additionally setMeasurementInterval()
  */
 void applyMeasurementIntervalToSensors() {
+    static uint16_t appliedInterval = 0;  // Every save of the preferences comes here, changed or not
+    if (appliedInterval != measurementInterval) calHistoryResetPending = true;
+    appliedInterval = measurementInterval;
     sensors.setSampleTime(measurementInterval);
     Serial.println("-->[SENS] Applied measurementInterval: " + String(measurementInterval) + "s to " + sensors.getSensorName(static_cast<SENSORS>(selectedCO2Sensor)));
 
@@ -253,7 +256,7 @@ void applyMeasurementIntervalToSensors() {
             sensors.cm1106->set_measurement_period(measurementInterval, 1);
             int16_t period;
             uint8_t smooth;
-            sensors.cm1106->get_measurement_period(&period, &smooth);
+            if (sensors.cm1106->get_measurement_period(&period, &smooth)) cm1106PeriodSeconds = period;
             Serial.println("-->[SENS] CM1106 measurement period set to: " + String(period) + "s smooth: " + String(smooth));
         }
 #endif
@@ -270,8 +273,15 @@ void applyAutoSelfCalibration() {
     sensors.setAutoSelfCalibration(autoSelfCalibration, singleShot ? getValidatedDeepSleepSeconds() : 0);
 }
 
-// Altitude already set in the sensor. In RTC memory, so a button wake can tell if it changed.
+// Asleep, the board and the sensor give off much less heat, so low power mode can have its own offset
+float getActiveTempOffset() {
+    const bool useLowPower = (deepSleepData.lowPowerMode != HIGH_PERFORMANCE) && (tempOffsetLowPower >= 0);
+    return useLowPower ? tempOffsetLowPower : tempOffset;
+}
+
+// Values already set in the sensor. In RTC memory, so a button wake can tell if they changed.
 RTC_DATA_ATTR uint16_t appliedAltitudeMeters = 0;
+RTC_DATA_ATTR float appliedTempOffset = 0;
 
 void initSensors() {
     const int8_t None = -1, AUTO = 0, MHZ19 = 4, CM1106 = 5, SENSEAIRS8 = 6, DEMO = 127;
@@ -290,9 +300,11 @@ void initSensors() {
     sensors.setOnDataCallBack(&onSensorDataOk);      // all data read callback
     sensors.setOnErrorCallBack(&onSensorDataError);  // [optional] error callback
     sensors.setDebugMode(debugSensors);              // [optional] debug mode
-    sensors.setTempOffset(tempOffset);
+    appliedTempOffset = getActiveTempOffset();
+    sensors.setTempOffset(appliedTempOffset);
     sensors.setCO2AltitudeOffset(altitudeMeters);
     appliedAltitudeMeters = altitudeMeters;
+    calHistoryResetPending = true;
     // sensors.setAutoSelfCalibration(false); // TO-DO: Implement in CanAirIO Sensors Lib
     applyMeasurementIntervalToSensors();
 
@@ -336,7 +348,7 @@ void initSensors() {
             sensors.cm1106->get_measurement_period(&period, &smooth);
             Serial.println("-->[SENS] CM1106 period before: " + String(period) + " smooth: " + String(smooth));
             applyMeasurementIntervalToSensors();
-            sensors.cm1106->get_measurement_period(&period, &smooth);
+            if (sensors.cm1106->get_measurement_period(&period, &smooth)) cm1106PeriodSeconds = period;
             Serial.println("-->[SENS] CM1106 period after: " + String(period) + " smooth: " + String(smooth));
             // sensors.cm1106->set_working_status(CM1106_SINGLE_MEASUREMENT);
         } else if (selectedCO2Sensor == SENSEAIRS8) {
@@ -354,22 +366,34 @@ void initSensors() {
     applyAutoSelfCalibration();
 }
 
-// Send the altitude to the sensor after it is changed from the web or the menu. Call it from
-// loop(): the web handlers run in another task and the sensor may be in use.
-void applyAltitudeToSensors() {
+// Send the altitude and the temperature offset to the sensor after they are changed from the web or
+// the menu, or when the power mode needs another offset. Call it from loop(): the web handlers run
+// in another task and the sensor may be in use.
+void applyOffsetsToSensors() {
+    const float newTempOffset = getActiveTempOffset();
+    const bool altitudeChanged = (altitudeMeters != appliedAltitudeMeters);
+    const bool tempOffsetChanged = (newTempOffset != appliedTempOffset);
     // Wait until the menu is closed: the SCD30 stores every value in its non-volatile memory
-    if (inMenu || (altitudeMeters == appliedAltitudeMeters)) return;
+    if (inMenu || (!altitudeChanged && !tempOffsetChanged)) return;
     // A button wake from deep sleep does not initialize the sensors. For the SCD30 that is not
-    // needed: the next timer wake sends the altitude without the reset that alters its readings.
+    // needed: the next timer wake sends them without the reset that alters its readings.
     const bool notInitialized = (sensors.getSensorsRegisteredCount() == 0);
     if (notInitialized && (deepSleepData.co2Sensor == CO2Sensor_SCD30)) return;
-    Serial.println("-->[SENS] Applying new altitude: " + String(altitudeMeters) + " m");
+    if (altitudeChanged) Serial.println("-->[SENS] Applying new altitude: " + String(altitudeMeters) + " m");
+    if (tempOffsetChanged) Serial.println("-->[SENS] Applying new temperature offset: " + String(newTempOffset, 1));
     if (notInitialized) {
         initSensors();
         return;
     }
-    appliedAltitudeMeters = altitudeMeters;
-    sensors.setCO2AltitudeOffset(appliedAltitudeMeters);
+    calHistoryResetPending = true;
+    if (altitudeChanged) {
+        appliedAltitudeMeters = altitudeMeters;
+        sensors.setCO2AltitudeOffset(appliedAltitudeMeters);
+    }
+    if (tempOffsetChanged) {
+        appliedTempOffset = newTempOffset;
+        sensors.setTempOffset(appliedTempOffset);
+    }
 }
 
 void sensorSCD30LoopLowPower() {

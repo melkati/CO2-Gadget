@@ -70,6 +70,8 @@ GET /getActualSettingsAsJson
 ```
 Returns JSON object with all current settings (sensor type, thresholds, WiFi config, display settings, etc.).
 
+`tempOffset` is the temperature offset (°C, subtracted from the readings). `tempOffsetLP` is the one used in low power mode; an empty string means that it is not set and `tempOffset` is used in both modes.
+
 ### Set Individual Preference (GET)
 ```
 GET /settings?Parameter=Value
@@ -80,7 +82,7 @@ Sets a single preference and applies it immediately where possible.
 | Parameter | Value | Description |
 |---|---|---|
 | `MeasurementInterval` | 10–3600 | Sensor sampling interval (seconds) |
-| `CalibrateCO2` | 400–2000 | Forced Re-Calibration target (PPM) |
+| `CalibrateCO2` | 400–2000 | Forced Re-Calibration target (PPM). The range depends on the sensor, see [Calibration](#calibration) |
 | `Brightness` | 0–255 | Display brightness |
 | `TimeToOff` | 0–3600 | Display auto-off timeout (seconds, 0=always on) |
 | `OffOnUSB` | true/false | Turn display off when on external power (battery voltage; on ESP32-S3 with native USB, also a connected PC) |
@@ -151,17 +153,53 @@ Returns JSON with current threshold configuration for all output types.
 | Endpoint | Description |
 |---|---|
 | `GET /getCalibrationStatus` | Returns the calibration state as JSON (see below) |
-| `GET /settings?CalibrateCO2=400` | Start FRC at 400 PPM. Valid range: 400–2000. |
+| `GET /settings?CalibrateCO2=400` | Start FRC at 400 PPM. The valid range depends on the sensor (see below); other values return error 400. |
 
 ### Calibration status fields
 - `pendingCalibration`: requested, not started yet
-- `calibrationInProgress`: warm-up running; the value is not applied yet
-- `calibrationTargetPpm`: reference value
-- `calibrationDurationSeconds`, `calibrationRemainingSeconds`: approximate total and remaining time
-- `calibrationResult`: `"ok"`, `"failed"` or empty, for the last calibration since boot
-- `warmupReadings`, `warmupReadingsRequired`, `warmupSecondsRequired`: warm-up detail
+- `calibrationInProgress`: waiting for stable readings; the value is not applied yet
+- `calibrationTargetPpm`: reference value that the sensor uses (the rejected one if the reason is `"invalidValue"`)
+- `calibrationMinPpm`, `calibrationMaxPpm`: values accepted for this sensor
+- `calibrationFixedPpm`: the sensor always calibrates to this value, whatever is requested. `0` if it uses the requested one
+- `calibrationDurationSeconds`: time of stable readings needed, starting from none
+- `calibrationRemainingSeconds`: minimum remaining time. It takes longer if the air is not stable
+- `calibrationMaxWaitSeconds`: the calibration is cancelled if the readings are not stable this long after the request
+- `calibrationAir`: `"stable"`, `"unstable"` or `"measuring"` (not enough readings yet). Also valid with no calibration requested
+- `calibrationSpreadPpm`, `calibrationDriftPpm`: difference between the highest and the lowest reading, and between the averages of the older and the newer half
+- `calibrationResult`: `"ok"`, `"unverified"` (sent, but the sensor does not confirm it), `"failed"` or empty, for the last calibration since power on
+- `calibrationFailReason`: `"unstable"`, `"noReadings"`, `"rejected"` (by the sensor, or it did not reply), `"invalidValue"` or empty
+- `warmupReadings`, `warmupReadingsRequired`, `warmupSecondsRequired`: readings used to check the stability
 
-Calibration warm-up progress is preserved across deep sleep cycles.
+### Reference value and result for each sensor
+
+| Sensor | Accepted (ppm) | Calibrates to | Result |
+|---|---|---|---|
+| SCD30, SCD40, SCD41 | 400–2000 | The requested value | `ok` or `failed` |
+| CM1106, CM1106SL-NS | 400–1500 | The requested value | `ok` or `failed` |
+| Senseair S8 | 400–450 | Always 400 | `ok`, `failed`, or `unverified` if it accepts the command but does not report the end in about 10 s |
+| MH-Z19 | 400–450 | Always 400 | `unverified`, because it does not reply to the command, or `failed` if it stops responding |
+
+The command of the MH-Z19 and the S8 has no value: it always means 400 ppm. Values above 450 are rejected, because
+calibrating to 400 in air with more CO2 would spoil the readings. The same limits apply to the menu, MQTT, BLE and ESP-NOW.
+
+### When the calibration is applied
+The sensor is calibrated only if its last readings are stable. The readings before the request count, so it is
+applied right away if the device was already in stable air. If not, it waits. A new request replaces the one that is
+waiting; if its value is not valid, it is ignored.
+
+| Sensor | Stable readings needed | Cancelled after |
+|---|---|---|
+| SCD40, SCD41 | 3 min and 5 readings | 15 min |
+| SCD30 | 2 min and 4 readings | 15 min |
+| SCD30 in low power mode | 6 min or 5 sleep intervals, and 4 readings | 3 times that |
+| MH-Z19 | 20 min | 40 min |
+| CM1106, CM1106SL-NS | 2 min or 3 measurement periods, and 3 readings | 15 min or 3 times that |
+| Senseair S8 | 2 min and 3 readings | 15 min |
+
+With long measurement or sleep intervals the limit is longer. Stable means a spread of 30 ppm at most (or 5 %)
+and a drift of 10 ppm at most (or 2 %), whichever is greater. The readings are kept across deep sleep cycles.
+They are discarded when the sensor starts or is calibrated, when readings are missing, and when the altitude,
+the pressure (more than 5 mbar) or the measurement interval changes.
 
 ---
 

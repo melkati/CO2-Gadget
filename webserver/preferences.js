@@ -123,6 +123,7 @@ function populateFormWithPreferences(preferences) {
     setFormValue("co2OrangeRange", preferences.co2OrangeRange);
     setFormValue("co2RedRange", preferences.co2RedRange);
     setFormValue("tempOffset", preferences.tempOffset);
+    setFormValue("tempOffsetLP", preferences.tempOffsetLP);
     setFormCheckbox("showFahrenheit", preferences.showFahrenheit);
     setFormValue("altitudeMeters", preferences.altitudeMeters);
     setFormValue("measurementInterval", preferences.measurementInterval);
@@ -528,6 +529,7 @@ function applyFeatureVisibility() {
 
     setFormGroupVisibility("activeBLE", features.SUPPORT_BLE);
     setBTHomeSupportVisibility(isBTHomeSupported());
+    setFormGroupVisibility("tempOffsetLP", features.SUPPORT_LOW_POWER);
     setFormGroupVisibility("activeMQTT", features.SUPPORT_MQTT);
     setFormGroupVisibility("activeESPNOW", features.SUPPORT_ESPNOW);
     setFormGroupVisibility("mqttShowInCon", features.SUPPORT_MQTT);
@@ -617,6 +619,7 @@ function collectPreferencesData() {
         // Setting values for preferencesData
         setValue("customCalValue");
         setValue("tempOffset");
+        if (!featuresLoaded || features.SUPPORT_LOW_POWER) setValue("tempOffsetLP");
         setValue("altitudeMeters");
         setValue("autoSelfCalibration", 'checked');
         setValue("co2OrangeRange");
@@ -919,19 +922,22 @@ function handlePasswordFields() {
     }
 }
 
+function showPopup(text) {
+    const popup = document.getElementById("popup");
+    popup.textContent = text;
+    popup.style.display = "block";
+    setTimeout(() => {
+        popup.style.display = "none";
+        popup.textContent = "";  // showSavingPopup() uses the same element
+    }, 5000);
+}
+
 function calibrateSensor(calibrationValue) {
-    if (calibrationValue >= 400 && calibrationValue <= 2000) {
-        fetch(`/settings?CalibrateCO2=${calibrationValue}`)
-            .then(function (response) {
-                if (!response.ok) throw new Error('Server returned ' + response.status);
-                showPopup('Calibration command sent to ' + calibrationValue + ' ppm. Warm-up in progress.');
-            })
-            .catch(function (error) {
-                showPopup('Error: ' + error.message);
-            });
-    } else {
-        showPopup('Invalid calibration value: ' + calibrationValue + ' ppm. Must be 400–2000.');
-    }
+    // The device checks the value: the valid ones depend on the sensor
+    fetch(`/settings?CalibrateCO2=${calibrationValue}`)
+        .then((response) => response.text())
+        .then((text) => showPopup(text))
+        .catch((error) => showPopup('Error: ' + error.message));
 }
 
 /**
@@ -980,6 +986,16 @@ function handleCalibrationWizard() {
         );
         customCalibrationValueInput.value =
             document.getElementById("customCalValue").value;
+        customCalibrationValueInput.readOnly = false;
+        // Some sensors always calibrate to the same value
+        fetchWithTimeout('/getCalibrationStatus', {}, 5000)
+            .then((response) => response.json())
+            .then((status) => {
+                if (!status.calibrationFixedPpm) return;
+                customCalibrationValueInput.value = status.calibrationFixedPpm;
+                customCalibrationValueInput.readOnly = true;
+            })
+            .catch((error) => console.error("Error fetching the calibration limits", error));
         // Fetch current CO2 value when modal is opened
         getCurrentCO2Value();
         // Start interval to update CO2 value every 5 seconds

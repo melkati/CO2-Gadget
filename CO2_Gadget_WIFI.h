@@ -1019,19 +1019,28 @@ String getCalibrationStatusAsJson() {
     doc["autoSelfCalibration"] = autoSelfCalibration;
     doc["ambientPressureValue"] = ambientPressureValue;
     doc["pendingAmbientPressure"] = pendingAmbientPressure;
-    // Live warm-up sequence progress so the UI shows real state, not a static note.
+    // Live progress so the UI shows real state, not a static note.
     CalWarmup w = getCalWarmup();
     bool calibrating = (deepSleepData.calPhase != CAL_IDLE);
-    uint16_t usableReadings = (deepSleepData.calReadingsSeen > 0) ? (deepSleepData.calReadingsSeen - 1) : 0;
+    const CalAir air = getCalAir();
     doc["calibrationInProgress"] = calibrating;
     doc["calibrationPausedDeepSleep"] = deepSleepData.calForceContinuous;
     doc["calibrationTargetPpm"] = deepSleepData.calTargetPpm;
-    doc["warmupReadings"] = usableReadings;
+    doc["warmupReadings"] = air.readings;
     doc["warmupReadingsRequired"] = w.minReadings;
     doc["warmupSecondsRequired"] = w.minSeconds;
     doc["calibrationDurationSeconds"] = getCalibrationDurationSeconds();
     doc["calibrationRemainingSeconds"] = getCalibrationRemainingSeconds();
-    doc["calibrationResult"] = (calResult == CAL_RESULT_OK) ? "ok" : (calResult == CAL_RESULT_FAILED) ? "failed" : "";
+    doc["calibrationMaxWaitSeconds"] = getCalibrationMaxWaitSeconds();
+    doc["calibrationAir"] = (air.state == CAL_AIR_STABLE) ? "stable" : (air.state == CAL_AIR_UNSTABLE) ? "unstable" : "measuring";
+    doc["calibrationSpreadPpm"] = air.spreadPpm;
+    doc["calibrationDriftPpm"] = air.driftPpm;
+    doc["calibrationResult"] = (calResult == CAL_RESULT_OK) ? "ok" : (calResult == CAL_RESULT_UNVERIFIED) ? "unverified" : (calResult == CAL_RESULT_NONE) ? "" : "failed";
+    doc["calibrationFailReason"] = (calResult == CAL_RESULT_FAILED) ? "rejected" : (calResult == CAL_RESULT_UNSTABLE) ? "unstable" : (calResult == CAL_RESULT_NO_READINGS) ? "noReadings" : (calResult == CAL_RESULT_BAD_VALUE) ? "invalidValue" : "";
+    const CalRange range = getCalRange();
+    doc["calibrationMinPpm"] = range.minPpm;
+    doc["calibrationMaxPpm"] = range.maxPpm;
+    doc["calibrationFixedPpm"] = range.fixedPpm;
     // Derived per-sensor facts (see getCalibrationTraits).
     doc["calibrationRetainedAcrossReboot"] = traits.retainedAcrossReboot;
     doc["autoSelfCalibrationSupported"] = traits.autoSelfCalSupported;
@@ -1726,12 +1735,13 @@ void initWebServer() {
                 if (checkStringIsNumerical(inputString)) {
                     // Serial.printf("-->[WEBS] Received /settings command CalibrateCO2 with parameter %s\n", inputString);
                     Serial.println("-->[WEBS] Received /settings command CalibrateCO2 with parameter: " + inputString);
-                    if ((inputString.toInt() >= 400) && (inputString.toInt() <= 2000)) {
-                        calibrationValue = inputString.toInt();
+                    const uint16_t targetPpm = getCalTargetPpm(inputString.toInt());
+                    if (targetPpm) {
+                        calibrationValue = targetPpm;
                         pendingCalibration = true;
-                        request->send(200, "text/plain", "OK. Calibration to " + inputString + " ppm requested. It is not applied yet.");
+                        request->send(200, "text/plain", "OK. Calibration to " + String(targetPpm) + " ppm requested. It is not applied yet.");
                     } else {
-                        request->send(400, "text/plain", "Error. CO2 calibration value must be between 400 and 2000");
+                        request->send(400, "text/plain", "Error. CO2 calibration value must be between " + String(getCalRange().minPpm) + " and " + String(getCalRange().maxPpm) + " for this sensor");
                     }
                 } else {
                     request->send(400, "text/plain", "Error. CalibrateCO2 must be a number");
@@ -2226,6 +2236,17 @@ void initOTA() {
             }).setFilter([](AsyncWebServerRequest *request) { return !activeOTA; });
         }
     }
+    // If an upload is cut off, ElegantOTA leaves the update open and rejects the next ones until a restart. Close it when a
+    // new one starts, unless it is still receiving data. All of this runs in the web server task.
+    static uint32_t lastOTAActivity = 0;
+    ElegantOTA.onStart([]() {
+        if (Update.isRunning() && (millis() - lastOTAActivity > 3000)) {
+            Serial.println("-->[WiFi] OTA: previous update was not finished, discarding it");
+            Update.abort();
+        }
+        if (!Update.isRunning()) lastOTAActivity = millis();
+    });
+    ElegantOTA.onProgress([](size_t current, size_t final) { lastOTAActivity = millis(); });
     ElegantOTA.begin(&server);
     Serial.println("-->[WiFi] OTA ready");
 #endif

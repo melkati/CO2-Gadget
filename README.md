@@ -66,6 +66,7 @@ Two power modes, switchable at runtime without reboot:
 - **HIGH_PERFORMANCE** — continuous operation, no deep sleep, all radios active
 - **LOW_POWER** — deep sleep with configurable wake cycles, per-cycle WiFi/BLE/MQTT enable
   - Configurable wait time before first deep sleep entry
+  - Own temperature offset, because the device heats up less when it sleeps. To adjust each offset, leave the device in that mode for at least 30 minutes, compare it with a reference thermometer and add the difference to the offset if it reads too high, or subtract it if it reads too low
   - WiFi connect every N cycles (save power between MQTT publishes)
   - Display redraw every N cycles
   - Wake-up reason tracking (timer, GPIO, touchpad)
@@ -100,11 +101,11 @@ Two power modes, switchable at runtime without reboot:
 - **ThresholdManager library** — NVS-persisted thresholds (absolute + percentage) for CO₂, temperature, humidity; gates MQTT/BLE/ESP-NOW publishing to save bandwidth and power
 
 ### 📊 Calibration
-- **Datasheet-compliant warm-up sequence** — per-sensor warm-up (readings + time) before applying field calibration
-- **Forced Re-Calibration (FRC)** — via web page, serial menu, on-screen menu, BLE, or MQTT (400–2000 ppm range)
-- **Visible progress** — the web page shows a countdown and the result, and the screen shows a notice while calibrating (normal mode)
+- **Calibrates only in stable air** — applied right away if the last readings are stable; if not, it waits, and it is cancelled if they do not settle
+- **Forced Re-Calibration (FRC)** — via web page, serial menu, on-screen menu, BLE, or MQTT (400–2000 ppm; up to 1500 with the CM1106; the MH-Z19 and S8 always calibrate to 400 ppm)
+- **Visible progress** — the web page shows the remaining time, if the air is stable, and the result, and the screen shows a notice while calibrating (normal mode)
 - **Ambient pressure compensation** — SCD30 and SCD4x with mbar/hPa support
-- **Calibration warm-up across deep sleep** — progress preserved in RTC across sleep cycles
+- **Calibration across deep sleep** — the readings are kept in RTC memory across sleep cycles
 - **CM1106 continuous mode** — pauses deep sleep automatically during calibration (needs continuous operation)
 
 ### 🎵 Outputs

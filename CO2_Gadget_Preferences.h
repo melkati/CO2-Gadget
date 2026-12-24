@@ -250,6 +250,7 @@ void printActualSettings() {
     Serial.println("-->[PREF] customCalValue: #" + String(customCalibrationValue) + "#");
     Serial.println("-->[PREF] calValue:\t #" + String(calibrationValue) + "#");
     Serial.println("-->[PREF] tempOffset:\t #" + String(tempOffset, 1) + "#");
+    Serial.println("-->[PREF] tempOffsetLP:\t #" + String(tempOffsetLowPower, 1) + "#");
     Serial.println("-->[PREF] altitudeMeters:\t #" + String(altitudeMeters) + "#");
     Serial.println("-->[PREF] autoSelfCalibration:\t #" + String(autoSelfCalibration ? "Enabled" : "Disabled") + "#");
     Serial.println("-->[PREF] co2OrangeRange:\t #" + String(co2OrangeRange) + "#");
@@ -387,6 +388,7 @@ void initPreferences() {
     customCalibrationValue = preferences.getUInt("customCalValue", 415);
     calibrationValue = preferences.getUInt("calValue", 415);  // See: https://github.com/melkati/CO2-Gadget/issues/250
     tempOffset = float(preferences.getFloat("tempOffset", 0));
+    tempOffsetLowPower = preferences.getFloat("tempOffsetLP", -1);
     altitudeMeters = preferences.getUInt("altitudeMeters", 0);
     autoSelfCalibration = preferences.getBool("autoSelfCal", false);
     co2OrangeRange = preferences.getUInt("co2OrangeRange", 700);
@@ -550,11 +552,17 @@ void saveWifiCredentials() {
 // deep-sleep wake cycle (which never calls the full putPreferences()) still
 // survives a reboot. Calibration is a rare user action, so flash wear is
 // negligible. See: https://github.com/melkati/CO2-Gadget/issues/250
-void saveCalibrationValue() {
+void saveCalibrationValue(uint16_t ppm) {
     preferences.begin("CO2-Gadget", false);
-    if (preferences.getUInt("calValue", 415) != calibrationValue) {
-        preferences.putUInt("calValue", calibrationValue);
+    if (preferences.getUInt("calValue", 415) != ppm) {
+        preferences.putUInt("calValue", ppm);
     }
+    preferences.end();
+}
+
+void loadCalibrationValue() {
+    preferences.begin("CO2-Gadget", true);
+    calibrationValue = preferences.getUInt("calValue", 415);
     preferences.end();
 }
 
@@ -597,6 +605,7 @@ void putPreferences() {
     preferences.putUInt("customCalValue", customCalibrationValue);
     preferences.putUInt("calValue", calibrationValue);  // See: https://github.com/melkati/CO2-Gadget/issues/250
     preferences.putFloat("tempOffset", tempOffset);
+    preferences.putFloat("tempOffsetLP", tempOffsetLowPower);
     preferences.putUInt("altitudeMeters", altitudeMeters);
     preferences.putBool("autoSelfCal", autoSelfCalibration);
     preferences.putUInt("co2OrangeRange", co2OrangeRange);
@@ -730,6 +739,7 @@ String getActualSettingsAsJson(bool includePasswords = false) {
     doc["customCalValue"] = customCalibrationValue;
     doc["calValue"] = calibrationValue;  // See: https://github.com/melkati/CO2-Gadget/issues/250
     doc["tempOffset"] = String(tempOffset, 1);
+    doc["tempOffsetLP"] = (tempOffsetLowPower < 0) ? String("") : String(tempOffsetLowPower, 1);  // Empty: same as tempOffset
     doc["altitudeMeters"] = altitudeMeters;
     doc["autoSelfCal"] = autoSelfCalibration;
     doc["co2OrangeRange"] = co2OrangeRange;
@@ -900,8 +910,11 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
         }
         if (JsonDocument.containsKey("tempOffset") && (tempOffset != float(JsonDocument["tempOffset"]))) {
             Serial.println("-->[PREF] Temp Offset changed from " + String(tempOffset) + " to " + String(JsonDocument["tempOffset"].as<String>()));
-            tempOffset = float(JsonDocument["tempOffset"]);
-            sensors.setTempOffset(tempOffset);
+            tempOffset = float(JsonDocument["tempOffset"]);  // applyOffsetsToSensors() sends it to the sensor
+        }
+        if (JsonDocument.containsKey("tempOffsetLP")) {
+            const String value = JsonDocument["tempOffsetLP"].as<String>();
+            tempOffsetLowPower = ((value.length() == 0) || (value == "null")) ? -1 : value.toFloat();
         }
         if (JsonDocument.containsKey("altitudeMeters")) {
             altitudeMeters = JsonDocument["altitudeMeters"];
