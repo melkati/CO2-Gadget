@@ -174,6 +174,7 @@ prefs: dict = {
     "co2OrangeRange":       800,
     "co2RedRange":          1000,
     "tempOffset":           0.0,
+    "tempOffsetLP":         "",
     "showFahrenheit":       False,
     "altitudeMeters":       0,
     "measurementInterval":  10,
