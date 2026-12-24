@@ -342,12 +342,7 @@ uint16_t getValidatedDeepSleepSeconds() {
 
 void prepareServicesForDeepSleep() {
 #ifdef SUPPORT_MQTT
-    if (mqttClient.connected()) {
-        mqttClient.loop();
-        delay(10);
-        mqttClient.disconnect();
-        delay(20);
-    }
+    disconnectMQTTForDeepSleep();
 #endif
 
 #ifdef SUPPORT_ESPNOW
