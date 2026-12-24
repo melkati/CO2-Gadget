@@ -54,7 +54,8 @@ function buildPoints(data) {
     // Highcharts con useUTC:false ya aplica la zona horaria del navegador al mostrar.
     const newestTs = Date.now();
 
-    return values.map((v, i) => [newestTs + (i - end) * interval, v]);
+    // 0: minuto sin lecturas del sensor. Con null la gráfica deja un hueco.
+    return values.map((v, i) => [newestTs + (i - end) * interval, v || null]);
 }
 
 /** Filtra puntos por rango de timestamps (ambos extremos inclusivos) */

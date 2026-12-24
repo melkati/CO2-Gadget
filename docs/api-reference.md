@@ -18,6 +18,10 @@
 
 **Note:** Temperature is always in Celsius regardless of display unit setting.
 
+**No sensor data:** CO₂, temperature and humidity are `0` until the first reading, and also when the CO₂ sensor
+gives no new readings for 3 measurement intervals (90 s at least; 3 sleep intervals in low power mode). The same
+applies to `/status` and `/getLiveData`. Treat a CO₂ of `0` as "no data".
+
 ---
 
 ## System Information (GET)
@@ -207,7 +211,7 @@ the pressure (more than 5 mbar) or the measurement interval changes.
 
 | Endpoint | Description |
 |---|---|
-| `GET /circularBufferData` | Returns JSON array of historical readings: `[{"t": timestamp, "c": co2, "T": temp, "h": hum}, ...]` |
+| `GET /circularBufferData` | Returns JSON array of historical readings: `[{"t": timestamp, "c": co2, "T": temp, "h": hum}, ...]`. A CO₂ of `0` is an interval without sensor data |
 | `GET /getCircularBufferConfig` | Returns JSON: `capacity`, `interval`, `size` |
 | `POST /updateCircularBufferConfig` | Update buffer settings. Body: `{"capacity": 1440, "interval": 60}` |
 

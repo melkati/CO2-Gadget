@@ -64,10 +64,11 @@ function getCO2Quality(value, orangeRange, redRange) {
 function updateCO2Data(co2OrangeRange, co2RedRange) {
     readCO2Data().then(co2Value => {
         const valueEl = document.querySelector('#CO2Value');
-        if (valueEl) valueEl.textContent = co2Value.toFixed(0);
+        if (valueEl) valueEl.textContent = co2Value ? co2Value.toFixed(0) : '--';  // 0: no valid reading
 
         // Single source of truth: quality object drives BOTH gauge color and label
-        const qual = getCO2Quality(co2Value, co2OrangeRange, co2RedRange);
+        const qual = co2Value ? getCO2Quality(co2Value, co2OrangeRange, co2RedRange) :
+            { text: 'No sensor data', color: 'var(--q-bad)' };
 
         // Update gauge stroke with the same color as the quality label
         const gaugeEl = document.querySelector('#co2Circle');
@@ -108,6 +109,7 @@ function updateTemperatureData() {
         if (el) el.textContent = temperatureValue;
         // Arc spans 10°C–50°C; expand labels if reading goes out of range
         updateStrokeRange(val, 'tempCircle', tempColorRanges, 10, 50);
+        hideMissingValues();
     }).catch(error => {
         console.error("Error:", error);
     });
@@ -132,6 +134,7 @@ function updateHumidityData() {
         const el = document.querySelector('#HumValue');
         if (el) el.textContent = humidityValue;
         updateStroke(humidityValue, 'humiCircle', humidityColorRanges, 100);
+        hideMissingValues();
     }).catch(error => {
         console.error("Error:", error);
     });
@@ -143,6 +146,17 @@ function updateCharts(preferences) {
     updateCO2Data(co2OrangeRange, co2RedRange);
     updateTemperatureData();
     updateHumidityData();
+}
+
+/**
+ * Without sensor data the device reports 0 for everything. Shows it as "--". A 0 in only one of them
+ * is a real value, or a sensor that does not measure it.
+ */
+function hideMissingValues() {
+    const tempEl = document.querySelector('#TempValue');
+    const humEl = document.querySelector('#HumValue');
+    if (!tempEl || !humEl || parseFloat(tempEl.textContent) !== 0 || parseFloat(humEl.textContent) !== 0) return;
+    tempEl.textContent = humEl.textContent = '--';
 }
 
 document.addEventListener('DOMContentLoaded', function () {

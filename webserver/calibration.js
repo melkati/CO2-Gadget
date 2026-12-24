@@ -87,7 +87,8 @@
             readTemperatureData().catch(() => null),
             readHumidityData().catch(() => null)
         ]).then(([co2, temp, hum]) => {
-            if (co2  !== null) document.getElementById('liveCO2').textContent  = Math.round(co2);
+            if (co2 === 0 && parseFloat(temp) === 0 && parseFloat(hum) === 0) temp = hum = '--';
+            if (co2  !== null) document.getElementById('liveCO2').textContent  = Math.round(co2) || '--';  // 0: no valid reading
             if (temp !== null) document.getElementById('liveTemp').textContent = temp;
             if (hum  !== null) document.getElementById('liveHum').textContent  = hum;
         });

@@ -62,6 +62,8 @@ uint16_t getValidatedDeepSleepSeconds();            // Defined in CO2_Gadget_Dee
 void processPendingCommands();                      // Defined below; called from CO2_Gadget_DeepSleep.h wake path
 void startPendingCalibration();                     // Defined below; waits for stable readings
 void advanceCalibrationSequence();                  // Defined below; call it on every reading (also on wake)
+bool checkSensorDataLost(uint32_t interval);        // Defined below; also called on wake
+void stopBLEReadings();                             // Defined in CO2_Gadget_BLE.h
 void setDisplayReverse(bool reverse);               // Defined in CO2_Gadget_TFT.h or CO2_Gadget_OLED.h or CO2_Gadget_EINK.h
 void setDisplayBrightness(uint16_t newBrightness);  // Defined in CO2_Gadget_TFT.h or CO2_Gadget_OLED.h
 
@@ -557,10 +559,17 @@ uint32_t getCalibrationMaxWaitSeconds() {
     return max((uint32_t)w.maxSeconds, 3 * (w.minReadings + 1) * getCalReadingInterval());
 }
 
-// Lines for the display while a calibration waits and shortly after it. Returns false if there is nothing to show.
-// Only while awake: in low power the sleeping screen must keep showing the readings.
+// Lines for the display without sensor data, while a calibration waits and shortly after it.
+// Returns false if there is nothing to show.
+// Calibration, only while awake: in low power the sleeping screen must keep showing the readings.
 // countdown: false for displays too slow to refresh every second (e-ink).
 bool getCalibrationNotice(String &line1, String &line2, String &line3, bool countdown) {
+    if (sensorDataLost) {
+        line1 = "No sensor data";
+        line2 = "Check sensor";
+        line3 = "";
+        return true;
+    }
     if (!isCalContinuous()) return false;
     if (deepSleepData.calPhase != CAL_IDLE) {
         uint32_t left = getCalibrationRemainingSeconds();
@@ -975,8 +984,9 @@ void readingsLoop() {
             addCO2Value(co2);
 #endif
 #ifdef SUPPORT_BLE
-            publishBLE();
+            publishBLE(sensorDataRecovered, sensorDataRecovered);
 #endif
+            sensorDataRecovered = false;
 #ifdef SUPPORT_MQTT
             publishMQTT();
 #endif
@@ -998,6 +1008,46 @@ void readingsLoop() {
 #endif
         }
     }
+}
+
+// Discard the last reading if there has not been a new one for too long: 3 readings, 90 s at least.
+// Returns true only when it happens.
+bool checkSensorDataLost(uint32_t readingInterval) {
+    const uint32_t silence = (uint32_t)getReliableUptimeSeconds() - lastSensorReadingSec;
+    if (sensorDataLost || (silence <= 3 * max(readingInterval, (uint32_t)30))) return false;
+    Serial.println("-->[SENS][ERROR] No new readings from the CO2 sensor for " + String(silence) + " s. Check the sensor and its wiring.");
+    sensorDataLost = true;
+    newReadingsAvailable = false;
+    co2 = 0;  // The same as before the first reading
+    temp = tempFahrenheit = hum = 0;
+    deepSleepData.lastCO2Value = 0;
+    deepSleepData.lastTemperatureValue = deepSleepData.lastHumidityValue = 0;
+    calHistoryResetPending = true;
+    lastTimeMQTTPublished = 0;  // Tell it now
+#ifdef SUPPORT_BTHOME_BLE
+    bthomeFreshMeasurements = 0;
+#endif
+    return true;
+}
+
+void sensorDataLoop() {
+    // The sensors are not read during a BLE download, nor after a button wake from deep sleep
+    if (isDownloadingBLE || ((esp_reset_reason() == ESP_RST_DEEPSLEEP) && (sensors.getSensorsRegisteredCount() == 0))) {
+        lastSensorReadingSec = (uint32_t)getReliableUptimeSeconds();
+        return;
+    }
+    restartSilentSCD4x();
+    if (checkSensorDataLost(measurementInterval)) {
+        outputsOff();
+        stopBLEReadings();
+    }
+    if (!sensorDataLost) return;
+#ifdef SUPPORT_CIRCULAR_BUFFER
+    addCO2Gap();
+#endif
+#ifdef SUPPORT_MQTT
+    publishMQTT(false, false);
+#endif
 }
 
 void adjustBrightnessLoop() {
@@ -1419,6 +1469,7 @@ void loop() {  // Old loop function. Not used anymore. Just for reference
         // if ((showDebug) && (!inMenu)) Serial.println("-->[MAIN] Reading sensors with CO2 Gadget in high performance mode. ");
         sensorsLoop();
     }
+    sensorDataLoop();
     outputsLoop();
     processPendingCommands();
     readingsLoop();

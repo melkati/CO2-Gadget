@@ -301,7 +301,7 @@ function fillFeaturesFromServer() {
 }
 
 function updateCO2Value(co2) {
-    document.getElementById("co2").innerHTML = co2;
+    document.getElementById("co2").innerHTML = co2 || '--';  // 0: no valid reading
 }
 
 function updateTemperatureValue(temperature) {
@@ -422,6 +422,10 @@ function pollLiveData() {
             updateCO2Value(data.co2);
             updateTemperatureValue(parseFloat(data.temp).toFixed(1));
             updateHumidityValue(parseFloat(data.hum).toFixed(0));
+            if (!data.co2 && !data.temp && !data.hum) {  // Without sensor data the three are 0
+                updateTemperatureValue('--');
+                updateHumidityValue('--');
+            }
             updateBatteryVoltage(parseFloat(data.batteryVoltage).toFixed(2));
             updateFreeHeap(data.freeHeap);
             updateMinFreeHeap(data.minFreeHeap);
