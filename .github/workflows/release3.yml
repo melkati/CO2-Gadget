@@ -115,6 +115,10 @@ jobs:
           for part in bootloader partitions firmware; do
             cp "${SRC}/${part}.bin" "./${REPO_NAME}-${ENV_NAME}-${VER}-${part}.bin"
           done
+          # Selects the app0 slot, where the installer writes the firmware. Without it, a device whose last OTA update
+          # went to app1 keeps starting the old firmware after installing from the browser.
+          cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
+            "./${REPO_NAME}-${ENV_NAME}-${VER}-boot_app0.bin"
 
       - name: Build filesystem
         run: |
@@ -172,6 +176,7 @@ jobs:
                   "parts": [
                     { "path": "${BIN_BASE_URL}/${REPO_NAME}-${ENV_NAME}-${VER}-bootloader.bin", "offset": ${bootloader_offset} },
                     { "path": "${BIN_BASE_URL}/${REPO_NAME}-${ENV_NAME}-${VER}-partitions.bin", "offset": ${partitions_offset} },
+                    { "path": "${BIN_BASE_URL}/${REPO_NAME}-${ENV_NAME}-${VER}-boot_app0.bin", "offset": 57344 },
                     { "path": "${BIN_BASE_URL}/${REPO_NAME}-${ENV_NAME}-${VER}-firmware.bin", "offset": ${firmware_offset} },
                     { "path": "${BIN_BASE_URL}/${REPO_NAME}-${ENV_NAME}-${VER}-spiffs.bin", "offset": ${spiffs_offset} }
                   ]
@@ -187,6 +192,7 @@ jobs:
           path: |
             ${{ github.event.repository.name }}-${{ matrix.environment }}-${{ steps.get_version.outputs.VERSION }}-bootloader.bin
             ${{ github.event.repository.name }}-${{ matrix.environment }}-${{ steps.get_version.outputs.VERSION }}-partitions.bin
+            ${{ github.event.repository.name }}-${{ matrix.environment }}-${{ steps.get_version.outputs.VERSION }}-boot_app0.bin
             ${{ github.event.repository.name }}-${{ matrix.environment }}-${{ steps.get_version.outputs.VERSION }}-firmware.bin
             ${{ github.event.repository.name }}-${{ matrix.environment }}-${{ steps.get_version.outputs.VERSION }}-spiffs.bin
             ${{ github.event.repository.name }}-${{ matrix.environment }}.manifest.json

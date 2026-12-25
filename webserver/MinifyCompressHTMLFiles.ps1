@@ -17,6 +17,7 @@ $htmlSets = @{
     "low_power.html.gz" = "low_power.html"
     "calibration.html.gz" = "calibration.html"
     "charts.html.gz" = "charts.html"
+    "screenshot.html.gz" = "screenshot.html"
 }
 
 Write-Host "Source Directory: $sourceDirectory"
