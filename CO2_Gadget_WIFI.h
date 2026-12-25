@@ -1583,6 +1583,10 @@ void initWebServer() {
         server.on("/screenshot.bmp", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (request == nullptr) return;
     #ifdef SUPPORT_TFT
+        if (!isScreenshotCaptureReady()) {  // Never send a capture that is unfinished or was cut short
+            request->send(404, "text/plain", "No screenshot available");
+            return;
+        }
         request->send(SPIFFS, "/screenshot.bmp", "image/bmp", false);
     #else
         request->send(404, "text/plain", "Screenshot endpoint not supported on this display");
