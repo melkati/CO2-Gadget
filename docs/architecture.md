@@ -126,6 +126,7 @@ Variables declared with `RTC_DATA_ATTR` are preserved across deep sleep:
 ## Network & Heap Resilience
 
 - **Web server**: `ESPAsyncWebServer` caps concurrent requests at `WEB_MAX_REQUESTS_IN_FLIGHT` (default `3`), serializes static `.gz` asset delivery one file at a time, and responds with `503 Busy` (`Retry-After: 1`) when free heap drops below `WEB_MIN_FREE_HEAP`.
+- **Access point selection**: when several access points share the SSID, a full channel scan joins the one with the best signal, on every connection and reconnection (3 to 7 s, depending on the board, instead of less than 1 s). A scan can miss the strongest one now and then. Wakes from deep sleep (battery) and devices with ESP-NOW active (channel shared by its peers) use the fast scan, which joins the first one found. There is no roaming while connected.
 - **WiFi watchdog**: pings the gateway every 30 s; reconnects WiFi after 3 consecutive failures and restarts the device after 2 failed reconnect attempts.
 - **Non-blocking MQTT**: DNS lookup and TCP connect run asynchronously without blocking `loop()`. Home Assistant Discovery publishes one entity per loop cycle to avoid overflowing the TCP send buffer, and system telemetry reports `maxAllocHeap` and `loopMaxMs`.
 

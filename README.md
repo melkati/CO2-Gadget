@@ -84,7 +84,7 @@ Two power modes, switchable at runtime without reboot:
 
 | Protocol | Function |
 |---|---|
-| **WiFi** | Web server (REST API), MQTT, OTA updates, Captive Portal |
+| **WiFi** | Web server (REST API), MQTT, OTA updates, Captive Portal. With several access points on the same network, it connects to the strongest one |
 | **BLE** | Sensirion MyAmbience App (iOS/Android) — real-time data, history download, WiFi configuration, SCD4x calibration |
 | **BTHome v2** | Home Assistant BLE auto-discovery — zero-config, no MQTT/WiFi needed. Encrypted (AES-CCM), wake-aware, 10 selectable measurements with smart byte-budget. Independently togglable from Sensirion MyAmbience. |
 | **MQTT** | Publish measurements, battery, alarms; receive remote commands; Home Assistant Discovery (auto-config) |
