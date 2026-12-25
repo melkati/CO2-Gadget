@@ -89,7 +89,7 @@ refactor: Improve [component] structure
 
 ## Testing
 
-We have active Alpha and Beta testing programs. Reach out on [Telegram](https://t.me/emariete_chat).
+Help testing new versions on real boards and sensors is very welcome. Tell us which ones you have on [Telegram](https://t.me/emariete_chat).
 
 ### Before submitting a PR:
 1. Compile for at least one board flavor (preferably `esp32dev` for fastest iteration)
@@ -123,7 +123,7 @@ For maintainers. Pushing a `v*` tag (not ending in `-beta`) runs `.github/workfl
 After the workflow finishes:
 
 1. Check that `https://melkati.github.io/CO2-Gadget/CO2-Gadget-<environment>.manifest.json` shows the new version, and that the `beta/` folder is still on `gh-pages`.
-2. Switch the stable install table on emariete.com (WordPress reusable block 242122) to those URLs. As of December 2026 it reads v0.014.006 from `emariete.com/wp-content/uploads/firmware/CO2-Gadget/`. Do not switch it before the release: the new URLs return 404 until then.
+2. Switch the stable install table on emariete.com (WordPress reusable block 242122) to those URLs. Until then it reads the previous stable version from `emariete.com/wp-content/uploads/firmware/CO2-Gadget/`. Do not switch it before the release: the new URLs return 404 until then.
 3. Check that the installer page offers the new version. The cache of the JSON Content Importer plugin may need clearing.
 
 ---

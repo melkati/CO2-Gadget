@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Preferences: the low power notice opened the Bluetooth guide**: its documentation link now opens the low power guide. (`webserver/preferences.html`)
+
 ## [0.18.000-beta] - 2026-12-25
 
 ### Added
