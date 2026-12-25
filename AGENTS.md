@@ -30,7 +30,7 @@ Read the relevant document before changing a subsystem:
 pio run -e <environment>
 ```
 
-- Environments are defined in `platformio.ini`. Plain `pio run` builds all the default ones. CI does not build pull requests, so build before opening one.
+- Environments are defined in `platformio.ini`. Plain `pio run` builds all the default ones. CI builds pull requests for three boards only (`.github/workflows/pr_build.yml`), so build before opening one.
 - Build at least one environment that compiles the code you changed. Shared code: check a TFT, an e-ink and a headless or OLED board. ESP32-S3 specific code: `TDISPLAY_S3`.
 - A successful build is not a test on hardware. Say which of the two you did.
 - Do not change the upload or monitor ports in `platformio.ini`; pass `--upload-port` instead.
@@ -60,6 +60,7 @@ pio run -e <environment>
 ## Git and pull requests
 
 - Branch from `development` as `feat/...`, `fix/...` or `docs/...`. Pull requests target `development`, not `master`.
+- Do not rewrite the history of `development`, `master` or any branch that other people use (no force push): their forks stop sharing history with the repository.
 - Conventional commit messages, for example `fix(web): ...`.
 - Ask before pushing, merging or opening a pull request.
 - Add an entry to [CHANGELOG.md](CHANGELOG.md) for user-visible changes, and update `README.md` and `docs/` when behaviour, build flags or the API change.

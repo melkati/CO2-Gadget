@@ -7,14 +7,23 @@ If you work with a coding agent, it should read [AGENTS.md](../AGENTS.md).
 
 ---
 
+## Before You Write Code
+
+- **Small fix** (a bug, a typo, a wrong value): open the pull request directly.
+- **New feature, redesign or change of behaviour:** open an [issue](https://github.com/melkati/CO2-Gadget/issues) first and wait until the maintainer agrees to it there. We settle what it should do and how before you spend time on it. A pull request of this kind without an agreed issue may be closed, even if the code is good.
+
+---
+
 ## Getting Started
 
 1. **Fork the repository** on GitHub
-2. **Create a feature branch:**
+2. **Create a feature branch** from the current `development`. Do not work on your fork's own `development` branch:
    ```bash
-   git checkout -b feat/my-feature
+   git remote add upstream https://github.com/melkati/CO2-Gadget.git
+   git fetch upstream
+   git checkout -b feat/my-feature upstream/development
    # or
-   git checkout -b fix/my-fix
+   git checkout -b fix/my-fix upstream/development
    ```
 3. **Make your changes** — follow the existing code style
 4. **Test your changes** — ensure builds succeed for at least one board flavor
@@ -71,11 +80,18 @@ git config core.hooksPath .githooks
 
 ## Pull Request Guidelines
 
-- Keep PRs focused on a single feature or fix
-- Target the `development` branch (not `master`)
+- One feature or fix per PR. If the description needs an "and also", split it
+- Always target the `development` branch, not `master` or any other branch, unless the maintainer asks for it
+- Leave out your local settings: serial ports, credentials, boards or features you turned on for yourself
+- Leave "Allow edits by maintainers" on, so small details can be fixed without another round
 - Update [CHANGELOG.md](../CHANGELOG.md) with your changes under the appropriate section
-- For major changes, open an issue first to discuss
 - If the change may affect flash or RAM usage, include compile results for the affected environments
+
+### What happens to your PR
+
+1. **Automatic build.** GitHub compiles it for `TTGO_TDISPLAY` (TFT), `ttgo-t5-EINKBOARDDEPG0213BN` (e-ink) and `TDISPLAY_S3` (ESP32-S3). It is reviewed once these builds pass. On your first contribution, the maintainer has to approve the run. Changes to documentation only are not built.
+2. **Review.** You get the comments together. Small details may be fixed directly on your branch.
+3. **Merge or close.** If it does not fit the project, it is closed with the reason. If changes were requested and there is no answer in 30 days, it is closed too. You can ask to reopen it at any time.
 
 ### PR Title Convention
 ```
