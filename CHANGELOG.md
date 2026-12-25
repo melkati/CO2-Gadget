@@ -16,6 +16,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 - **ElegantOTA pinned to 4.0.0**: it had no version in `lib_deps`, so builds of different boards could use different major versions (3.1.7 and 4.0.0 were found side by side). 4.0.0 checks the MD5 digest of the uploaded image and requires ESPAsyncWebServer 3.12 or later. OTA tested on three boards, receiving with both 3.1.7 and 4.0.0. (`platformio.ini`)
+- **The screenshot page is now one of the web files** (`/screenshot`, TFT displays): it was built into the firmware, which no longer fitted in its partition on `esp32dev_ST7789_240x320`. This frees about 5 KB of flash on TFT displays. When updating by OTA, update the web files too, or the page is not found. (`CO2_Gadget_WIFI.h`, `webserver/screenshot.html`)
 - **README: particulate sensor support corrected**: it listed Plantower, SDS011, IKEA Vindriktning and UART SPS30/SN-GCJA5 as auto-detected, but only I²C PM sensors are detected today, and PM values are not shown on the display or in the web UI. UART PM sensors are now marked as planned. (`README.md`)
 
 ### Fixed
