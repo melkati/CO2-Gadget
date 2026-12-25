@@ -42,6 +42,7 @@ This repository is primarily aimed at **developers and advanced users**. If you'
 - **Particulate matter (PM)** — I²C sensors (SPS30, SN-GCJA5, SEN5x) auto-detected via CanAirIO sensorlib; PM1.0, PM2.5, PM4.0, PM10 published via MQTT with Home Assistant Discovery, and PM2.5/PM10 via BTHome. Not shown on the display or in the web UI yet; UART PM sensors are not supported yet
 - **Environmental sensors** — BME280, BMP280, BME680, SHT31, AHT10, AM2320, and more
 - **Sensor auto-detection** via CanAirIO sensorlib — plug and play
+- **No stale readings** — if the CO₂ sensor stops responding, the display, the web page and MQTT say so instead of repeating the last value
 
 ### 🖥️ Display Support
 - **TFT color displays** — ST7789 (135×240, 240×240, 320×170), ST7735
@@ -83,7 +84,7 @@ Two power modes, switchable at runtime without reboot:
 
 | Protocol | Function |
 |---|---|
-| **WiFi** | Web server (REST API), MQTT, OTA updates, Captive Portal |
+| **WiFi** | Web server (REST API), MQTT, OTA updates, Captive Portal. With several access points on the same network, it connects to the strongest one |
 | **BLE** | Sensirion MyAmbience App (iOS/Android) — real-time data, history download, WiFi configuration, SCD4x calibration |
 | **BTHome v2** | Home Assistant BLE auto-discovery — zero-config, no MQTT/WiFi needed. Encrypted (AES-CCM), wake-aware, 10 selectable measurements with smart byte-budget. Independently togglable from Sensirion MyAmbience. |
 | **MQTT** | Publish measurements, battery, alarms; receive remote commands; Home Assistant Discovery (auto-config) |

@@ -145,6 +145,19 @@ void addCO2Value(uint16_t co2) {
     updateBuffer();
 }
 
+// Without readings, store 0 for every interval that passes. The time of each point is worked out from
+// its position, so skipping them would move the older ones.
+void addCO2Gap() {
+    const uint32_t intervalMillis = movingAverageInterval * 1000UL;
+    if (intervalMillis == 0) return;
+    while (millis() - lastSampleTime >= intervalMillis) {
+        const uint64_t nextSampleTime = lastSampleTime + intervalMillis;
+        lastAverage = 0;
+        updateBuffer();  // The first time it can still have readings from before the failure
+        lastSampleTime = nextSampleTime;
+    }
+}
+
 // Function to set the sampling interval in seconds
 void setSensorSampleInterval(uint16_t intervalSeconds) {
     sensorSampleInterval = intervalSeconds;

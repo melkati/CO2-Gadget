@@ -198,8 +198,9 @@ battery ≤ 100 %, voltage 1–6 V (and `hasBattery`). PM values have no range g
 `bthomeFreshMeasurements` is a runtime mask, **recomputed each read cycle**:
 
 - Continuous mode — reset and repopulated in `onSensorDataOk()`
-  (`CO2_Gadget_Sensors.h`) from the currently-registered units, so a sensor that
-  stops responding drops out instead of advertising a stale value.
+  (`CO2_Gadget_Sensors.h`) from the currently-registered units, only when there
+  is a new CO₂ reading. If there is none for 3 measurement intervals (90 s at
+  least), the mask is cleared and advertising stops until the sensor responds.
 - Low-power wake — reset and set in `handleLowPowerSensors()`
   (`CO2_Gadget_DeepSleep.h`) per the woken sensor type.
 - Battery and voltage are treated as always-fresh.
