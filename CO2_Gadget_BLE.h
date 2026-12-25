@@ -290,6 +290,17 @@ bool publishBLE(bool ignoreMeasurementInterval = false, bool bypassThresholds = 
 #endif
 }
 
+// Stop advertising the last reading. The next publishBLE() starts it again.
+void stopBLEReadings() {
+#ifdef SUPPORT_BLE
+    if (!bleInitialized) return;
+#ifdef SUPPORT_BTHOME_BLE
+    if (activeBTHome) clearBTHomeAdvertisementData();
+#endif
+    NimBLEDevice::getAdvertising()->stop();
+#endif
+}
+
 void refreshBLEOutputs(const char* reason, bool forcePublish) {
 #ifdef SUPPORT_BLE
     String logReason = reason ? String(reason) : String("BLE settings changed");

@@ -1187,8 +1187,9 @@ void handleCycleCountersOnWake() {
 #endif
 }
 
-void handleBLEOnWake() {
+void handleBLEOnWake(bool readOK) {
 #ifdef SUPPORT_BLE
+    if (!readOK) return;  // Starting it would advertise 0 ppm
     if (deepSleepData.activeBLEOnWake && enableBLE && (activeBLE || activeBTHome)) {
         initBLE();
         Serial.println("-->[DEEP] BLE initialized. enableBLE: " + String(enableBLE) + ", activeBLE: " + String(activeBLE) + ", activeBTHome: " + String(activeBTHome));
@@ -1305,8 +1306,10 @@ void handleLowPowerModeOnWake() {
     initBattery();
     batteryLoop();
     // Deep sleep clears co2, temp and hum: without a reading in this wake they are 0
+    const bool wasLost = sensorDataLost;
     const bool readOK = handleLowPowerSensors();
     if (readOK) {
+        noteSensorReading();
         // This wake produced one fresh sensor reading: add it to the calibration history
         // and apply the requested calibration, if any, once the readings are stable.
         // The state lives in RTC, so it resumes seamlessly across sleeps.
@@ -1318,10 +1321,17 @@ void handleLowPowerModeOnWake() {
             deepSleepData.setAmbientPressureOnNextWake = false;
         }
         processPendingCommands();
-        displayFromDeepSleep(deepSleepData.cyclesLeftToRedrawDisplay == 0);
+        displayFromDeepSleep(wasLost || (deepSleepData.cyclesLeftToRedrawDisplay == 0));
+    } else if (checkSensorDataLost(getValidatedDeepSleepSeconds())) {
+        displayFromDeepSleep(true);  // Only once: e-ink keeps the notice
     }
-    handleBLEOnWake();
-    if (readOK) {  // If not, a redraw that is due waits for the next wake
+    handleBLEOnWake(readOK);
+#ifdef SUPPORT_EINK
+    const bool redraw = readOK;
+#else
+    const bool redraw = readOK || sensorDataLost;  // To show the notice
+#endif
+    if (redraw) {  // If not, a redraw that is due waits for the next wake
         handleDisplayRedrawOnWake();
         handleDisplayOnWake();
     }

@@ -511,7 +511,7 @@ void publishMQTTAlarms() {
     // last message may have been lost and the broker may still have an old "ON"
     static bool sendAll = true;
 
-    const bool green = co2 < co2OrangeRange;
+    const bool green = !sensorDataLost && (co2 < co2OrangeRange);  // Without data, the three are off
     const bool orange = co2 >= co2OrangeRange - (MQTTOrangeAlarm ? PIN_HYSTERESIS : 0);
     const bool red = co2 > co2RedRange - (MQTTRedAlarm ? PIN_HYSTERESIS : 0);
 
@@ -537,7 +537,7 @@ void publishMQTTSystemData() {
     publishStrMQTT("/IP", WiFi.localIP().toString());
     publishStrMQTT("/MAC", WiFi.macAddress());
     publishStrMQTT("/hostname", hostName);
-    publishStrMQTT("/status", "OK");
+    publishStrMQTT("/status", sensorDataLost ? "No sensor data" : "OK");
 }
 
 void publishMeasurementsMQTT() {
@@ -552,15 +552,23 @@ void publishMeasurementsMQTT() {
     }
 }
 
-// validReadings = false: send only the system data (wake from deep sleep without a sensor reading)
+// validReadings = false: send only the system data (no new sensor reading)
 void publishMQTT(bool forcePublish = false, bool validReadings = true) {
 #ifdef SUPPORT_MQTT
     if (activeMQTT && !troubledMQTT && !troubledWIFI && (WiFi.status() == WL_CONNECTED) && mqttClient.connected()) {
         if (!espClient.canSend()) return;  // Previous data not delivered yet, try again with the next reading
-        if (!forcePublish && !thresholdsManager.evaluateThresholds(MQTT_SEND, co2, temp, hum)) return;
+        // 0: first time, or the sensor data has just been lost or recovered
+        const bool skipThresholds = forcePublish || !validReadings || (lastTimeMQTTPublished == 0);
+        if (!skipThresholds && !thresholdsManager.evaluateThresholds(MQTT_SEND, co2, temp, hum)) return;
         if ((forcePublish) || ((millis() - lastTimeMQTTPublished >= timeBetweenMQTTPublish * 1000) || (millis() - lastTimeMQTTPublished >= timeToKeepAliveMQTT * 1000) || (lastTimeMQTTPublished == 0))) {
             if (validReadings) {
                 publishMeasurementsMQTT();
+                publishMQTTAlarms();
+            } else if (sensorDataLost) {
+                // Home Assistant shows "None" as unknown, instead of the last value
+                publishStrMQTT("/co2", "None");
+                publishStrMQTT("/temp", "None");
+                publishStrMQTT("/humi", "None");
                 publishMQTTAlarms();
             }
             publishMQTTSystemData();

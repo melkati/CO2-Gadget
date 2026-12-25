@@ -85,6 +85,18 @@ void outputsRGBLeds() {
 // Unified init and loop
 /*****************************************************************************************************/
 
+// Without CO2 data the loops below do not change the outputs: they would keep the last state
+void outputsOff() {
+#ifdef GREEN_PIN
+    digitalWrite(GREEN_PIN, GREEN_PIN_LOW);
+#endif
+    digitalWrite(BLUE_PIN, BLUE_PIN_LOW);
+    digitalWrite(RED_PIN, RED_PIN_LOW);
+    strip.clear();
+    strip.show();
+    buzzerBeeping = false;  // While it is true the sensors are not read
+}
+
 void initOutputs() {
     initOutputsGPIO();
     initNeopixel();

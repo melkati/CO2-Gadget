@@ -735,7 +735,7 @@ bool clearBTHomeAdvertisementData() {
 }
 
 void ensureBTHomeAdvertisingActive() {
-    if (!activeBTHome || !bleInitialized) {
+    if (!activeBTHome || !bleInitialized || sensorDataLost) {
         return;
     }
 

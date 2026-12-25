@@ -74,6 +74,7 @@ loop()
   ├── mqttClientLoop()            # Non-blocking MQTT connect + 1-entity/cycle HA Discovery
   ├── sensorsLoop()               # CanAirIO sensor polling
   ├── deepSleepLoop()             # (when deepSleepEnabled) Enter deep sleep when due
+  ├── sensorDataLoop()            # Restart a silent SCD4x; discard the last reading if there are no new ones
   ├── outputsLoop()               # Buzzer + NeoPixel + relay state machine
   ├── processPendingCommands()    # Handle deferred calibration/settings commands
   ├── readingsLoop()              # Publish BLE/MQTT/ESP-NOW (gated by thresholds), update display

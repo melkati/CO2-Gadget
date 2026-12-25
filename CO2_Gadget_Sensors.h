@@ -10,6 +10,13 @@
 
 volatile bool pendingCalibration = false;
 volatile bool newReadingsAvailable = false;
+
+// The last value of the CO2 sensor is not repeated when it stops giving new ones. In RTC memory: in
+// low power mode there is one reading per wake.
+RTC_DATA_ATTR bool sensorDataLost = false;        // Too long without a new reading: there is no valid data
+RTC_DATA_ATTR uint32_t lastSensorReadingSec = 0;  // Reliable uptime of the last new reading
+bool sensorDataRecovered = false;                 // The next reading is the first one after a loss: publish it always
+uint8_t sensorMissedReadings = 0;                 // Queries without a new reading since the last one or the last restart
 uint16_t calibrationValue = 415;
 uint16_t customCalibrationValue = 415;
 bool pendingAmbientPressure = false;
@@ -57,7 +64,33 @@ void printSensorsDetected() {
     }
 }
 
+// Call it on every new reading, also on the ones that do not come through the sensors library
+void noteSensorReading() {
+    lastSensorReadingSec = (uint32_t)getReliableUptimeSeconds();
+    sensorMissedReadings = 0;
+    if (!sensorDataLost) return;
+    Serial.println("-->[SENS] The CO2 sensor gives readings again");
+    sensorDataLost = false;
+    sensorDataRecovered = true;
+    lastTimeMQTTPublished = 0;
+}
+
+bool isCO2SensorRegistered() {
+    for (SENSORS sensor : {SENSORS::SSCD30, SENSORS::SSCD4X, SENSORS::SMHZ19, SENSORS::SCM1106, SENSORS::SAIRS8}) {
+        if (sensors.isSensorRegistered(sensor)) return true;
+    }
+    return false;
+}
+
 void onSensorDataOk() {
+    // The library also calls here when an I2C sensor did not give a new reading, with the values of
+    // the previous one. They are cleared below after using them, so now there is no CO2 value.
+    if ((sensors.getCO2() == 0) && isCO2SensorRegistered()) {
+        if (sensorMissedReadings < UINT8_MAX) sensorMissedReadings++;
+        if (!inMenu) Serial.println("-->[SENS][WARN] No new reading from the CO2 sensor");
+        return;
+    }
+    noteSensorReading();
     previousCO2Value = co2;
     co2 = sensors.getCO2();
     hum = sensors.getHumidity();
@@ -116,11 +149,13 @@ void onSensorDataOk() {
         bthomeFreshMeasurements |= BTHOME_SEL_PM1 | BTHOME_SEL_PM25 | BTHOME_SEL_PM4 | BTHOME_SEL_PM10;
     }
 #endif
+    sensors.resetAllVariables();
     newReadingsAvailable = true;
     // Serial.printf("-->[SENS] Free heap: %d\n", ESP.getFreeHeap());
 }
 
 void onSensorDataError(const char* msg) {
+    if (sensorMissedReadings < UINT8_MAX) sensorMissedReadings++;
     Serial.println("-->[SENS] " + String(msg));
 }
 
@@ -353,6 +388,29 @@ void initSensors() {
     // Once the sensor is registered and its model is known. initSensors() runs on cold boot
     // or when another sensor is selected; deep sleep wakes keep the setting stored in it.
     applyAutoSelfCalibration();
+    lastSensorReadingSec = (uint32_t)getReliableUptimeSeconds();  // Time to give the first reading
+}
+
+// Start the SCD4x again if it is silent. After losing its power for a moment it answers, but it is
+// idle and with the settings of its permanent memory, so send them too. Nothing is written there.
+// The SCD30 resumes by itself, and its commands do write; UART sensors always measure.
+void restartSilentSCD4x() {
+    static uint32_t lastAttemptMillis = 0;
+    if (!sensorMissedReadings || !sensors.isSensorRegistered(SENSORS::SSCD4X)) return;
+    if ((uint32_t)getReliableUptimeSeconds() - lastSensorReadingSec < 30) return;
+    if (lastAttemptMillis && (millis() - lastAttemptMillis < 60000)) return;
+    lastAttemptMillis = millis();
+    sensorMissedReadings = 0;  // Not again until another query fails: a restart discards the measurement in progress
+    calHistoryResetPending = true;
+    uint16_t error = sensors.scd4x.stopPeriodicMeasurement();
+    if (!error) {
+        sensors.scd4x.setSensorAltitude(appliedAltitudeMeters);
+        sensors.scd4x.setTemperatureOffset(appliedTempOffset);
+        if (ambientPressureValue) sensors.scd4x.setAmbientPressure(ambientPressureValue);
+        error = sensors.scd4x.startPeriodicMeasurement();
+        deepSleepData.measurementsStarted = false;  // Not in the low power mode of the SCD40
+    }
+    Serial.println("-->[SENS][WARN] SCD4x without readings. Measurement started again, error: " + String(error));
 }
 
 // Send the altitude and the temperature offset to the sensor after they are changed from the web or
