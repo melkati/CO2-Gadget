@@ -8,6 +8,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.18.000-beta] - 2026-12-25
+
 ### Added
 - **Selectable 16×16 display icon sets** (`CO2_GADGET_ICON_SET=1..4` in `platformio.ini`, default `1`, or `2` on e-ink, where strokes 1 pixel wide look pale): redesigned cohesive icons for BLE, BTHome, WiFi (full/med/low/empty), MQTT, ESP-NOW, USB, temperature, and humidity in four compile-time styles (`1`=Minimal Line, `2`=Solid Bold, `3`=Color-Coded, `4`=Tech Instrument) with zero extra memory overhead. (`icons.h`, `CO2_Gadget_TFT.h`, `CO2_Gadget_EINK.h`)
 - **Own temperature offset for low power mode** (#352): asleep, the device heats up less, so the offset adjusted with it always on subtracted too much: the temperature was about 4 to 5 °C too low on the two boards checked, and the humidity too high. "Offset in Low Power Mode" in the web preferences (`tempOffsetLP`) and "LowPwr" in the temperature menu set another one. Until it is set, the normal offset is used in both modes, as before. A temperature offset changed from the menu is now sent to the sensor when the menu is closed, not on every step. (`CO2_Gadget_Sensors.h`, `CO2_Gadget_DeepSleep.h`, `CO2_Gadget_Preferences.h`, `CO2_Gadget_Menu.h`, `webserver/preferences.*`)
