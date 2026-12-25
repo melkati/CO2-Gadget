@@ -486,6 +486,7 @@ void printWiFiStatus() {  // Print wifi status on serial monitor
     // Print the SSID of the network you're attached to:
     Serial.print("-->[WiFi] SSID: ");
     Serial.println(WiFi.SSID());
+    Serial.printf("-->[WiFi] Access point: %s Channel: %d\n", WiFi.BSSIDstr().c_str(), WiFi.channel());
 
     // Print your WiFi shield's IP address:
     Serial.print("-->[WiFi] IP Address: ");
@@ -2183,6 +2184,18 @@ bool connectToWiFi() {
     troubledWIFI = false;
     WiFiConnectionRetries = 0;
     const uint8_t maxWiFiConnectionRetriesDuringConnect = 30;
+
+    // Several access points can share the SSID. The default fast scan joins the first one it finds, however weak.
+    // The full scan joins the strongest one it hears (default sort method), but it takes about 3 s on a T-Display S3 and
+    // 7 s on a TTGO T7, instead of less than 1 s. The driver keeps this setting, so automatic and watchdog reconnections
+    // use it too. The fast scan is kept after deep sleep, to save battery, and with ESP-NOW, which uses the channel of
+    // the access point: devices that talk to each other must not end up on different channels because each one is closer
+    // to a different access point.
+    bool fastScan = (esp_reset_reason() == ESP_RST_DEEPSLEEP);
+#ifdef SUPPORT_ESPNOW
+    fastScan = fastScan || activeESPNOW;
+#endif
+    WiFi.setScanMethod(fastScan ? WIFI_FAST_SCAN : WIFI_ALL_CHANNEL_SCAN);
 
     WiFi.begin(wifiSSID.c_str(), wifiPass.c_str());
 
