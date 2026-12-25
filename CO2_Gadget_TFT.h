@@ -224,6 +224,7 @@ void setElementLocations() {
     }
 }
 
+#ifdef SUPPORT_SCREENSHOT
 // Save display content as BMP file in SPIFFS (/screenshot.bmp)
 File bmpFile;
 uint32_t bytesSaved = 0;
@@ -337,6 +338,7 @@ bool takeScreenshot() {
     uint16_t width = tft.width();
     uint16_t height = tft.height();
     uint32_t imageBytes = (uint32_t)width * (uint32_t)height * 2U;
+    const uint32_t expectedSize = 14 + 40 + 12 + imageBytes;
     uint16_t rowsDone = 0;
     uint16_t totalRows = height;
 
@@ -349,6 +351,13 @@ bool takeScreenshot() {
 
     bytesSaved = 0;
     SPIFFS.remove("/screenshot.bmp");
+    // 4 KB of margin: SPIFFS also stores metadata, and writes get very slow when it is nearly full
+    if (SPIFFS.totalBytes() - SPIFFS.usedBytes() < expectedSize + 4096) {
+        free(rowBuffer);
+        setScreenshotMessage("not enough space");
+        Serial.println("-->[TFT ] Error: not enough free space for the screenshot");
+        return false;
+    }
     bmpFile = SPIFFS.open("/screenshot.bmp", FILE_WRITE);
     if (!bmpFile) {
         free(rowBuffer);
@@ -361,7 +370,7 @@ bool takeScreenshot() {
     bmpFile.write('B');
     bmpFile.write('M');
     bytesSaved += 2;
-    writeFour(14 + 40 + 12 + imageBytes);  // file size
+    writeFour(expectedSize);  // file size
     writeFour(0);
     writeFour(14 + 40 + 12);  // pixel data offset
 
@@ -387,17 +396,21 @@ bool takeScreenshot() {
     readDisplayTDisplayS3(height, width, rowBuffer, rowsDone, totalRows);
     readDisplayTDisplayST7789(height, width, rowBuffer, rowsDone, totalRows);
 
-    bmpFile.flush();
-    uint32_t finalSize = bmpFile.size();
+    bmpFile.close();
+    bmpFile = SPIFFS.open("/screenshot.bmp", FILE_READ);  // SPIFFS only updates the size when the file is closed
+    uint32_t finalSize = bmpFile ? bmpFile.size() : 0;
     bmpFile.close();
     free(rowBuffer);
 
     screenshotCaptureProgress = 100;
 
-    if (finalSize == 0) setScreenshotMessage("empty file");
-
     Serial.printf("-->[TFT ] Screenshot saved (%dx%d), bytes written: %lu, file size: %lu\n", width, height, (unsigned long)bytesSaved, (unsigned long)finalSize);
-    return finalSize > 0;
+    if (finalSize != expectedSize) {  // The filesystem got full: do not offer a truncated image
+        SPIFFS.remove("/screenshot.bmp");
+        setScreenshotMessage("incomplete file");
+        return false;
+    }
+    return true;
 }
 
 void screenshotCaptureTask(void *parameter) {
@@ -464,6 +477,8 @@ void refreshScreenshotCaptureState() {
 }
 
 bool resetScreenshotCaptureState() {
+    // Free the space of the last capture, unless one is still being written
+    if (!screenshotCaptureInProgress) SPIFFS.remove("/screenshot.bmp");
     if (screenshotTaskHandle != nullptr) {
         vTaskDelete(screenshotTaskHandle);
         screenshotTaskHandle = nullptr;
@@ -499,6 +514,7 @@ uint8_t getScreenshotCaptureProgress() {
 const char *getScreenshotCaptureMessage() {
     return screenshotCaptureMessage;
 }
+#endif  // SUPPORT_SCREENSHOT
 
 void setDisplayBrightness(uint16_t newBrightness) {
 #ifdef TTGO_TDISPLAY
@@ -1157,7 +1173,7 @@ void displayShowValues(bool forceRedraw = false) {
     tft.setTextDatum(currentDatum);
     tft.setTextSize(2);
 
-#ifdef TTGO_TDISPLAY
+#if defined(TTGO_TDISPLAY) && defined(SUPPORT_SCREENSHOT)
     // Run deferred screenshot here — SPI bus is idle after the display update.
     if (screenshotPendingOnMainLoop) {
         screenshotPendingOnMainLoop = false;

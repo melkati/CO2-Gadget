@@ -24,6 +24,7 @@ Define these in `platformio.ini` under `[features]` → `build_flags`. Comment o
 | `DEEP_SLEEP_EVEN_WITH_USB` | **OFF** | ESP32-S3 with native USB only. By default the device does not deep sleep while a PC is connected (deep sleep makes the COM port vanish). Enable it to test low power with the PC connected. |
 | `SUPPORT_CIRCULAR_BUFFER` | ON | In-memory rolling data buffer for web charts |
 | `SUPPORT_TFT` | Board-specific | TFT color display (ST7789, ST7735) |
+| `SUPPORT_SCREENSHOT` | Board-specific | Web screenshot of the display, read back from its memory. Needs `SUPPORT_TFT`. Without it there is no `/screenshot` page nor endpoints |
 | `SUPPORT_OLED` | Board-specific | OLED display (SSH1106, SSD1306) |
 | `SUPPORT_EINK` | Board-specific | E-Ink display (GxEPD2) |
 | `EINK_FULL_REFRESH_EVERY` | 30 | Partial refreshes of the e-ink screen in normal mode before a full one |
@@ -103,5 +104,14 @@ With BLE enabled: **93.1%** flash used (1.65 MB / 1.77 MB app partition), only ~
 - Disabling BLE on TTGO_TDISPLAY builds if not needed
 - Using a custom partition table with a larger app partition
 
-### TDISPLAY_S3 Screenshot
-`TFT_eSPI::readPixel()` is inherently unstable on the 8-bit parallel interface used by TDISPLAY_S3, producing approximately 290 colors instead of 65K. This is a hardware limitation, not a bug.
+### Display screenshots
+A screenshot is read back from the memory of the display, and not every display returns it well. `SUPPORT_SCREENSHOT` is therefore set per board, only after checking a real capture against the display:
+
+| Board | Screenshot | Reason |
+|---|---|---|
+| `TTGO_TDISPLAY`, `TTGO_TDISPLAY_SANDWICH` | On | Clean captures, checked on the Sandwich |
+| `TDISPLAY_S3` | Off | `TFT_eSPI::readPixel()` is not reliable on its 8-bit parallel bus: garbage, repeated parts and wrong colours |
+| `esp32dev_ST7789_240x320` | Off | Not tested on a board yet |
+| OLED and e-ink | Off | Not supported |
+
+When adding a board, enable the flag, take several captures and leave it on only if they match the display.

@@ -58,7 +58,7 @@ uint8_t webAssetsPendingCount = 0;
 AsyncWebServerRequest *webAssetInFlight = nullptr;
 unsigned long webAssetStarted = 0;
 
-#ifdef SUPPORT_TFT
+#ifdef SUPPORT_SCREENSHOT
 bool startScreenshotCaptureAsync();
 bool isScreenshotCaptureInProgress();
 bool isScreenshotCaptureReady();
@@ -1494,13 +1494,10 @@ void initWebServer() {
         }
     });
 
+#ifdef SUPPORT_SCREENSHOT
         server.on("/screenshot", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (request == nullptr) return;
-    #ifdef SUPPORT_TFT
         serveGzippedFile(request, "/screenshot.html.gz", "text/html");
-    #else
-        request->send(404, "text/plain", "Screenshot endpoint not supported on this display");
-    #endif
         });
 
         server.on("/screenshoot", HTTP_GET, [](AsyncWebServerRequest *request) {
@@ -1510,7 +1507,6 @@ void initWebServer() {
 
         server.on("/api/screenshot/start", HTTP_POST, [](AsyncWebServerRequest *request) {
         if (request == nullptr) return;
-    #ifdef SUPPORT_TFT
         bool started = startScreenshotCaptureAsync();
         if (started) {
             request->send(200, "application/json", "{\"ok\":true,\"message\":\"capture started\"}");
@@ -1521,14 +1517,10 @@ void initWebServer() {
             return;
         }
         request->send(500, "application/json", "{\"ok\":false,\"message\":\"capture start failed\"}");
-    #else
-        request->send(404, "application/json", "{\"ok\":false,\"message\":\"not supported\"}");
-    #endif
         });
 
         server.on("/api/screenshot/start", HTTP_GET, [](AsyncWebServerRequest *request) {
             if (request == nullptr) return;
-    #ifdef SUPPORT_TFT
             bool started = startScreenshotCaptureAsync();
             if (started) {
                 request->send(200, "application/json", "{\"ok\":true,\"message\":\"capture started\"}");
@@ -1539,34 +1531,22 @@ void initWebServer() {
                 return;
             }
             request->send(500, "application/json", "{\"ok\":false,\"message\":\"capture start failed\"}");
-    #else
-            request->send(404, "application/json", "{\"ok\":false,\"message\":\"not supported\"}");
-    #endif
         });
 
         server.on("/api/screenshot/reset", HTTP_POST, [](AsyncWebServerRequest *request) {
             if (request == nullptr) return;
-    #ifdef SUPPORT_TFT
             resetScreenshotCaptureState();
             request->send(200, "application/json", "{\"ok\":true,\"message\":\"capture state reset\"}");
-    #else
-            request->send(404, "application/json", "{\"ok\":false,\"message\":\"not supported\"}");
-    #endif
         });
 
             server.on("/api/screenshot/reset", HTTP_GET, [](AsyncWebServerRequest *request) {
             if (request == nullptr) return;
-        #ifdef SUPPORT_TFT
             resetScreenshotCaptureState();
             request->send(200, "application/json", "{\"ok\":true,\"message\":\"capture state reset\"}");
-        #else
-            request->send(404, "application/json", "{\"ok\":false,\"message\":\"not supported\"}");
-        #endif
             });
 
         server.on("/api/screenshot/status", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (request == nullptr) return;
-    #ifdef SUPPORT_TFT
         String payload = "{";
         payload += "\"running\":" + String(isScreenshotCaptureInProgress() ? "true" : "false") + ",";
         payload += "\"ready\":" + String(isScreenshotCaptureReady() ? "true" : "false") + ",";
@@ -1575,19 +1555,17 @@ void initWebServer() {
         payload += "\"message\":\"" + String(getScreenshotCaptureMessage()) + "\"";
         payload += "}";
         request->send(200, "application/json", payload);
-    #else
-        request->send(404, "application/json", "{\"running\":false,\"ready\":false,\"error\":true,\"progress\":0,\"message\":\"not supported\"}");
-    #endif
         });
 
         server.on("/screenshot.bmp", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (request == nullptr) return;
-    #ifdef SUPPORT_TFT
+        if (!isScreenshotCaptureReady()) {  // Never send a capture that is unfinished or was cut short
+            request->send(404, "text/plain", "No screenshot available");
+            return;
+        }
         request->send(SPIFFS, "/screenshot.bmp", "image/bmp", false);
-    #else
-        request->send(404, "text/plain", "Screenshot endpoint not supported on this display");
-    #endif
         });
+#endif  // SUPPORT_SCREENSHOT
 
     server.on("/readBatteryVoltage", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (request != nullptr) {
