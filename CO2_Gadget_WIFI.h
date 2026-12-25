@@ -1036,8 +1036,8 @@ String getCalibrationStatusAsJson() {
     doc["calibrationAir"] = (air.state == CAL_AIR_STABLE) ? "stable" : (air.state == CAL_AIR_UNSTABLE) ? "unstable" : "measuring";
     doc["calibrationSpreadPpm"] = air.spreadPpm;
     doc["calibrationDriftPpm"] = air.driftPpm;
-    doc["calibrationResult"] = (calResult == CAL_RESULT_OK) ? "ok" : (calResult == CAL_RESULT_UNVERIFIED) ? "unverified" : (calResult == CAL_RESULT_NONE) ? "" : "failed";
-    doc["calibrationFailReason"] = (calResult == CAL_RESULT_FAILED) ? "rejected" : (calResult == CAL_RESULT_UNSTABLE) ? "unstable" : (calResult == CAL_RESULT_NO_READINGS) ? "noReadings" : (calResult == CAL_RESULT_BAD_VALUE) ? "invalidValue" : "";
+    doc["calibrationResult"] = getCalResultText();
+    doc["calibrationFailReason"] = getCalFailReasonText();
     const CalRange range = getCalRange();
     doc["calibrationMinPpm"] = range.minPpm;
     doc["calibrationMaxPpm"] = range.maxPpm;

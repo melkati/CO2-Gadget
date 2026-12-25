@@ -205,6 +205,24 @@ and a drift of 10 ppm at most (or 2 %), whichever is greater. The readings are k
 They are discarded when the sensor starts or is calibrated, when readings are missing, and when the altitude,
 the pressure (more than 5 mbar) or the measurement interval changes.
 
+### Calibration over MQTT
+
+| Topic | Direction | Payload |
+|---|---|---|
+| `<root topic>/calibration` | To the device | Reference value in ppm, for example `415` |
+| `<root topic>/calibration/complete` | From the device | JSON with the outcome |
+
+The outcome is published once when a calibration ends, applied or not, whatever it was requested from:
+
+```json
+{"result":"ok","targetPpm":415,"failReason":""}
+```
+
+`result`, `targetPpm` and `failReason` have the same values as `calibrationResult`, `calibrationTargetPpm` and
+`calibrationFailReason` above. The message is not retained. Without a connection to the broker, it is sent when it
+is back, unless another calibration starts first. In low power mode it is sent on the next wake that connects to
+the broker, so "Send Data via MQTT on Wakeup" and "Connect to WiFi Every (Cycles)" must be set.
+
 ---
 
 ## Circular Buffer / Charts

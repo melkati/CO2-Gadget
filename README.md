@@ -98,7 +98,7 @@ Two power modes, switchable at runtime without reboot:
 - **Web-based management** — all settings configurable from any browser
 - **Serial console** — text-based menu over USB
 - **BLE configuration** — WiFi credentials and calibration from MyAmbience App
-- **MQTT remote commands** — calibration and pressure settings over the air
+- **MQTT remote commands** — calibration and pressure settings over the air; the result of the calibration is published in `<root topic>/calibration/complete` ([details](docs/api-reference.md#calibration-over-mqtt))
 - **ThresholdManager library** — NVS-persisted thresholds (absolute + percentage) for CO₂, temperature, humidity; gates MQTT/BLE/ESP-NOW publishing to save bandwidth and power
 
 ### 📊 Calibration
