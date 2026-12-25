@@ -217,7 +217,7 @@ the pressure (more than 5 mbar) or the measurement interval changes.
 
 ---
 
-## Screenshot (TFT only)
+## Screenshot (boards built with `SUPPORT_SCREENSHOT`)
 
 | Endpoint | Description |
 |---|---|
@@ -227,7 +227,7 @@ the pressure (more than 5 mbar) or the measurement interval changes.
 | `POST / GET /api/screenshot/reset` | Cancel screenshot capture, or delete the last captured image from the device |
 | `GET /screenshot.bmp` | Returns the captured BMP image from SPIFFS, or 404 if there is no finished capture |
 
-**Note:** `readPixel()` on TDISPLAY_S3 (8-bit parallel) produces ~290 colors — a hardware limitation.
+**Note:** only the TTGO T-Display builds have it today. On the other boards these URLs do not exist and answer like any unknown one (400 "Not found"). See [Display screenshots](build-configuration.md#display-screenshots).
 
 ---
 

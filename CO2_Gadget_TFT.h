@@ -224,6 +224,7 @@ void setElementLocations() {
     }
 }
 
+#ifdef SUPPORT_SCREENSHOT
 // Save display content as BMP file in SPIFFS (/screenshot.bmp)
 File bmpFile;
 uint32_t bytesSaved = 0;
@@ -513,6 +514,7 @@ uint8_t getScreenshotCaptureProgress() {
 const char *getScreenshotCaptureMessage() {
     return screenshotCaptureMessage;
 }
+#endif  // SUPPORT_SCREENSHOT
 
 void setDisplayBrightness(uint16_t newBrightness) {
 #ifdef TTGO_TDISPLAY
@@ -1171,7 +1173,7 @@ void displayShowValues(bool forceRedraw = false) {
     tft.setTextDatum(currentDatum);
     tft.setTextSize(2);
 
-#ifdef TTGO_TDISPLAY
+#if defined(TTGO_TDISPLAY) && defined(SUPPORT_SCREENSHOT)
     // Run deferred screenshot here — SPI bus is idle after the display update.
     if (screenshotPendingOnMainLoop) {
         screenshotPendingOnMainLoop = false;
