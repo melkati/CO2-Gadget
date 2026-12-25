@@ -23,7 +23,7 @@
 
 **CO2-Gadget** is an advanced, feature-rich firmware for ESP32-based CO₂ monitors and air quality meters. It supports a wide range of CO₂ sensors, particulate matter (PM) sensors, environmental sensors, displays (TFT, OLED, E-Ink), and communication protocols (WiFi, BLE, MQTT, ESP-NOW). Whether you're building a custom air quality monitor or flashing a commercial board, CO2-Gadget offers enterprise-grade features in a compact embedded package.
 
-> **Current version:** v0.18.000-beta — `development` branch. See [CHANGELOG.md](CHANGELOG.md) for full release history.
+> **Versions:** the latest one is in [Releases](https://github.com/melkati/CO2-Gadget/releases). See [CHANGELOG.md](CHANGELOG.md) for what changed in each one.
 
 This repository is primarily aimed at **developers and advanced users**. If you're an end user looking to install the firmware on your device, visit the [CO2 Gadget page](https://emariete.com/medidor-co2-gadget/) for pre-built binaries, one-click browser installation, and detailed guides — no compilation required.
 
@@ -237,7 +237,7 @@ UART PM sensors are not supported yet: auto-detection only scans the I²C bus, a
 
 ### One-Click Browser Installation (End Users)
 
-Visit the [CO2 Gadget page](https://emariete.com/en/meter-co2-gadget/) — no software installation required. Just connect your board via USB, click the installer button, and follow the prompts. The firmware is uploaded in seconds directly from your browser.
+Visit the [CO2 Gadget page](https://emariete.com/en/co2-meter-gadget/) — no software installation required. Just connect your board via USB, click the installer button, and follow the prompts. The firmware is uploaded in seconds directly from your browser.
 
 ### Building from Source (Developers)
 
@@ -308,7 +308,7 @@ Once connected to WiFi, open the device's IP address in any browser. The interfa
 | **Preferences** | `/preferences.html` | Full device settings (gear icon in navbar) |
 | **Status** | `/status.html` | System status, versions, uptime, network info |
 | **OTA Update** | `/update` | Firmware upload (via Preferences → Maintenance card) |
-| **Screenshot** | `/screenshot` | TFT display screenshot (PNG) — useful for remote debugging |
+| **Screenshot** | `/screenshot` | TFT display screenshot (BMP) — useful for remote debugging |
 
 ---
 
@@ -454,7 +454,7 @@ for our full policy.
 
 ### Testing
 
-We have active Alpha and Beta testing programs. Reach out on [Telegram](https://t.me/emariete_chat).
+Help testing new versions on real boards and sensors is very welcome. Tell us which ones you have on [Telegram](https://t.me/emariete_chat).
 
 ---
 
@@ -466,8 +466,7 @@ We have active Alpha and Beta testing programs. Reach out on [Telegram](https://
 - [Everything about the Winsen Low Consumption CO₂ Sensor MH-Z1311A](https://emariete.com/en/sensor-co2-low-consumption-mh-z1311a-winsen/)
 - [MH-Z19B vs Senseair S8 NDIR comparison](https://emariete.com/en/comparative-co2-sensors-mh-z19b-vs-senseair-s8/)
 - [Tutorial: Build a CO₂ Monitor with TTGO T-Display + SCD30](https://emariete.com/en/co2-meter-co2-display-tft-colour-ttgo-t-display-sensirion-scd30/)
-- [Tutorial: Compact CO₂ Gadget with battery support](https://emariete.com/en/meter-co2-display-tft-color-ttgo-t-display-sensirion-scd30-2/)
-- [ESP-NOW to MQTT Gateway](https://emariete.com/en/gateway-esp-now-mqtt/)
+- [ESP-NOW to MQTT Gateway](https://emariete.com/en/gateway-espnow-mqtt/)
 - [CO2 Gadget firmware page (Spanish)](https://emariete.com/medidor-co2-gadget/) — installation, guides, FAQ
 - [CO2 Gadget guides index](https://emariete.com/category/co2-gadget/) — all tutorials and documentation
 - [CanAirIO sensorlib](https://github.com/kike-canaries/canairio_sensorlib/)
