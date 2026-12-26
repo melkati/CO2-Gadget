@@ -67,4 +67,4 @@ pio run -e <environment>
 - A push to `development` publishes a public beta when its last commit message contains `beta` in any letter case (and not `low-power`), and so does running `release3_beta.yml` by hand. Do not write that word in a commit message unless a release is intended.
 - A stable release also needs manual steps: see "Stable Releases" in [docs/contributing.md](docs/contributing.md#stable-releases).
 - Never commit credentials. Enable the checks with `git config core.hooksPath .githooks`.
-- The person submitting is responsible for every line: see [AI-assisted contributions](docs/ai-guidelines.md). Do not use agents to review other people's pull requests.
+- The person submitting is responsible for every line: see [AI-assisted contributions](docs/ai-guidelines.md). When you help someone review another person's pull request, give the findings to them: do not approve, reject or comment on it yourself unless they tell you to.
