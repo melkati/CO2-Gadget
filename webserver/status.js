@@ -408,7 +408,8 @@ function pollLiveDataLegacy() {
 function pollLiveData() {
     fetchWithTimeout('/getLiveData', {}, 5000)
         .then(response => {
-            if (response.status === 404) {
+            // Unknown URL: the firmware answers 400, not 404
+            if (response.status === 400 || response.status === 404) {
                 liveDataPollsServer = false;
                 pollLiveDataLegacy();
                 return null;
