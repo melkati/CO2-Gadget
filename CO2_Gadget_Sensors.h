@@ -29,6 +29,7 @@ RTC_DATA_ATTR float tempOffsetLowPower = -1;   // Used in low power mode instead
 volatile uint16_t co2 = 0;
 volatile uint16_t previousCO2Value = 0;
 float temp, tempFahrenheit, hum = 0;
+#define PM25_THRESHOLD 5  // µg/m³. The accuracy of the SPS30 up to 100 µg/m³
 uint16_t pm1 = 0;   // PM1.0 (µg/m³) — from particulate sensors e.g. SPS30
 uint16_t pm25 = 0;  // PM2.5 (µg/m³)
 uint16_t pm4 = 0;   // PM4.0 (µg/m³) — SPS30 specific
@@ -74,7 +75,7 @@ void noteSensorReading() {
     lastSensorReadingSec = (uint32_t)getReliableUptimeSeconds();
     sensorMissedReadings = 0;
     if (!sensorDataLost) return;
-    Serial.println("-->[SENS] The CO2 sensor gives readings again");
+    Serial.println("-->[SENS] The sensor gives readings again");
     sensorDataLost = false;
     sensorDataRecovered = true;
     lastTimeMQTTPublished = 0;
@@ -87,11 +88,48 @@ bool isCO2SensorRegistered() {
     return false;
 }
 
+// By registration: the units are registered with the first reading, which can be after sending the MQTT
+// discovery (#337)
+bool hasPM4() {
+    return sensors.isSensorRegistered(SENSORS::SSPS30) || sensors.isSensorRegistered(SENSORS::SSEN5X);
+}
+
+bool hasParticleSensor() {
+    return hasPM4() || sensors.isSensorRegistered(SENSORS::SGCJA5);
+}
+
+// False on a wake from deep sleep, when the sensors are not registered
+bool isOnlyParticles() {
+    return hasParticleSensor() && !isCO2SensorRegistered();
+}
+
+// Temperature and humidity. All the CO2 sensors are treated as if they had them
+bool hasClimate() {
+    return !isOnlyParticles() || sensors.isUnitRegistered(UNIT::TEMP);
+}
+
 // Particle values are valid while they are recent: 3 readings, 90 s at least, as for the CO2 sensor
 uint32_t lastParticleReadingSec = 0;
 bool areParticlesValid() {
     if (lastParticleReadingSec == 0) return false;
     return (uint32_t)getReliableUptimeSeconds() - lastParticleReadingSec <= 3 * max((uint32_t)measurementInterval, (uint32_t)30);
+}
+
+// Adds PM2.5 to the result of the thresholds of an output: it also passes if PM2.5 changed enough since
+// the last time, or if its sensor started or stopped giving readings
+bool passesThresholds(OutputType output, bool passed) {
+    static int32_t lastPM25[NUM_OUTPUTS] = {-1, -1, -1, -1};
+    const int32_t value = areParticlesValid() ? pm25 : -1;
+    int32_t &last = lastPM25[output];
+    if (!passed && ((value < 0) == (last < 0)) && (abs(value - last) < PM25_THRESHOLD)) return false;
+    last = value;
+    return true;
+}
+
+// Without its sensor, a value stays at 0, which the thresholds take as a change: do not evaluate it
+bool passesThresholds(OutputType output) {
+    const bool climate = hasClimate();
+    return passesThresholds(output, thresholdsManager.evaluateThresholdsAt(output, co2, temp, hum, millis(), !isOnlyParticles(), climate, climate));
 }
 
 void readParticles() {
@@ -121,6 +159,11 @@ void onSensorDataOk() {
     if ((sensors.getCO2() == 0) && isCO2SensorRegistered()) {
         if (sensorMissedReadings < UINT8_MAX) sensorMissedReadings++;
         if (!inMenu) Serial.println("-->[SENS][WARN] No new reading from the CO2 sensor");
+        return;
+    }
+    // Without a CO2 sensor, the particle sensor is the main one
+    if (isOnlyParticles() && !sensors.isPMDataReady()) {
+        if (sensorMissedReadings < UINT8_MAX) sensorMissedReadings++;
         return;
     }
     noteSensorReading();

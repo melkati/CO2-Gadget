@@ -426,6 +426,8 @@ bool publishMQTTDiscovery(int qos) {
         return false;
     }
     if (!espClient.canSend()) return false;  // Try again on next loop
+    // Only the first reading tells if there is temperature and humidity, see hasClimate()
+    if (isOnlyParticles() && !lastParticleReadingSec) return false;
     mqttDiscoveryIndex = 0;
 
     // clang-format off
@@ -444,14 +446,19 @@ bool publishMQTTDiscovery(int qos) {
     allSendsSuccessed |= sendMQTTDiscoveryTopic("battery",          "measurement",       "diagnostic",       "",      "battery",     "Battery",              "",                         "%",        qos);
     allSendsSuccessed |= sendMQTTDiscoveryTopic("voltage",          "measurement",       "diagnostic",       "",      "voltage",     "Voltage",              "",                         "V",        qos);
 
-    allSendsSuccessed |= sendMQTTDiscoveryTopic("carbon_dioxide",   "",                  "",                "",      "co2",         "CO2",                  "molecule-co2",                         "ppm",      qos);
-    allSendsSuccessed |= sendMQTTDiscoveryTopic("temperature",      "",                  "",                "",      "temp",        "Temperature",          "temperature-celsius",                  "°C",       qos);
-    allSendsSuccessed |= sendMQTTDiscoveryTopic("humidity",         "",                  "",                "",      "humi",        "Humidity",             "water-percent",                        "%",        qos);
-    if (sensors.isUnitRegistered(UNIT::PM25)) {
+    if (!isOnlyParticles()) {
+        allSendsSuccessed |= sendMQTTDiscoveryTopic("carbon_dioxide",   "",                  "",                "",      "co2",         "CO2",                  "molecule-co2",                         "ppm",      qos);
+    }
+    if (hasClimate()) {
+        allSendsSuccessed |= sendMQTTDiscoveryTopic("temperature",      "",                  "",                "",      "temp",        "Temperature",          "temperature-celsius",                  "°C",       qos);
+        allSendsSuccessed |= sendMQTTDiscoveryTopic("humidity",         "",                  "",                "",      "humi",        "Humidity",             "water-percent",                        "%",        qos);
+    }
+    if (hasParticleSensor()) {
         // clang-format off
         allSendsSuccessed |= sendMQTTDiscoveryTopic("pm1",          "measurement",       "",                "",      "pm1",         "PM1.0",                "air-filter",                           "\u00b5g/m\u00b3", qos);
         allSendsSuccessed |= sendMQTTDiscoveryTopic("pm25",         "measurement",       "",                "",      "pm25",        "PM2.5",                "air-filter",                           "\u00b5g/m\u00b3", qos);
-        allSendsSuccessed |= sendMQTTDiscoveryTopic("",             "measurement",       "",                "",      "pm4",         "PM4.0",                "air-filter",                           "\u00b5g/m\u00b3", qos);
+        if (hasPM4())
+            allSendsSuccessed |= sendMQTTDiscoveryTopic("",             "measurement",       "",                "",      "pm4",         "PM4.0",                "air-filter",                           "\u00b5g/m\u00b3", qos);
         allSendsSuccessed |= sendMQTTDiscoveryTopic("pm10",         "measurement",       "",                "",      "pm10",        "PM10",                 "air-filter",                           "\u00b5g/m\u00b3", qos);
         // clang-format on
     }
@@ -540,18 +547,24 @@ void publishMQTTSystemData() {
     publishStrMQTT("/status", sensorDataLost ? "No sensor data" : "OK");
 }
 
+// Home Assistant shows "None" as unknown, instead of the last value
+void publishMeasurementMQTT(const char *topic, bool valid, const String &value) {
+    publishStrMQTT(topic, valid ? value : String("None"));
+}
+
+// Only the measurements of the sensors detected
 void publishMeasurementsMQTT() {
-    publishIntMQTT("/co2", co2);
-    publishFloatMQTT("/temp", temp);
-    publishFloatMQTT("/humi", hum);
-    if (sensors.isUnitRegistered(UNIT::PM25) && !areParticlesValid()) {
-        // Home Assistant shows "None" as unknown, instead of the last value
-        for (const char *topic : {"/pm1", "/pm25", "/pm4", "/pm10"}) publishStrMQTT(topic, "None");
-    } else if (sensors.isUnitRegistered(UNIT::PM25)) {
-        publishIntMQTT("/pm1",  pm1);
-        publishIntMQTT("/pm25", pm25);
-        publishIntMQTT("/pm4",  pm4);
-        publishIntMQTT("/pm10", pm10);
+    if (!isOnlyParticles()) publishMeasurementMQTT("/co2", !sensorDataLost, String(co2));
+    if (hasClimate()) {
+        publishMeasurementMQTT("/temp", !sensorDataLost, String(temp, 2));
+        publishMeasurementMQTT("/humi", !sensorDataLost, String(hum, 2));
+    }
+    if (hasParticleSensor()) {
+        const bool valid = areParticlesValid();
+        publishMeasurementMQTT("/pm1", valid, String(pm1));
+        publishMeasurementMQTT("/pm25", valid, String(pm25));
+        if (hasPM4()) publishMeasurementMQTT("/pm4", valid, String(pm4));
+        publishMeasurementMQTT("/pm10", valid, String(pm10));
     }
 }
 
@@ -562,17 +575,11 @@ void publishMQTT(bool forcePublish = false, bool validReadings = true) {
         if (!espClient.canSend()) return;  // Previous data not delivered yet, try again with the next reading
         // 0: first time, or the sensor data has just been lost or recovered
         const bool skipThresholds = forcePublish || !validReadings || (lastTimeMQTTPublished == 0);
-        if (!skipThresholds && !thresholdsManager.evaluateThresholds(MQTT_SEND, co2, temp, hum)) return;
+        if (!skipThresholds && !passesThresholds(MQTT_SEND)) return;
         if ((forcePublish) || ((millis() - lastTimeMQTTPublished >= timeBetweenMQTTPublish * 1000) || (millis() - lastTimeMQTTPublished >= timeToKeepAliveMQTT * 1000) || (lastTimeMQTTPublished == 0))) {
-            if (validReadings) {
+            if (validReadings || sensorDataLost) {
                 publishMeasurementsMQTT();
-                publishMQTTAlarms();
-            } else if (sensorDataLost) {
-                // Home Assistant shows "None" as unknown, instead of the last value
-                publishStrMQTT("/co2", "None");
-                publishStrMQTT("/temp", "None");
-                publishStrMQTT("/humi", "None");
-                publishMQTTAlarms();
+                if (!isOnlyParticles()) publishMQTTAlarms();
             }
             publishMQTTSystemData();
             lastTimeMQTTPublished = millis();

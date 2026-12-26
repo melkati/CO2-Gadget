@@ -327,7 +327,7 @@ bool bthomeMeasurementAvailable(uint32_t bit) {
                 return false;
             }
 #endif
-            return sensors.isUnitRegistered(UNIT::PM25);
+            return (bit == BTHOME_SEL_PM4) ? hasPM4() : hasParticleSensor();
         case BTHOME_SEL_BATTERY:
             return true;  // battery level is always encodable
         case BTHOME_SEL_VOLTAGE:
@@ -354,7 +354,7 @@ const char *bthomeUnavailableReason(uint32_t bit) {
             case BTHOME_SEL_PM10:
             case BTHOME_SEL_PM1:
             case BTHOME_SEL_PM4:
-                present = sensors.isUnitRegistered(UNIT::PM25);
+                present = (bit == BTHOME_SEL_PM4) ? hasPM4() : hasParticleSensor();
                 break;
             case BTHOME_SEL_PRESS:
                 present = sensors.isUnitRegistered(UNIT::PRESS) || deepSleepData.hasPressureOnWake;
