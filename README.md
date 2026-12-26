@@ -39,7 +39,7 @@ This repository is primarily aimed at **developers and advanced users**. If you'
 
 ### 🅲 CO₂ & Air Quality Monitoring
 - **7+ CO₂ sensor families** — Sensirion SCD30/SCD40/SCD41, Senseair S8 LP, Winsen MH-Z19 (A/B/C/D/E), Cubic CM1106 & CM1106SL-NS (ultra-low power)
-- **Particulate matter (PM)** — I²C sensors (SPS30, SN-GCJA5, SEN5x) auto-detected via CanAirIO sensorlib; PM1.0, PM2.5, PM4.0, PM10 published via MQTT with Home Assistant Discovery, and PM2.5/PM10 via BTHome. The web UI shows all of them and TFT displays show PM2.5, but OLED and e-ink displays do not show particles yet; UART PM sensors are not supported yet
+- **Particulate matter (PM)** — I²C sensors (SPS30, SN-GCJA5, SEN5x) and UART sensors (Plantower, Nova SDS011, IKEA Vindriktning), all detected automatically; PM1.0, PM2.5, PM4.0, PM10 published via MQTT with Home Assistant Discovery, and PM2.5/PM10 via BTHome. The web UI shows all of them and TFT displays show PM2.5, but OLED and e-ink displays do not show particles yet
 - **Environmental sensors** — BME280, BMP280, BME680, SHT31, AHT10, AM2320, and more
 - **Sensor auto-detection** via CanAirIO sensorlib — plug and play
 - **No stale readings** — if the CO₂ sensor stops responding, the display, the web page and MQTT say so instead of repeating the last value
@@ -161,7 +161,7 @@ The project supports multiple ESP32 boards with pre-configured GPIO mappings. Ad
 | TDISPLAY_S3 | 18/17 | 43/44 | 14/0 | 3 | 1 | 4 | 16 | 2 |
 | esp32dev_OLED | 17/16 | 21/22 | 15/0 | 32 | 33 | 34 | 26 | 2 |
 | esp32dev | 17/16 | 21/22 | 15/0 | 32 | 33 | 34 | 26 | 2 |
-| esp32dev_ST7789_240x320 | 17/16 | 21/22 | 19/0 | 32 | 33 | 34 | 26 | 2 |
+| esp32dev_ST7789_240x320 | 15/14 | 21/22 | 19/0 | 32 | 33 | 34 | 26 | 2 |
 | ttgo-t5-* (E-Ink) | 15/14 | 21/22 | -1/-1 | 32 | 33 | 35 | 26 | 2 |
 | ttgo-t7-* (E-Ink) | 15/14 | 21/22 | -1/-1 | 32 | 33 | 35 | 26 | 2 |
 | ttgo-t7-WEACT_* (E-Ink) | 15/14 | 21/22 | -1/-1 | 32 | 33 | 35 | 26 | 2 |
@@ -200,25 +200,23 @@ Sensor support is provided by [CanAirIO sensorlib](https://github.com/kike-canar
 
 #### Particulate Matter (PM) Sensors
 
-PM sensors on the I²C bus are auto-detected via CanAirIO, whichever CO₂ sensor is selected. PM1.0, PM2.5, PM4.0 and PM10 are published via MQTT with Home Assistant Discovery, and PM2.5/PM10 (optionally PM1.0/PM4.0) via [BTHome](docs/BTHome.md). The home and status pages of the web UI show all of them, and TFT displays can show PM2.5; OLED and e-ink displays do not show particles yet. In low power mode, particles are not measured and the fan of the SPS30 and SEN5x is stopped.
+PM sensors are detected automatically, on the I²C bus (whichever CO₂ sensor is selected) and on the UART. PM1.0, PM2.5, PM4.0 and PM10 are published via MQTT with Home Assistant Discovery, and PM2.5/PM10 (optionally PM1.0/PM4.0) via [BTHome](docs/BTHome.md). The home and status pages of the web UI show all of them, and TFT displays can show PM2.5; OLED and e-ink displays do not show particles yet. In low power mode, particles are not measured and the fan of the SPS30 and SEN5x is stopped.
 
-- Only what the sensor measures is published: PM4.0 only with an SPS30 or SEN5x.
+- Only what the sensor measures is published and shown: PM4.0, for example, only with an SPS30 or SEN5x.
 - On TFT displays and in the web UI, PM2.5 is green up to 15 µg/m³ (WHO guideline for the 24-hour average), orange up to 37 µg/m³ (WHO interim target 3) and red above.
 - When the thresholds of the display, MQTT or Bluetooth (BTHome) hold back an update, a change of 5 µg/m³ in PM2.5 also lets it through. This value cannot be changed.
 - A PM sensor can work without a CO₂ sensor: CO₂ and its alarms are not published, nor temperature and humidity unless another sensor measures them. The home page of the web UI and TFT displays show PM2.5 as the main value. OLED and e-ink displays need a CO₂ reading to show values.
 
-UART PM sensors are not supported yet: auto-detection only scans the I²C bus, and the UART is used by the selected UART CO₂ sensor. Support, with manual selection, is planned.
+**UART PM sensors** send their readings by themselves, so they need only power, GND and one data wire: sensor TX → board RX (the RX pin of the [pinout](docs/hardware-pinout.md)). There is nothing to select. The CO₂ sensor can be any I²C one; to use a UART CO₂ sensor at the same time, build with `PARTICLES_RX_GPIO` set to another free pin (see [build configuration](docs/build-configuration.md#uart-particle-sensors)). The IKEA Vindriktning keeps its own electronics and the data is taken from its internal TX pad: sources do not agree on whether that signal is 3.3 V or 5 V, so measure it or use a voltage divider.
 
 | Sensor | Interface | Detection | Status |
 |---|---|---|---|
 | Sensirion SPS30 | I²C | Auto | ✅ STABLE |
 | Panasonic SN-GCJA5 | I²C | Auto | ✅ STABLE |
 | Sensirion SEN5x (SEN50/54/55) | I²C | Auto | ⚠️ Not tested on hardware |
-| Sensirion SPS30 | UART | — | 🚧 Planned |
-| Panasonic SN-GCJA5 | UART | — | 🚧 Planned |
-| Plantower models (PMS x003) | UART | — | 🚧 Planned |
-| Nova SDS011 | UART | — | 🚧 Planned |
-| IKEA Vindriktning | UART | — | 🚧 Planned |
+| Plantower PMS x003 (PM1.0, PM2.5, PM10) | UART | Auto | ⚠️ Tested with simulated data |
+| Nova SDS011 (PM2.5, PM10) | UART | Auto | ⚠️ Tested with simulated data |
+| IKEA Vindriktning (PM2.5) | UART | Auto | ⚠️ Tested with simulated data |
 
 #### Environmental Sensors
 

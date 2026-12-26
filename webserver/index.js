@@ -161,7 +161,8 @@ function updateCharts(preferences) {
         const hasParticles = data.pm25 !== undefined;
         setVisible('tempCard', hasClimate);
         setVisible('humCard', hasClimate);
-        setVisible('particlesCard', hasParticles);
+        // The main gauge can already show the only value that the sensor measures
+        setVisible('particlesCard', hasParticles && (hasCO2 || ['pm1', 'pm4', 'pm10'].some(key => data[key] !== undefined)));
         if (hasCO2) updateCO2(data.co2, preferences.co2OrangeRange, preferences.co2RedRange);
         if (hasClimate) updateClimate(data.temp, data.hum);
         if (hasParticles) updateParticles(data, !hasCO2);

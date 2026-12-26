@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
+- **Particle sensors on a serial port** (#170): Plantower PMS x003, Nova SDS011 and IKEA Vindriktning are detected automatically on the RX pin of the UART, with nothing to select and only one data wire. They work together with an I²C CO₂ sensor or alone; with a UART CO₂ sensor, build with `PARTICLES_RX_GPIO` set to another pin. New build flag `SUPPORT_PARTICLES_UART`, on by default. Tested on a T-Display-S3 with simulated data, not with real sensors yet. (`CO2_Gadget_ParticleFrames.h`, `CO2_Gadget_Sensors.h`, `platformio.ini`)
 - **Choose what the TFT display shows**: the big value can be CO₂, temperature, humidity or PM2.5, and there are three places for secondary values (left, center and right). Set them in Preferences → Display; the main value is also in the menu of the device. The automatic setting keeps the screen as it was, and adds PM2.5 when there is a particle sensor. ([#335](https://github.com/melkati/CO2-Gadget/issues/335), `CO2_Gadget_Measurements.h`, `CO2_Gadget_TFT.h`)
 - **MQTT: result of the calibration** (#289): when a calibration ends, applied or not, the device publishes it once in `<root topic>/calibration/complete`, as JSON with the result, the reference value and, if it failed, the reason. In low power mode it is sent on the next wake that connects to the broker. (`CO2_Gadget_MQTT.h`, `CO2_Gadget.ino`, `CO2_Gadget_DeepSleep.h`)
 
@@ -17,9 +18,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Thresholds: PM2.5 counts too** (#170): when the thresholds of the display, MQTT or Bluetooth (BTHome) hold back an update, a change of 5 µg/m³ in PM2.5 also lets it through. (`CO2_Gadget_Sensors.h`, `CO2_Gadget_TFT.h`, `CO2_Gadget_MQTT.h`, `CO2_Gadget_BLE.h`)
 
 ### Changed
+- **`esp32dev_ST7789_240x320`: no `.local` address**: mDNS is off on this board to free 26 KB of flash, which the new sensors need. Open its web page with the IP address. (`platformio.ini`)
 - **Screenshots only on boards where they come out right**: the new build flag `SUPPORT_SCREENSHOT` enables the `/screenshot` page and its endpoints. It is on for the TTGO T-Display boards and off for the T-Display-S3, whose captures had garbage and wrong colours, and for `esp32dev_ST7789_240x320`, not tested yet. Boards without it save some flash. (`platformio.ini`, `CO2_Gadget_TFT.h`, `CO2_Gadget_WIFI.h`)
 
 ### Fixed
+- **MH-Z19 and Senseair S8 did not use the UART pins of the documentation** (#170): on the T-Display-S3, the LilyGO T5 and T7 e-ink boards and `esp32dev_ST7789_240x320`, the firmware used GPIO 17/16, which on some of them belong to the display or the LED. Now they use the RX/TX pins of the [pinout](docs/hardware-pinout.md), as the CM1106 already did on all but the T-Display-S3. If you had connected one of these sensors to GPIO 17/16, move it to those pins. Not tested on hardware. (`CO2_Gadget_Sensors.h`, `platformio.ini`)
 - **Low power page: the Bluetooth and MQTT thresholds were swapped**: what was set in the Bluetooth tab was applied to MQTT, and the other way round. The saved thresholds keep working as they did, but now each one is shown in its own tab: check them if you had set any. (`webserver/low_power.js`)
 - **Thresholds: "Apply threshold only in low power mode" did nothing**: the option was saved but never checked, so the thresholds also held back the display, MQTT, Bluetooth and ESP-NOW in high performance mode. It is on by default: to keep using the thresholds of an output in high performance mode, turn it off in the low power page. (`libs/CO2_Gadget_Thresholds/`, `CO2_Gadget_Sensors.h`, `CO2_Gadget.ino`, `webserver/low_power.html`)
 - **LilyGO T5: the button did not wake the device up in low power mode**: the only way to open the web page was to reset it, which also set the uptime to 0. The button on GPIO39 now wakes it up. (`CO2_Gadget_DeepSleep.h`, `platformio.ini`)

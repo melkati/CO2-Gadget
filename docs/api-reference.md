@@ -35,7 +35,7 @@ out `co2`; the other endpoints keep sending `0`.
 | `/getFreeHeap` | Free heap memory in bytes |
 | `/getMinFreeHeap` | Minimum free heap since boot |
 | `/getMaxAllocHeap` | Largest contiguous free heap block in bytes |
-| `/getLiveData` | Single-request JSON polling payload used by `status.html` and the home page (`co2`, `temp`, `hum`, `batteryVoltage`, `maxAllocHeap`, `loopMaxMs`, heap and captive portal fields). With a particle sensor, also `pm1`, `pm25`, `pm4` (SPS30 and SEN5x only) and `pm10`, in µg/m³, or `null` without recent readings. Values without a sensor are left out |
+| `/getLiveData` | Single-request JSON polling payload used by `status.html` and the home page (`co2`, `temp`, `hum`, `batteryVoltage`, `maxAllocHeap`, `loopMaxMs`, heap and captive portal fields). With a particle sensor, also `pm25` and, if the sensor measures them, `pm1`, `pm4` and `pm10`, in µg/m³, or `null` without recent readings. Values without a sensor are left out |
 | `/getCaptivePortalStatusAsJson` | JSON with current captive portal state and remaining timeout |
 | `/getWifiNetworksAsJson` | JSON list of visible 2.4 GHz WiFi networks |
 | `/getMeasurementInterval` | Current measurement interval in seconds |

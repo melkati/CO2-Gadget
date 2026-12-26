@@ -16,13 +16,15 @@ Define these in `platformio.ini` under `[features]` → `build_flags`. Comment o
 | `SUPPORT_LOW_POWER_PRESSURE` | **OFF** | Read BME280 pressure on deep-sleep wake (forced I²C per wake). Needs `SUPPORT_BTHOME_BLE` + `SUPPORT_LOW_POWER`. |
 | `SUPPORT_BUZZER` | ON | Passive piezo buzzer for CO₂ alerts |
 | `SUPPORT_ESPNOW` | **OFF** | ESP-NOW long-range radio protocol |
-| `SUPPORT_MDNS` | ON | mDNS hostname resolution (`CO2-Gadget.local`) |
+| `SUPPORT_MDNS` | ON (off on `esp32dev_ST7789_240x320`, to save flash) | mDNS hostname resolution (`CO2-Gadget.local`) |
 | `SUPPORT_MQTT` | ON | MQTT client for publishing + commands |
 | `SUPPORT_MQTT_DISCOVERY` | ON | Home Assistant auto-discovery via MQTT |
 | `SUPPORT_OTA` | ON | Over-the-air firmware updates via ElegantOTA |
 | `SUPPORT_LOW_POWER` | ON | Deep sleep / low power mode support |
 | `DEEP_SLEEP_EVEN_WITH_USB` | **OFF** | ESP32-S3 with native USB only. By default the device does not deep sleep while a PC is connected (deep sleep makes the COM port vanish). Enable it to test low power with the PC connected. |
 | `BTN_WAKEUP_EXT1` | T5 boards | The button on `BTN_WAKEUP` wakes the device up from deep sleep. Classic ESP32 only. The pin must be an RTC GPIO with an external pull-up: without it, the pin floats and can wake the device up at random. |
+| `SUPPORT_PARTICLES_UART` | ON | Automatic detection of particle sensors on a serial port (Plantower, SDS011, IKEA Vindriktning). See [UART particle sensors](#uart-particle-sensors) |
+| `PARTICLES_RX_GPIO` | not set | RX pin for the UART particle sensor, if it is not the one of the UART sensors |
 | `SUPPORT_CIRCULAR_BUFFER` | ON | In-memory rolling data buffer for web charts |
 | `SUPPORT_TFT` | Board-specific | TFT color display (ST7789, ST7735) |
 | `SUPPORT_SCREENSHOT` | Board-specific | Web screenshot of the display, read back from its memory. Needs `SUPPORT_TFT`. Without it there is no `/screenshot` page nor endpoints |
@@ -31,6 +33,18 @@ Define these in `platformio.ini` under `[features]` → `build_flags`. Comment o
 | `EINK_FULL_REFRESH_EVERY` | 30 | Partial refreshes of the e-ink screen in normal mode before a full one |
 | `CO2_GADGET_ICON_SET` | `1` (`2` on e-ink) | Display `16×16` icon set (`1`=Minimal Line, `2`=Solid Bold, `3`=Color-Coded, `4`=Tech Instrument). Only the selected set is compiled, so memory usage stays the same. |
 | `SUPPORT_CAPTIVE_PORTAL` | **Always ON** | Captive portal for first-boot WiFi config (defined in `CO2_Gadget.ino`) |
+
+### UART particle sensors
+
+With `SUPPORT_PARTICLES_UART`, the firmware listens on the RX pin of the board's UART ([pinout](hardware-pinout.md)) and recognizes the sensor by its data. By default it does so only while the selected CO₂ sensor is the automatic one (I²C), because a UART CO₂ sensor uses the same pin.
+
+Set another pin to use both at the same time, in the `build_flags` of your environment:
+
+```ini
+    -DPARTICLES_RX_GPIO=25   ; Any free pin of your board
+```
+
+It is also needed on `ttgo-t7-EINKBOARDGDEM029T94`, where the RX pin (GPIO 15) is the touch pin that wakes up the board. A particle sensor on I²C has priority over a UART one. In low power mode, particles are not measured and the firmware cannot stop the fan of a UART sensor.
 
 ---
 

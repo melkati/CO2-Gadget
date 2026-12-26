@@ -428,6 +428,7 @@ bool publishMQTTDiscovery(int qos) {
     if (!espClient.canSend()) return false;  // Try again on next loop
     // Only the first reading tells if there is temperature and humidity, see hasClimate()
     if (isOnlyParticles() && !lastParticleReadingSec) return false;
+    if (isWaitingForParticlesUART()) return false;
     mqttDiscoveryIndex = 0;
 
     // clang-format off
@@ -455,11 +456,13 @@ bool publishMQTTDiscovery(int qos) {
     }
     if (hasParticleSensor()) {
         // clang-format off
-        allSendsSuccessed |= sendMQTTDiscoveryTopic("pm1",          "measurement",       "",                "",      "pm1",         "PM1.0",                "air-filter",                           "\u00b5g/m\u00b3", qos);
+        if (hasPM1())
+            allSendsSuccessed |= sendMQTTDiscoveryTopic("pm1",          "measurement",       "",                "",      "pm1",         "PM1.0",                "air-filter",                           "\u00b5g/m\u00b3", qos);
         allSendsSuccessed |= sendMQTTDiscoveryTopic("pm25",         "measurement",       "",                "",      "pm25",        "PM2.5",                "air-filter",                           "\u00b5g/m\u00b3", qos);
         if (hasPM4())
             allSendsSuccessed |= sendMQTTDiscoveryTopic("",             "measurement",       "",                "",      "pm4",         "PM4.0",                "air-filter",                           "\u00b5g/m\u00b3", qos);
-        allSendsSuccessed |= sendMQTTDiscoveryTopic("pm10",         "measurement",       "",                "",      "pm10",        "PM10",                 "air-filter",                           "\u00b5g/m\u00b3", qos);
+        if (hasPM10())
+            allSendsSuccessed |= sendMQTTDiscoveryTopic("pm10",         "measurement",       "",                "",      "pm10",        "PM10",                 "air-filter",                           "\u00b5g/m\u00b3", qos);
         // clang-format on
     }
     // allSendsSuccessed |= sendMQTTDiscoveryTopic("",              "",                  "diagnostic",       "",      "error",       "Error",                "alert-circle-outline",     "",         qos);
@@ -561,10 +564,10 @@ void publishMeasurementsMQTT() {
     }
     if (hasParticleSensor()) {
         const bool valid = areParticlesValid();
-        publishMeasurementMQTT("/pm1", valid, String(pm1));
+        if (hasPM1()) publishMeasurementMQTT("/pm1", valid, String(pm1));
         publishMeasurementMQTT("/pm25", valid, String(pm25));
         if (hasPM4()) publishMeasurementMQTT("/pm4", valid, String(pm4));
-        publishMeasurementMQTT("/pm10", valid, String(pm10));
+        if (hasPM10()) publishMeasurementMQTT("/pm10", valid, String(pm10));
     }
 }
 
