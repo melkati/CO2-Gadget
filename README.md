@@ -55,7 +55,7 @@ Premium web UI hosted directly on the ESP32 with:
 - **Dark/light mode** with system preference auto-detection and manual toggle (persisted via `localStorage`)
 - **Responsive design** — hamburger nav on mobile, fluid layout on desktop
 - **Card-based layout** with subtle shadows, rounded corners, and Apple-style typography
-- **Interactive charts page** — historical CO₂/temperature/humidity data with date filtering and CSV/JSON/PNG/SVG export (powered by Highcharts)
+- **Interactive charts page** — historical CO₂ data, and PM2.5 with a particle sensor, with date filtering and CSV/JSON/PNG/SVG export (powered by Highcharts)
 - **Dedicated calibration page** — live CO₂ readings with Forced Re-Calibration (FRC) form
 - **Low Power configuration page** — 4-tab interface for Display, Bluetooth, MQTT, and ESP-NOW thresholds
 - **Status page** with colored feature badges, RSSI, uptime, and real-time sensor values

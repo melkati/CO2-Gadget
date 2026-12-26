@@ -1935,11 +1935,14 @@ void initWebServer() {
      * @description Returns the data stored in the circular buffer.
      * @param start (optional) - The starting index of the data to retrieve.
      * @param end (optional) - The ending index of the data to retrieve.
+     * @param measurement (optional) - "pm25" for the history of PM2.5. Default: CO2.
      * @response JSON - The buffer data along with timestamp and interval duration.
      */
     server.on("/circularBufferData", HTTP_GET, [](AsyncWebServerRequest *request) {
+        const bool isPM25 = request->hasParam("measurement") && (request->getParam("measurement")->value() == "pm25");
+        const std::vector<uint16_t> &buffer = isPM25 ? pm25Buffer : longTermBuffer;
         int start = 0;
-        int end = longTermBuffer.size() - 1;
+        int end = buffer.size() - 1;
 
         if (request->hasParam("start")) {
             start = request->getParam("start")->value().toInt();
@@ -1950,9 +1953,9 @@ void initWebServer() {
 
         // Ensure start and end are within bounds
         if (start < 0) start = 0;
-        if (end >= (int)longTermBuffer.size()) end = longTermBuffer.size() - 1;
+        if (end >= (int)buffer.size()) end = buffer.size() - 1;
 
-        String response = getBufferData(start, end);
+        String response = getBufferData(start, end, buffer);
         request->send(200, "application/json", response);
     });
 
