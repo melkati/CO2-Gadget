@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- **MQTT: result of the calibration** (#289): when a calibration ends, applied or not, the device publishes it once in `<root topic>/calibration/complete`, as JSON with the result, the reference value and, if it failed, the reason. In low power mode it is sent on the next wake that connects to the broker. (`CO2_Gadget_MQTT.h`, `CO2_Gadget.ino`, `CO2_Gadget_DeepSleep.h`)
+
 ### Changed
 - **Screenshots only on boards where they come out right**: the new build flag `SUPPORT_SCREENSHOT` enables the `/screenshot` page and its endpoints. It is on for the TTGO T-Display boards and off for the T-Display-S3, whose captures had garbage and wrong colours, and for `esp32dev_ST7789_240x320`, not tested yet. Boards without it save some flash. (`platformio.ini`, `CO2_Gadget_TFT.h`, `CO2_Gadget_WIFI.h`)
 

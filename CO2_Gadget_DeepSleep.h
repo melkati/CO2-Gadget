@@ -1281,6 +1281,7 @@ void handleMQTTPublishOnWake(bool readOK) {
 #ifdef DEEP_SLEEP_DEBUG
         Serial.println("-->[DEEP] MQTT connected. Publishing measurements.");
 #endif
+        publishCalibrationResultMQTT();
         publishMQTT(true, readOK);
         delay(10);
     }
