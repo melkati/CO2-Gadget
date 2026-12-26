@@ -23,7 +23,7 @@ function downloadText(filename, content) {
 }
 
 /**
- * Construye los puntos (timestamp, value) a partir de la respuesta de la API.
+ * Construye los puntos (timestamp, CO2, PM2.5) a partir de la respuesta de la API.
  *
  * El ESP32 usa millis() (uptime desde boot), NO hora de pared (epoch).
  * Por tanto data.lastTimestamp es tiempo de uptime del primer punto, no
@@ -45,7 +45,7 @@ function downloadText(filename, content) {
  * (capacidad por defecto = 24 h) Highcharts renderiza sin problemas y no es
  * necesario hacer ningún downsampling adicional en el navegador.
  */
-function buildPoints(data) {
+function buildPoints(data, pm25) {
     const values = data.data;
     const interval = data.intervalDuration;  // ms entre puntos consecutivos
     const end = data.end;                     // índice del punto más reciente
@@ -55,8 +55,20 @@ function buildPoints(data) {
     const newestTs = Date.now();
 
     // 0: minuto sin lecturas del sensor. Con null la gráfica deja un hueco.
-    return values.map((v, i) => [newestTs + (i - end) * interval, v || null]);
+    // PM2.5 tiene los mismos puntos que el CO2 y se empareja desde el final: 0 es un valor válido
+    // y null, un minuto sin lecturas.
+    const offset = pm25 ? pm25.length - values.length : 0;
+    return values.map((v, i) => {
+        const pm = pm25 ? pm25[i + offset] : null;
+        return [newestTs + (i - end) * interval, v || null, pm === undefined ? null : pm];
+    });
 }
+
+/** Valores que puede mostrar la gráfica. index: su posición en los puntos de buildPoints() */
+const CHART_MEASUREMENTS = {
+    co2:  { index: 1, name: 'CO\u2082', unit: 'ppm',         column: 'CO2_ppm',     key: 'co2_ppm',    color: '--title-color' },
+    pm25: { index: 2, name: 'PM2.5',    unit: '\u00b5g/m\u00b3', column: 'PM2.5_ug_m3', key: 'pm25_ug_m3', color: '#AF52DE' }
+};
 
 /** Filtra puntos por rango de timestamps (ambos extremos inclusivos) */
 function filterPoints(points, fromTs, toTs) {
@@ -203,8 +215,33 @@ function CreateChart() {
 
     let allPoints = [];
     let chart = null;
+    let shown = ['co2'];  // Claves de CHART_MEASUREMENTS que tiene el dispositivo
 
     const cs = prop => getComputedStyle(document.documentElement).getPropertyValue(prop).trim();
+
+    const seriesData = (points, key) => points.map(p => [p[0], p[CHART_MEASUREMENTS[key].index]]);
+    const colorOf = key => {
+        const { color } = CHART_MEASUREMENTS[key];
+        return color.startsWith('--') ? cs(color) : color;
+    };
+    const fileName = () => shown.join('_') + '_data';
+
+    // Un panel por medida, uno encima de otro y con el mismo eje de tiempo
+    function buildYAxis() {
+        const gap = 6;
+        const height = (100 - gap * (shown.length - 1)) / shown.length;
+        return shown.map((key, i) => {
+            const { name, unit } = CHART_MEASUREMENTS[key];
+            return {
+                title: { text: name + ' (' + unit + ')', style: { color: cs('--font-color') } },
+                labels: { style: { color: cs('--font-color') } },
+                top: i * (height + gap) + '%',
+                height: height + '%',
+                offset: 0,
+                min: key === 'pm25' ? 0 : null
+            };
+        });
+    }
 
     function buildOptions(points) {
         return {
@@ -215,24 +252,24 @@ function CreateChart() {
                 animation: false
             },
             title: {
-                text: 'CO\u2082 \u2013 mediciones recientes',
+                text: shown.map(key => CHART_MEASUREMENTS[key].name).join(' y ') + ' \u2013 mediciones recientes',
                 style: { color: cs('--title-color') }
             },
             xAxis: {
                 type: 'datetime',
                 labels: { format: '{value:%d/%m %H:%M}', style: { color: cs('--font-color') } }
             },
-            yAxis: {
-                title: { text: 'CO\u2082 (ppm)', style: { color: cs('--font-color') } },
-                labels: { style: { color: cs('--font-color') } }
-            },
-            series: [{
-                name: 'CO\u2082',
-                data: points,
-                color: cs('--title-color'),
-                marker: { enabled: points.length < 120 }
-            }],
+            yAxis: buildYAxis(),
+            series: shown.map((key, i) => ({
+                name: CHART_MEASUREMENTS[key].name,
+                data: seriesData(points, key),
+                yAxis: i,
+                color: colorOf(key),
+                marker: { enabled: points.length < 120 },
+                tooltip: { valueSuffix: ' ' + CHART_MEASUREMENTS[key].unit }
+            })),
             tooltip: {
+                shared: true,
                 xDateFormat: '%d/%m/%Y %H:%M:%S'
             },
             exporting: { enabled: false },
@@ -251,7 +288,8 @@ function CreateChart() {
 
     function renderChart(points) {
         if (chart) {
-            chart.series[0].setData(points, true, false, false);
+            shown.forEach((key, i) => chart.series[i].setData(seriesData(points, key), false, false, false));
+            chart.redraw(false);
         } else {
             chart = Highcharts.chart('container', buildOptions(points));
         }
@@ -309,17 +347,20 @@ function CreateChart() {
     function exportCSV() {
         const { fromTs, toTs } = getRange();
         const pts = isFilterEnabled() ? filterPoints(allPoints, fromTs, toTs) : allPoints;
-        const rows = [['Timestamp', 'CO2_ppm']].concat(
-            pts.map(([ts, v]) => [new Date(ts).toISOString(), v])
+        const columns = shown.map(key => CHART_MEASUREMENTS[key]);
+        const rows = [['Timestamp'].concat(columns.map(c => c.column))].concat(
+            pts.map(p => [new Date(p[0]).toISOString()].concat(columns.map(c => p[c.index])))
         );
-        downloadText('co2_data.csv', rows.map(r => r.join(',')).join('\n'));
+        downloadText(fileName() + '.csv', rows.map(r => r.join(',')).join('\n'));
     }
 
     function exportJSON() {
         const { fromTs, toTs } = getRange();
         const pts = isFilterEnabled() ? filterPoints(allPoints, fromTs, toTs) : allPoints;
-        downloadText('co2_data.json', JSON.stringify(
-            pts.map(([ts, v]) => ({ timestamp: new Date(ts).toISOString(), co2_ppm: v })),
+        downloadText(fileName() + '.json', JSON.stringify(
+            pts.map(p => shown.reduce(
+                (row, key) => ({ ...row, [CHART_MEASUREMENTS[key].key]: p[CHART_MEASUREMENTS[key].index] }),
+                { timestamp: new Date(p[0]).toISOString() })),
             null, 2
         ));
     }
@@ -327,10 +368,10 @@ function CreateChart() {
     document.getElementById('charts-csv').addEventListener('click', exportCSV);
     document.getElementById('charts-json').addEventListener('click', exportJSON);
     document.getElementById('charts-png').addEventListener('click', () => {
-        if (chart) chart.exportChart({ type: 'image/png', filename: 'co2_data' });
+        if (chart) chart.exportChart({ type: 'image/png', filename: fileName() });
     });
     document.getElementById('charts-svg').addEventListener('click', () => {
-        if (chart) chart.exportChart({ type: 'image/svg+xml', filename: 'co2_data' });
+        if (chart) chart.exportChart({ type: 'image/svg+xml', filename: fileName() });
     });
 
     // Actualizar colores al cambiar de tema
@@ -340,11 +381,8 @@ function CreateChart() {
             chart: { backgroundColor: cs('--bg-color') },
             title: { style: { color: cs('--title-color') } },
             xAxis: { labels: { style: { color: cs('--font-color') } } },
-            yAxis: {
-                title: { style: { color: cs('--font-color') } },
-                labels: { style: { color: cs('--font-color') } }
-            },
-            series: [{ color: cs('--title-color') }],
+            yAxis: buildYAxis(),
+            series: shown.map(key => ({ color: colorOf(key) })),
             legend: { itemStyle: { color: cs('--font-color') } }
         }, true, false, false);
     });
@@ -354,14 +392,34 @@ function CreateChart() {
     // Carga inicial y refresco automático cada 60 s.
     // Si el filtro está desactivado (por defecto) siempre se muestran todos los puntos.
     // Si el filtro está activo, los inputs ya están fijados por el usuario → no se sobreescriben.
+    function fetchHistory(url) {
+        return fetchWithTimeout(url, {}, 10000).then(r => {
+            if (!r.ok) throw new Error('Response not OK: ' + r.status);
+            return r.json();
+        });
+    }
+
     function fetchAndRender() {
-        fetchWithTimeout('/circularBufferData', {}, 10000)
-            .then(r => {
-                if (!r.ok) throw new Error('Response not OK: ' + r.status);
-                return r.json();
-            })
+        fetchHistory('/circularBufferData')
             .then(data => {
-                allPoints = buildPoints(data);
+                // El firmware anterior no envía measurements y solo guarda el CO2
+                const available = (data.measurements || ['co2']).filter(key => CHART_MEASUREMENTS[key]);
+                if (!available.includes('pm25')) return [data, available, null];
+                return fetchHistory('/circularBufferData?measurement=pm25')
+                    .then(pm => [data, available, pm.data])
+                    .catch(err => {
+                        if (chart) throw err;  // Se queda la gráfica anterior hasta el siguiente refresco
+                        return [data, available.filter(key => key !== 'pm25'), null];
+                    });
+            })
+            .then(([data, available, pm25]) => {
+                if (!available.length) return;  // Aún no hay ninguna lectura
+                if (chart && available.join() !== shown.join()) {
+                    chart.destroy();
+                    chart = null;
+                }
+                shown = available;
+                allPoints = buildPoints(data, pm25);
                 applyFilter();
             })
             .catch(err => console.error('Error fetching chart data:', err));

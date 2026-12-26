@@ -27,6 +27,12 @@ uint16_t longTermBufferCapacity = 1440;
 std::vector<uint16_t> sensorDataBuffer;
 std::vector<uint16_t> longTermBuffer;
 
+// PM2.5 history: the same points as longTermBuffer. It takes no memory until there is a particle sensor
+const uint16_t PM25_NO_DATA = UINT16_MAX;
+std::vector<uint16_t> pm25Buffer;
+uint32_t pm25Sum = 0;  // Readings of the current interval
+uint16_t pm25Count = 0;
+
 // Variables to keep track of the last sample time and last average
 uint64_t lastSampleTime = 0;
 uint16_t lastAverage = 0;
@@ -61,6 +67,19 @@ uint16_t calculateMovingAverage(const std::vector<uint16_t>& buffer) {
     return static_cast<uint16_t>((sum + count / 2) / count);
 }
 
+// Stores the average PM2.5 of the interval. Call it right before adding the CO2 of the same interval
+void updatePM25Buffer() {
+    if (pm25Buffer.empty()) {
+        if (pm25Count == 0) return;
+        pm25Buffer.reserve(max((size_t)longTermBufferCapacity, longTermBuffer.size() + 1));
+        pm25Buffer.assign(longTermBuffer.size(), PM25_NO_DATA);  // The points before the first reading
+    }
+    if (longTermBuffer.size() >= longTermBufferCapacity) pm25Buffer.erase(pm25Buffer.begin());
+    pm25Buffer.push_back(pm25Count ? (pm25Sum + pm25Count / 2) / pm25Count : PM25_NO_DATA);
+    pm25Sum = 0;
+    pm25Count = 0;
+}
+
 // Function to update the buffer with a new value based on the interval
 void updateBuffer() {
     if (millis() - lastSampleTime >= movingAverageInterval * 1000) {
@@ -84,6 +103,8 @@ void updateBuffer() {
 
         // Update the last average
         lastAverage = newValue;
+
+        updatePM25Buffer();
 
         // Store the calculated average in the long-term buffer
         if (longTermBuffer.size() >= longTermBufferCapacity) {
@@ -140,6 +161,11 @@ void addCO2Value(uint16_t co2) {
         Serial.println(sensorDataBuffer.size());
     }
 #endif
+
+    if (areParticlesValid()) {
+        pm25Sum += pm25;
+        pm25Count++;
+    }
 
     // Update the buffer with the new value
     updateBuffer();
@@ -205,25 +231,33 @@ void initCircularBuffer() {
  * @brief Returns buffer data as a JSON string
  * @param start The starting index of the data to retrieve
  * @param end The ending index of the data to retrieve
+ * @param buffer longTermBuffer (CO2) or pm25Buffer
  * @return JSON string of buffer data
  */
-String getBufferData(int start, int end) {
+String getBufferData(int start, int end, const std::vector<uint16_t>& buffer) {
     uint64_t currentTime = millis();
     uint64_t intervalDuration = movingAverageInterval * 1000;
-    uint64_t lastTimestamp = currentTime - (longTermBuffer.size() - 1) * intervalDuration;
+    uint64_t lastTimestamp = currentTime - (buffer.size() - 1) * intervalDuration;
 
     String data = "{";
     data += "\"start\":" + String(start) + ",";
     data += "\"end\":" + String(end) + ",";
     data += "\"lastTimestamp\":" + String(lastTimestamp) + ",";
     data += "\"intervalDuration\":" + String(intervalDuration) + ",";
-    data += "\"data\":[";
+    data += "\"measurements\":[";  // The ones with history
+    if (!isOnlyParticles()) data += "\"co2\"";
+    if (!pm25Buffer.empty()) data += isOnlyParticles() ? "\"pm25\"" : ",\"pm25\"";
+    data += "],\"data\":[";
 
     for (int i = start; i <= end; i++) {
         if (i > start) {
             data += ",";
         }
-        data += String(longTermBuffer[i]);
+        if ((&buffer == &pm25Buffer) && (buffer[i] == PM25_NO_DATA)) {
+            data += "null";
+        } else {
+            data += String(buffer[i]);
+        }
     }
 
     data += "]}";

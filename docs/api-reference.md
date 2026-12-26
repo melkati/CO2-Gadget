@@ -232,9 +232,20 @@ the broker, so "Send Data via MQTT on Wakeup" and "Connect to WiFi Every (Cycles
 
 | Endpoint | Description |
 |---|---|
-| `GET /circularBufferData` | Returns JSON array of historical readings: `[{"t": timestamp, "c": co2, "T": temp, "h": hum}, ...]`. A CO₂ of `0` is an interval without sensor data |
-| `GET /getCircularBufferConfig` | Returns JSON: `capacity`, `interval`, `size` |
-| `POST /updateCircularBufferConfig` | Update buffer settings. Body: `{"capacity": 1440, "interval": 60}` |
+| `GET /circularBufferData` | History, one value per interval. Without parameters: CO₂. Optional: `measurement=pm25`, and `start` and `end` (indexes) for only a part of it |
+| `GET /getCircularBufferConfig` | Returns JSON: `sensorSampleInterval`, `movingAverageInterval` (seconds) and `longTermBufferCapacity` (values) |
+| `POST /updateCircularBufferConfig` | Changes those three values until the next restart. Form parameters, with the same names |
+
+Answer of `/circularBufferData`:
+
+```json
+{"start":0,"end":2,"lastTimestamp":61000,"intervalDuration":60000,"measurements":["co2","pm25"],"data":[812,0,820]}
+```
+
+- `data`: averages of each interval (`intervalDuration`, in ms). The last one is the most recent.
+- `measurements`: what has history. There is no `pm25` until a particle sensor gives a reading, and no `co2` on a device with only a particle sensor.
+- An interval without readings is `0` in CO₂ and `null` in PM2.5, where 0 is a valid value.
+- PM2.5 has the same intervals as CO₂. The history is in RAM: 24 hours by default, lost on a restart and in low power mode.
 
 ---
 
