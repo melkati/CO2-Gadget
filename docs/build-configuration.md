@@ -22,6 +22,7 @@ Define these in `platformio.ini` under `[features]` → `build_flags`. Comment o
 | `SUPPORT_OTA` | ON | Over-the-air firmware updates via ElegantOTA |
 | `SUPPORT_LOW_POWER` | ON | Deep sleep / low power mode support |
 | `DEEP_SLEEP_EVEN_WITH_USB` | **OFF** | ESP32-S3 with native USB only. By default the device does not deep sleep while a PC is connected (deep sleep makes the COM port vanish). Enable it to test low power with the PC connected. |
+| `BTN_WAKEUP_EXT1` | T5 boards | The button on `BTN_WAKEUP` wakes the device up from deep sleep. Classic ESP32 only. The pin must be an RTC GPIO with an external pull-up: without it, the pin floats and can wake the device up at random. |
 | `SUPPORT_CIRCULAR_BUFFER` | ON | In-memory rolling data buffer for web charts |
 | `SUPPORT_TFT` | Board-specific | TFT color display (ST7789, ST7735) |
 | `SUPPORT_SCREENSHOT` | Board-specific | Web screenshot of the display, read back from its memory. Needs `SUPPORT_TFT`. Without it there is no `/screenshot` page nor endpoints |

@@ -54,7 +54,8 @@
 - PSRAM available.
 
 ### E-Ink Boards (ttgo-t5-*, ttgo-t7-*)
-- Button pins set to `-1` (no buttons) — E-Ink boards typically don't have user buttons.
+- Menu button pins set to `-1` (no menu buttons).
+- **T5 boards**: in low power mode, the button on GPIO **39** wakes the device up and opens the web server, if "Activate WiFi on Wakeup" is on. The T7 boards have no button on that pin.
 - Battery ADC on GPIO **35** (not GPIO 34 like TFT boards).
 - Uses GxEPD2 library variant for each panel model.
 
