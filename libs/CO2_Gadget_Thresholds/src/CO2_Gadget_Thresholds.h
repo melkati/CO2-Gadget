@@ -38,9 +38,10 @@ void printThresholdsFromNVR();
 class ThresholdManager {
    private:
     ThresholdConfig thresholds[NUM_OUTPUTS];
+    bool (*isLowPowerMode)();  // Tells if the device is in low power mode. nullptr: always
 
    public:
-    ThresholdManager();
+    ThresholdManager(bool (*isLowPowerMode)() = nullptr);
     void setThresholds(OutputType outputType, bool enabled, bool useOnlyInLowPower, uint16_t keepAlive, uint16_t co2ThresholdAbsolute, float tempThresholdAbsolute, float humThresholdAbsolute, uint16_t co2ThresholdPercentage, float tempThresholdPercentage, float humThresholdPercentage, bool co2CombineWithAnd, bool tempCombineWithAnd, bool humCombineWithAnd);
     ThresholdConfig getThresholds(OutputType outputType);
     void printThresholdsDifferences(OutputType outputType);

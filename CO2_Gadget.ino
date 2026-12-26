@@ -547,6 +547,10 @@ bool displayNotification(String notificationText, notificationTypes notification
 #include "CO2_Gadget_CircularBufferManager.h"
 #endif
 
+bool isLowPowerModeSelected() {
+    return deepSleepData.lowPowerMode != HIGH_PERFORMANCE;
+}
+
 // The sensor measures continuously. If not, there is one reading per deep sleep wake.
 bool isCalContinuous() {
     return (deepSleepData.lowPowerMode == HIGH_PERFORMANCE) || deepSleepData.calForceContinuous;

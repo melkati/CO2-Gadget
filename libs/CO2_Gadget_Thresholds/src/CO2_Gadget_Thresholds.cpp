@@ -1,7 +1,7 @@
 #include "CO2_Gadget_Thresholds.h"
 
 // Class to manage sensor thresholds
-ThresholdManager::ThresholdManager() {
+ThresholdManager::ThresholdManager(bool (*isLowPowerMode)()) : isLowPowerMode(isLowPowerMode) {
     loadThresholdsFromNVR();
 #ifdef DEBUG_THRESHOLDS
     Serial.print("-->[THRE] Thresholds loaded from NVRAM\t: ");
@@ -147,6 +147,16 @@ bool ThresholdManager::evaluateThresholdsAt(OutputType outputType, uint16_t co2,
     if (!thresholds[outputType].enabled) return true;
 
     ThresholdConfig& config = thresholds[outputType];
+
+    // The thresholds do not apply in this mode. Keep the values given, to compare with them if the mode changes
+    if (config.useOnlyInLowPower && isLowPowerMode && !isLowPowerMode()) {
+        if (evaluateCO2) config.previousCO2Value = co2;
+        if (evaluateTemp) config.previousTemperatureValue = temp;
+        if (evaluateHum) config.previousHumidityValue = hum;
+        config.lastPublishTimeMs = nowMs;
+        return true;
+    }
+
     bool timeoutDue = false;
     if (config.keepAlive > 0) {
         uint64_t keepAliveMs = static_cast<uint64_t>(config.keepAlive) * 1000ULL;

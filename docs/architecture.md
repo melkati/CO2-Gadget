@@ -154,6 +154,8 @@ Output types:
 
 Thresholds are persisted in NVS and configurable via web UI (`low_power.html`) or REST API (`/saveThresholds`).
 
+With "Apply threshold only in low power mode" (`thrOnlyInLowP`, on by default), the thresholds of that output are ignored in high performance mode, as if they were disabled.
+
 ---
 
 ## Display System
