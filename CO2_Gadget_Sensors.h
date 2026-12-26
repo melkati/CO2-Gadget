@@ -36,7 +36,8 @@ uint16_t pm10 = 0;  // PM10  (µg/m³)
 float pressureHpa = 0;  // [BTHOME-SENSEL] barometric pressure (hPa) when a PRESS-capable sensor is present
 String mainDeviceSelected = "";
 
-ThresholdManager thresholdsManager;
+bool isLowPowerModeSelected();  // Defined in CO2_Gadget.ino
+ThresholdManager thresholdsManager(isLowPowerModeSelected);
 
 String sensorsGetMainDeviceSelected() {
     return mainDeviceSelected;

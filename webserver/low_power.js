@@ -123,31 +123,31 @@ function loadThresholdsFromServer() {
             setCombineMode("tempThresholdAnd", "tempThresholdOr", data[0].thrTempCombAnd);
             setCombineMode("humThresholdAnd", "humThresholdOr", data[0].thrHumCombAnd);
 
-            document.getElementById("chkBluetooth").checked = data[1].enabled;
-            document.getElementById("keepAliveTimeBluetooth").value = data[1].thrKeepAlive;
-            document.getElementById("thrOnlyInLowPBluetooth").checked = data[1].thrOnlyInLowP;
-            document.getElementById("co2ThresholdAbsBluetooth").value = data[1].thrCo2Abs;
-            document.getElementById("co2ThresholdPctBluetooth").value = data[1].thrCo2Per;
-            document.getElementById("tempThresholdAbsBluetooth").value = data[1].thrTempAbs;
-            document.getElementById("tempThresholdPctBluetooth").value = data[1].thrTempPer;
-            document.getElementById("humThresholdAbsBluetooth").value = data[1].thrHumAbs;
-            document.getElementById("humThresholdPctBluetooth").value = data[1].thrHumPer;
-            setCombineMode("co2ThresholdAndBluetooth", "co2ThresholdOrBluetooth", data[1].thrCo2CombAnd);
-            setCombineMode("tempThresholdAndBluetooth", "tempThresholdOrBluetooth", data[1].thrTempCombAnd);
-            setCombineMode("humThresholdAndBluetooth", "humThresholdOrBluetooth", data[1].thrHumCombAnd);
+            document.getElementById("chkMQTT").checked = data[1].enabled;
+            document.getElementById("keepAliveTimeMQTT").value = data[1].thrKeepAlive;
+            document.getElementById("thrOnlyInLowPMQTT").checked = data[1].thrOnlyInLowP;
+            document.getElementById("co2ThresholdAbsMQTT").value = data[1].thrCo2Abs;
+            document.getElementById("co2ThresholdPctMQTT").value = data[1].thrCo2Per;
+            document.getElementById("tempThresholdAbsMQTT").value = data[1].thrTempAbs;
+            document.getElementById("tempThresholdPctMQTT").value = data[1].thrTempPer;
+            document.getElementById("humThresholdAbsMQTT").value = data[1].thrHumAbs;
+            document.getElementById("humThresholdPctMQTT").value = data[1].thrHumPer;
+            setCombineMode("co2ThresholdAndMQTT", "co2ThresholdOrMQTT", data[1].thrCo2CombAnd);
+            setCombineMode("tempThresholdAndMQTT", "tempThresholdOrMQTT", data[1].thrTempCombAnd);
+            setCombineMode("humThresholdAndMQTT", "humThresholdOrMQTT", data[1].thrHumCombAnd);
 
-            document.getElementById("chkMQTT").checked = data[2].enabled;
-            document.getElementById("keepAliveTimeMQTT").value = data[2].thrKeepAlive;
-            document.getElementById("thrOnlyInLowPMQTT").checked = data[2].thrOnlyInLowP;
-            document.getElementById("co2ThresholdAbsMQTT").value = data[2].thrCo2Abs;
-            document.getElementById("co2ThresholdPctMQTT").value = data[2].thrCo2Per;
-            document.getElementById("tempThresholdAbsMQTT").value = data[2].thrTempAbs;
-            document.getElementById("tempThresholdPctMQTT").value = data[2].thrTempPer;
-            document.getElementById("humThresholdAbsMQTT").value = data[2].thrHumAbs;
-            document.getElementById("humThresholdPctMQTT").value = data[2].thrHumPer;
-            setCombineMode("co2ThresholdAndMQTT", "co2ThresholdOrMQTT", data[2].thrCo2CombAnd);
-            setCombineMode("tempThresholdAndMQTT", "tempThresholdOrMQTT", data[2].thrTempCombAnd);
-            setCombineMode("humThresholdAndMQTT", "humThresholdOrMQTT", data[2].thrHumCombAnd);
+            document.getElementById("chkBluetooth").checked = data[2].enabled;
+            document.getElementById("keepAliveTimeBluetooth").value = data[2].thrKeepAlive;
+            document.getElementById("thrOnlyInLowPBluetooth").checked = data[2].thrOnlyInLowP;
+            document.getElementById("co2ThresholdAbsBluetooth").value = data[2].thrCo2Abs;
+            document.getElementById("co2ThresholdPctBluetooth").value = data[2].thrCo2Per;
+            document.getElementById("tempThresholdAbsBluetooth").value = data[2].thrTempAbs;
+            document.getElementById("tempThresholdPctBluetooth").value = data[2].thrTempPer;
+            document.getElementById("humThresholdAbsBluetooth").value = data[2].thrHumAbs;
+            document.getElementById("humThresholdPctBluetooth").value = data[2].thrHumPer;
+            setCombineMode("co2ThresholdAndBluetooth", "co2ThresholdOrBluetooth", data[2].thrCo2CombAnd);
+            setCombineMode("tempThresholdAndBluetooth", "tempThresholdOrBluetooth", data[2].thrTempCombAnd);
+            setCombineMode("humThresholdAndBluetooth", "humThresholdOrBluetooth", data[2].thrHumCombAnd);
 
             document.getElementById("chkESPNOW").checked = data[3].enabled;
             document.getElementById("keepAliveTimeESPNOW").value = data[3].thrKeepAlive;
@@ -185,6 +185,7 @@ function loadPreferencesFromServer() {
 function collectThresholdsData() {
     // Collect preferences data from the form
     var thresholdsData = {
+        // In the order of the OutputType enum of the firmware: display, MQTT, Bluetooth, ESP-NOW
         "thresholds": [
             {
                 "enabled": document.getElementById("chkDisplay").checked,
@@ -201,20 +202,6 @@ function collectThresholdsData() {
                 "thrHumCombAnd": document.getElementById("humThresholdAnd").checked
             },
             {
-                "enabled": document.getElementById("chkBluetooth").checked,
-                "thrOnlyInLowP": document.getElementById("thrOnlyInLowPBluetooth").checked,
-                "thrKeepAlive": document.getElementById("keepAliveTimeBluetooth").value,
-                "thrCo2Abs": document.getElementById("co2ThresholdAbsBluetooth").value,
-                "thrTempAbs": document.getElementById("tempThresholdAbsBluetooth").value,
-                "thrHumAbs": document.getElementById("humThresholdAbsBluetooth").value,
-                "thrCo2Per": document.getElementById("co2ThresholdPctBluetooth").value,
-                "thrTempPer": document.getElementById("tempThresholdPctBluetooth").value,
-                "thrHumPer": document.getElementById("humThresholdPctBluetooth").value,
-                "thrCo2CombAnd": document.getElementById("co2ThresholdAndBluetooth").checked,
-                "thrTempCombAnd": document.getElementById("tempThresholdAndBluetooth").checked,
-                "thrHumCombAnd": document.getElementById("humThresholdAndBluetooth").checked
-            },
-            {
                 "enabled": document.getElementById("chkMQTT").checked,
                 "thrOnlyInLowP": document.getElementById("thrOnlyInLowPMQTT").checked,
                 "thrKeepAlive": document.getElementById("keepAliveTimeMQTT").value,
@@ -227,6 +214,20 @@ function collectThresholdsData() {
                 "thrCo2CombAnd": document.getElementById("co2ThresholdAndMQTT").checked,
                 "thrTempCombAnd": document.getElementById("tempThresholdAndMQTT").checked,
                 "thrHumCombAnd": document.getElementById("humThresholdAndMQTT").checked
+            },
+            {
+                "enabled": document.getElementById("chkBluetooth").checked,
+                "thrOnlyInLowP": document.getElementById("thrOnlyInLowPBluetooth").checked,
+                "thrKeepAlive": document.getElementById("keepAliveTimeBluetooth").value,
+                "thrCo2Abs": document.getElementById("co2ThresholdAbsBluetooth").value,
+                "thrTempAbs": document.getElementById("tempThresholdAbsBluetooth").value,
+                "thrHumAbs": document.getElementById("humThresholdAbsBluetooth").value,
+                "thrCo2Per": document.getElementById("co2ThresholdPctBluetooth").value,
+                "thrTempPer": document.getElementById("tempThresholdPctBluetooth").value,
+                "thrHumPer": document.getElementById("humThresholdPctBluetooth").value,
+                "thrCo2CombAnd": document.getElementById("co2ThresholdAndBluetooth").checked,
+                "thrTempCombAnd": document.getElementById("tempThresholdAndBluetooth").checked,
+                "thrHumCombAnd": document.getElementById("humThresholdAndBluetooth").checked
             },
             {
                 "enabled": document.getElementById("chkESPNOW").checked,
