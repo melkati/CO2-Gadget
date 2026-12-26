@@ -418,6 +418,8 @@ void toDeepSleep() {
 #endif
     saveBLEWakeSettingsToRTC();
 
+    if (sensors.isSensorRegistered(SENSORS::SSPS30) || sensors.isSensorRegistered(SENSORS::SSEN5X)) stopParticleSensor();
+
     if (deepSleepData.co2Sensor == static_cast<CO2SENSORS_t>(CO2Sensor_SCD30)) {
         // sensors.scd30.stopContinuousMeasurement();
         // The library sets its own measurement interval when it starts the sensor

@@ -50,9 +50,13 @@ void printSensorsDetected() {
     Serial.println("-->[SENS] Sensors units count  \t: " + String(units_count));
     Serial.print("-->[SENS] Sensors devices names\t: ");
     int i = 0;
+    bool isCO2Sensor = false;
     while (sensors.getSensorsRegistered()[i++] != 0) {
-        Serial.print(sensors.getSensorName((SENSORS)sensors.getSensorsRegistered()[i - 1]));
-        mainDeviceSelected = sensors.getSensorName((SENSORS)sensors.getSensorsRegistered()[i - 1]);
+        const SENSORS sensor = (SENSORS)sensors.getSensorsRegistered()[i - 1];
+        Serial.print(sensors.getSensorName(sensor));
+        // The CO2 sensor is the main one, whatever other sensors are registered after it
+        if (sensors.getSensorGroup(sensor) == SensorGroup::SENSOR_CO2) isCO2Sensor = true;
+        if (!isCO2Sensor || (sensors.getSensorGroup(sensor) == SensorGroup::SENSOR_CO2)) mainDeviceSelected = sensors.getSensorName(sensor);
         Serial.print(",");
     }
     Serial.println();
@@ -83,7 +87,35 @@ bool isCO2SensorRegistered() {
     return false;
 }
 
+// Particle values are valid while they are recent: 3 readings, 90 s at least, as for the CO2 sensor
+uint32_t lastParticleReadingSec = 0;
+bool areParticlesValid() {
+    if (lastParticleReadingSec == 0) return false;
+    return (uint32_t)getReliableUptimeSeconds() - lastParticleReadingSec <= 3 * max((uint32_t)measurementInterval, (uint32_t)30);
+}
+
+void readParticles() {
+    if (!sensors.isPMDataReady()) return;
+    lastParticleReadingSec = max((uint32_t)1, (uint32_t)getReliableUptimeSeconds());
+    pm1 = sensors.getPM1();
+    pm25 = sensors.getPM25();
+    pm4 = sensors.getPM4();
+    pm10 = sensors.getPM10();
+    if (!inMenu) Serial.printf("-->[SENS] PM1: %d PM2.5: %d PM4: %d PM10: %d µg/m³\n", pm1, pm25, pm4, pm10);
+}
+
+// Stop the fan and the laser before deep sleep (an SPS30 uses about 55 mA). The SPS30 and the SEN5x
+// have the same address and the same command, so this also works before detecting them: they go on
+// measuring if only the ESP32 restarts.
+void stopParticleSensor() {
+    Wire.beginTransmission(0x69);
+    Wire.write(0x01);
+    Wire.write(0x04);
+    if (Wire.endTransmission() == 0) Serial.println("-->[SENS] Particle sensor stopped");
+}
+
 void onSensorDataOk() {
+    readParticles();  // Also when there is no new CO2 value
     // The library also calls here when an I2C sensor did not give a new reading, with the values of
     // the previous one. They are cleared below after using them, so now there is no CO2 value.
     if ((sensors.getCO2() == 0) && isCO2SensorRegistered()) {
@@ -104,13 +136,6 @@ void onSensorDataOk() {
     deepSleepData.lastHumidityValue = hum;
     if (!inMenu) {
         Serial.printf("-->[SENS] CO2: %d CO2temp: %.2f CO2humi: %.2f H: %.2f T: %.2f\n", co2, sensors.getCO2temp(), sensors.getCO2humi(), sensors.getHumidity(), sensors.getTemperature());
-    }
-    if (sensors.isUnitRegistered(UNIT::PM25)) {
-        pm1  = sensors.getPM1();
-        pm25 = sensors.getPM25();
-        pm4  = sensors.getPM4();
-        pm10 = sensors.getPM10();
-        if (!inMenu) Serial.printf("-->[SENS] PM1: %d PM2.5: %d PM4: %d PM10: %d µg/m³\n", pm1, pm25, pm4, pm10);
     }
     // [BTHOME-SENSEL] Barometric pressure from BME280-class sensors.
     if (sensors.isUnitRegistered(UNIT::PRESS)) {
@@ -146,7 +171,7 @@ void onSensorDataOk() {
     // (SUPPORT_LOW_POWER_PRESSURE) knows it can re-read the BME280 on wake.
     deepSleepData.hasPressureOnWake = sensors.isUnitRegistered(UNIT::PRESS);
 #endif
-    if (sensors.isUnitRegistered(UNIT::PM25)) {
+    if (areParticlesValid()) {
         bthomeFreshMeasurements |= BTHOME_SEL_PM1 | BTHOME_SEL_PM25 | BTHOME_SEL_PM4 | BTHOME_SEL_PM10;
     }
 #endif
@@ -230,6 +255,7 @@ void initSCD30SensorLowPower() {
 
 void initSensorsLowPower() {
     const int8_t None = -1, AUTO = 0, MHZ19 = 4, CM1106 = 5, SENSEAIRS8 = 6, DEMO = 127;
+    stopParticleSensor();  // Not used in low power mode
     if (deepSleepData.lowPowerMode == SENSORS::SSCD30) {
         Serial.println("-->[SENS] Trying to init CO2 sensor in Low Power Mode: SCD30");
         initSCD30SensorLowPower();

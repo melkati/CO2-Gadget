@@ -544,7 +544,10 @@ void publishMeasurementsMQTT() {
     publishIntMQTT("/co2", co2);
     publishFloatMQTT("/temp", temp);
     publishFloatMQTT("/humi", hum);
-    if (sensors.isUnitRegistered(UNIT::PM25)) {
+    if (sensors.isUnitRegistered(UNIT::PM25) && !areParticlesValid()) {
+        // Home Assistant shows "None" as unknown, instead of the last value
+        for (const char *topic : {"/pm1", "/pm25", "/pm4", "/pm10"}) publishStrMQTT(topic, "None");
+    } else if (sensors.isUnitRegistered(UNIT::PM25)) {
         publishIntMQTT("/pm1",  pm1);
         publishIntMQTT("/pm25", pm25);
         publishIntMQTT("/pm4",  pm4);
