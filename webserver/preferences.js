@@ -5,7 +5,7 @@
 let supportBTHomeBLE = false;
 // [BTHOME-SENSEL] descriptor list + budget provided by the device for the sensor-selection UI.
 let bthomeSensorDescriptors = [];
-const displayValueIds = ["dispMain", "dispLeft", "dispCenter", "dispRight"];
+const displayValueIds = ["dispMain", "dispLeft", "dispCenter", "dispRight", "dispScreen", "scrClimate", "scrParticles", "scrSummary", "dispReturn"];
 let bthomeBudgetMax = 24;
 
 function restoreBTHomeSensorSelection(descriptors, selection) {

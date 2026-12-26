@@ -34,6 +34,35 @@ void IRAM_ATTR buttonDownISR() {
 //   displayNotification("Test functionality", "double click", notifyInfo);
 // }
 
+// Short press: moves in the menu or, outside of it, changes the screen
+void shortPress(navCmds menuCommand, int8_t screenStep) {
+#ifdef SUPPORT_TFT
+    if (!menuInitialized || nav.sleepTask) {
+        // With the display off, a press only turns it on
+        if (actualDisplayBrightness == 0) {
+            shouldWakeUpDisplay = true;
+            return;
+        }
+        if ((displayWokenMillis != 0) && (millis() - displayWokenMillis < 700)) return;  // Turned on by this same press
+        lastTimeButtonPressed = millis();
+        restartTimerToDeepSleep();
+        changeScreen(screenStep);
+        return;
+    }
+#endif
+    nav.doNav(menuCommand);
+}
+
+void setButtonHandlers(Button2 &up, Button2 &down) {
+    up.setLongClickTime(LONGCLICK_TIME_MS);
+    up.setLongClickHandler([](Button2 &b) { nav.doNav(enterCmd); });
+    up.setClickHandler([](Button2 &b) { shortPress(downCmd, -1); });
+
+    down.setLongClickTime(LONGCLICK_TIME_MS);
+    down.setLongClickHandler([](Button2 &b) { nav.doNav(escCmd); });
+    down.setClickHandler([](Button2 &b) { shortPress(upCmd, 1); });
+}
+
 void initButtons() {
     // Set Interrupt Service Routine to turn on the display on button UP or DOWN press (nothing to do with the button functionality for the menu itself)
     #if BTN_UP != -1
@@ -43,19 +72,7 @@ void initButtons() {
     // attachInterrupt(BTN_DWN, buttonUpISR, RISING); // Conflicts with Improv because of GPIO 0 
     #endif
 
-    btnUp.setLongClickTime(LONGCLICK_TIME_MS);
-    btnUp.setLongClickHandler([](Button2 &b) { nav.doNav(enterCmd); });
-    btnUp.setClickHandler([](Button2 &b) {
-        // Up
-        nav.doNav(downCmd);
-    });
-
-    btnDwn.setLongClickTime(LONGCLICK_TIME_MS);
-    btnDwn.setLongClickHandler([](Button2 &b) { nav.doNav(escCmd); });
-    btnDwn.setClickHandler([](Button2 &b) {
-        // Down
-        nav.doNav(upCmd);
-    });
+    setButtonHandlers(btnUp, btnDwn);
 
     if (displayReverse) {
         reverseButtons(true);
@@ -65,41 +82,13 @@ void initButtons() {
 }
 
 void reverseButtons(bool reversed) {
+    if ((BTN_UP < 0) || (BTN_DWN < 0)) return;
+    // Interrupt Service Routine to turn on the display on button UP press
+    attachInterrupt(reversed ? BTN_UP : BTN_DWN, buttonUpISR, RISING);
     if (reversed) {
-        // Interrupt Service Routine to turn on the display on button UP press
-        if ((BTN_UP >= 0) && (BTN_DWN >= 0)) {
-            attachInterrupt(BTN_UP, buttonUpISR, RISING);
-            btnDwn.setLongClickTime(LONGCLICK_TIME_MS);
-            btnDwn.setLongClickHandler([](Button2 &b) { nav.doNav(enterCmd); });
-            btnDwn.setClickHandler([](Button2 &b) {
-                // Up
-                nav.doNav(downCmd);
-            });
-
-            btnUp.setLongClickTime(LONGCLICK_TIME_MS);
-            btnUp.setLongClickHandler([](Button2 &b) { nav.doNav(escCmd); });
-            btnUp.setClickHandler([](Button2 &b) {
-                // Down
-                nav.doNav(upCmd);
-            });
-        }
+        setButtonHandlers(btnDwn, btnUp);
     } else {
-        if ((BTN_UP >= 0) && (BTN_DWN >= 0)) {
-            attachInterrupt(BTN_DWN, buttonUpISR, RISING);
-            btnUp.setLongClickTime(LONGCLICK_TIME_MS);
-            btnUp.setLongClickHandler([](Button2 &b) { nav.doNav(enterCmd); });
-            btnUp.setClickHandler([](Button2 &b) {
-                // Up
-                nav.doNav(downCmd);
-            });
-
-            btnDwn.setLongClickTime(LONGCLICK_TIME_MS);
-            btnDwn.setLongClickHandler([](Button2 &b) { nav.doNav(escCmd); });
-            btnDwn.setClickHandler([](Button2 &b) {
-                // Down
-                nav.doNav(upCmd);
-            });
-        }
+        setButtonHandlers(btnUp, btnDwn);
     }
 }
 

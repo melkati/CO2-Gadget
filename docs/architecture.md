@@ -170,6 +170,8 @@ Three independent display drivers, selected at compile time via feature flags:
 
 On TFT displays, the values screen is a list of items (`ScreenItem`: what to draw and where) that `drawScreen()` draws on the display or, with the `canvas` parameter, on a sprite of the size of the screen. To move something, change `mainScreenItems` in `CO2_Gadget_TFT.h`.
 
+There are four built-in screens (`DisplayScreen`): main, climate, particles and summary. The first three share the layout and only differ in their measurements (`getScreenMeasurements()`); the summary has its own (`summaryScreenItems`). `getCurrentScreen()` returns the normal screen (`displayNormalScreen`, in RTC memory because timer wakes do not load the preferences) or the one requested with the buttons (`requestedScreen`), until `displayReturnTime`. A screen whose sensor is missing is skipped; the particles one also in low power mode.
+
 `CO2_Gadget_Measurements.h` decides which measurements are shown: a main value and up to three secondary ones (left, center and right), chosen by the user or automatic. It does not depend on the display type. OLED and e-ink displays do not use it yet.
 
 `GxEPD2Out.h` provides an ArduinoMenu-compatible output driver for e-ink displays with partial refresh support.
