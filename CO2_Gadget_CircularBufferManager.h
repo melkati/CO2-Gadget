@@ -32,9 +32,10 @@ const uint16_t PM25_NO_DATA = UINT16_MAX;
 std::vector<uint16_t> pm25Buffer;
 uint32_t pm25Sum = 0;  // Readings of the current interval
 uint16_t pm25Count = 0;
+uint16_t lastPM25Average = PM25_NO_DATA;
 
-// Variables to keep track of the last sample time and last average
-uint64_t lastSampleTime = 0;
+// End of the last stored interval, in millis(). 32 bits, so that the subtraction is right when millis() overflows
+uint32_t lastSampleTime = 0;
 uint16_t lastAverage = 0;
 uint16_t samplesPerInterval = movingAverageInterval / sensorSampleInterval;
 
@@ -69,23 +70,31 @@ uint16_t calculateMovingAverage(const std::vector<uint16_t>& buffer) {
 
 // Stores the average PM2.5 of the interval. Call it right before adding the CO2 of the same interval
 void updatePM25Buffer() {
+    if (pm25Count > 0) {
+        lastPM25Average = (pm25Sum + pm25Count / 2) / pm25Count;
+    } else if (!areParticlesValid()) {
+        lastPM25Average = PM25_NO_DATA;
+    }
     if (pm25Buffer.empty()) {
         if (pm25Count == 0) return;
         pm25Buffer.reserve(max((size_t)longTermBufferCapacity, longTermBuffer.size() + 1));
         pm25Buffer.assign(longTermBuffer.size(), PM25_NO_DATA);  // The points before the first reading
     }
     if (longTermBuffer.size() >= longTermBufferCapacity) pm25Buffer.erase(pm25Buffer.begin());
-    pm25Buffer.push_back(pm25Count ? (pm25Sum + pm25Count / 2) / pm25Count : PM25_NO_DATA);
+    pm25Buffer.push_back(lastPM25Average);
     pm25Sum = 0;
     pm25Count = 0;
 }
 
-// Function to update the buffer with a new value based on the interval
-void updateBuffer() {
-    if (millis() - lastSampleTime >= movingAverageInterval * 1000) {
+// Stores one value for every interval that has ended. They are all the same length, whenever the readings
+// arrive, because the time of each point is worked out from its position
+void updateBuffer(bool sensorLost = false) {
+    const uint32_t intervalMillis = movingAverageInterval * 1000UL;
+    if (intervalMillis == 0) return;
+    while (millis() - lastSampleTime >= intervalMillis) {
         uint16_t newValue;
         if (sensorDataBuffer.empty()) {
-            newValue = lastAverage;  // Use the last average if no new data was received
+            newValue = sensorLost ? 0 : lastAverage;  // Use the last average if no new data was received
 #ifdef DEBUG_CIRCULAR_BUFFER
             if (!inMenu) {
                 Serial.println("-->[BUFF] No new data received. Using last average.");
@@ -120,8 +129,7 @@ void updateBuffer() {
         // Clear the buffer for the next interval
         sensorDataBuffer.clear();
 
-        // Update the last sample time
-        lastSampleTime = millis();
+        lastSampleTime += intervalMillis;
 #ifdef DEBUG_CIRCULAR_BUFFER
         if (!inMenu) {
             Serial.print("-->[BUFF] Interval updated. New average: ");
@@ -142,6 +150,8 @@ void updateBuffer() {
 
 // Function to add a new CO2 value to the buffer
 void addCO2Value(uint16_t co2) {
+    updateBuffer();  // First store the intervals that ended before this reading
+
     if (sensorDataBuffer.size() >= samplesPerInterval) {
         // Remove the oldest value to make space for the new value
         sensorDataBuffer.erase(sensorDataBuffer.begin());
@@ -166,22 +176,15 @@ void addCO2Value(uint16_t co2) {
         pm25Sum += pm25;
         pm25Count++;
     }
-
-    // Update the buffer with the new value
-    updateBuffer();
 }
 
-// Without readings, store 0 for every interval that passes. The time of each point is worked out from
-// its position, so skipping them would move the older ones.
+// Without CO2 readings, store 0 for every interval that passes. The particle sensor can still work
 void addCO2Gap() {
-    const uint32_t intervalMillis = movingAverageInterval * 1000UL;
-    if (intervalMillis == 0) return;
-    while (millis() - lastSampleTime >= intervalMillis) {
-        const uint64_t nextSampleTime = lastSampleTime + intervalMillis;
-        lastAverage = 0;
-        updateBuffer();  // The first time it can still have readings from before the failure
-        lastSampleTime = nextSampleTime;
+    if ((pm25Count == 0) && areParticlesValid()) {
+        pm25Sum = pm25;
+        pm25Count = 1;
     }
+    updateBuffer(true);
 }
 
 // Function to set the sampling interval in seconds
@@ -235,15 +238,15 @@ void initCircularBuffer() {
  * @return JSON string of buffer data
  */
 String getBufferData(int start, int end, const std::vector<uint16_t>& buffer) {
-    uint64_t currentTime = millis();
     uint64_t intervalDuration = movingAverageInterval * 1000;
-    uint64_t lastTimestamp = currentTime - (buffer.size() - 1) * intervalDuration;
+    uint32_t lastTimestamp = buffer.empty() ? 0 : lastSampleTime - (buffer.size() - 1) * intervalDuration;
 
     String data = "{";
     data += "\"start\":" + String(start) + ",";
     data += "\"end\":" + String(end) + ",";
     data += "\"lastTimestamp\":" + String(lastTimestamp) + ",";
     data += "\"intervalDuration\":" + String(intervalDuration) + ",";
+    data += "\"age\":" + String(millis() - lastSampleTime) + ",";  // Since the end of the last interval
     data += "\"measurements\":[";  // The ones with history
     if (!isOnlyParticles()) data += "\"co2\"";
     if (!pm25Buffer.empty()) data += isOnlyParticles() ? "\"pm25\"" : ",\"pm25\"";
