@@ -218,7 +218,7 @@ function populateFormWithPreferences(preferences) {
         document.getElementById('mqttConfig').style.display = isChecked ? 'block' : 'none';
     });
     toggleVisibility('activeMQTT', 'mqttConfig');
-    toggleVisibility('activeESPNOW', 'espNowConfig');
+    toggleVisibility('activeESPNOW', 'espNowConfig', (isChecked) => setSectionVisibility('espNowConfig', isChecked));
     toggleVisibility('activeBTHome', 'bthomeConfig');
     toggleVisibility('useStaticIP', 'staticIPSettings');
 
@@ -1184,7 +1184,7 @@ document.addEventListener("DOMContentLoaded", () => {
             applyFeatureVisibility();
         });
         toggleVisibility('activeMQTT', 'mqttConfig');
-        toggleVisibility('activeESPNOW', 'espNowConfig');
+        toggleVisibility('activeESPNOW', 'espNowConfig', (isChecked) => setSectionVisibility('espNowConfig', isChecked));
         toggleVisibility('useStaticIP', 'staticIPSettings');
         const bthomeCheckbox = document.getElementById("activeBTHome");
         if (bthomeCheckbox) bthomeCheckbox.addEventListener("change", updateBTHomeControlsState);

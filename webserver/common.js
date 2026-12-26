@@ -319,7 +319,7 @@ function handleFeaturesData(data) {
     features.SUPPORT_BLE = data.BLE !== undefined ? data.BLE : false;
     features.SUPPORT_BTHOME_BLE = data.BTHomeBLE !== undefined ? data.BTHomeBLE : false;
     features.SUPPORT_BUZZER = data.Buzzer !== undefined ? data.Buzzer : false;
-    features.SUPPORT_ESPNOW = data.EspNow !== undefined ? data.EspNow : false;
+    features.SUPPORT_ESPNOW = data.ESPNow !== undefined ? data.ESPNow : false;
     features.SUPPORT_MDNS = data.mDNS !== undefined ? data.mDNS : false;
     features.SUPPORT_MQTT = data.MQTT !== undefined ? data.MQTT : false;
     features.SUPPORT_MQTT_DISCOVERY = data.MQTTDiscovery !== undefined ? data.MQTTDiscovery : false;
