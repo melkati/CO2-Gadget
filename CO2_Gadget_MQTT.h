@@ -578,6 +578,21 @@ void publishMQTT(bool forcePublish = false, bool validReadings = true) {
 #endif
 }
 
+// Sends the outcome of the last calibration once. If it cannot be sent now, it is tried again on the
+// next loop() or, in low power mode, on the next wake that connects to the broker
+void publishCalibrationResultMQTT() {
+#ifdef SUPPORT_MQTT
+    if (!activeMQTT) calResultMQTTPending = false;  // Do not send an old outcome if MQTT is enabled later
+    if (!calResultMQTTPending || !mqttClient.connected() || !espClient.canSend()) return;
+    char payload[96];
+    snprintf(payload, sizeof(payload), "{\"result\":\"%s\",\"targetPpm\":%u,\"failReason\":\"%s\"}",
+             getCalResultText(), deepSleepData.calTargetPpm, getCalFailReasonText());
+    if (!mqttClient.publish((rootTopic + "/calibration/complete").c_str(), payload)) return;
+    calResultMQTTPending = false;
+    Serial.printf("-->[MQTT] Calibration result sent: %s\n", payload);
+#endif
+}
+
 void mqttClientLoop() {
 #ifdef SUPPORT_MQTT
     if (isDownloadingBLE) return;
@@ -596,6 +611,7 @@ void mqttClientLoop() {
     if (activeMQTT && !mqttDiscoverySent && !troubledMQTT && !troubledWIFI && (WiFi.status() == WL_CONNECTED) && mqttClient.connected()) {
         publishMQTTDiscovery(0);
     }
+    publishCalibrationResultMQTT();
 #endif
 }
 

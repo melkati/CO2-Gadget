@@ -331,8 +331,29 @@ enum CalResult : uint8_t { CAL_RESULT_NONE = 0,
                            CAL_RESULT_UNVERIFIED = 5,   // Sent, but the sensor does not confirm it
                            CAL_RESULT_BAD_VALUE = 6 };  // Not applied: the sensor cannot be calibrated to that value
 RTC_DATA_ATTR uint8_t calResult = CAL_RESULT_NONE;
+RTC_DATA_ATTR bool calResultMQTTPending = false;  // Outcome not sent by MQTT yet. In low power it can wait several wakes
 uint32_t calResultMillis = 0;
 #define CAL_RESULT_SCREEN_MS 10000  // Time the display shows the outcome
+
+// Texts for the REST API and MQTT
+const char *getCalResultText() {
+    switch (calResult) {
+        case CAL_RESULT_NONE:       return "";
+        case CAL_RESULT_OK:         return "ok";
+        case CAL_RESULT_UNVERIFIED: return "unverified";
+        default:                    return "failed";
+    }
+}
+
+const char *getCalFailReasonText() {
+    switch (calResult) {
+        case CAL_RESULT_FAILED:      return "rejected";
+        case CAL_RESULT_UNSTABLE:    return "unstable";
+        case CAL_RESULT_NO_READINGS: return "noReadings";
+        case CAL_RESULT_BAD_VALUE:   return "invalidValue";
+        default:                     return "";
+    }
+}
 
 // LOW POWER MODES
 // typedef enum LowPowerMode { HIGH_PERFORMANCE, BASIC_LOWPOWER, MEDIUM_LOWPOWER, MAXIMUM_LOWPOWER };
@@ -771,6 +792,7 @@ void finishCalibration(CalResult result) {
     deepSleepData.calForceContinuous = false;  // resume deep sleep if it was paused for this calibration
     calResult = result;
     calResultMillis = millis();
+    calResultMQTTPending = true;
 }
 
 void beginCalibrationSequence(uint16_t requestedPpm) {
@@ -804,6 +826,7 @@ void beginCalibrationSequence(uint16_t requestedPpm) {
         }
     }
     calResult = CAL_RESULT_NONE;
+    calResultMQTTPending = false;
     deepSleepData.calPhase = CAL_WARMUP;
     deepSleepData.calTargetPpm = ppm;
     deepSleepData.calStartUptimeSec = (uint32_t)getReliableUptimeSeconds();
