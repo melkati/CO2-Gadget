@@ -208,6 +208,20 @@ volatile bool displayShowBatteryVoltage = false;
 volatile bool displayShowCO2 = true;
 volatile bool displayShowPM25 = true;
 volatile bool displayShowStatusIcons = true;
+
+// Measurements the display can show. Stored in the preferences: do not change the numbers
+enum Measurement : uint8_t {
+    MEASUREMENT_AUTO = 0,
+    MEASUREMENT_CO2 = 1,
+    MEASUREMENT_TEMPERATURE = 2,
+    MEASUREMENT_HUMIDITY = 3,
+    MEASUREMENT_PM25 = 4,
+    MEASUREMENT_NONE = 5
+};
+#define DISPLAY_SECONDARY_VALUES 3
+// In RTC memory: timer wakes do not load the preferences
+RTC_DATA_ATTR uint8_t displayMainValue = MEASUREMENT_AUTO;
+RTC_DATA_ATTR uint8_t displaySecondaryValues[DISPLAY_SECONDARY_VALUES] = {MEASUREMENT_AUTO, MEASUREMENT_AUTO, MEASUREMENT_AUTO};  // Left, center, right
 bool debugSensors = false;
 bool inMenu = false;
 volatile bool shouldWakeUpDisplay = false;
@@ -682,6 +696,7 @@ bool getCalibrationNotice(String &line1, String &line2, String &line3, bool coun
 /*********                                                                                   *********/
 /*****************************************************************************************************/
 #if defined SUPPORT_TFT
+#include "CO2_Gadget_Measurements.h"
 #include "CO2_Gadget_TFT.h"
 #endif
 

@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
+- **Choose what the TFT display shows**: the big value can be CO₂, temperature, humidity or PM2.5, and there are three places for secondary values (left, center and right). Set them in Preferences → Display; the main value is also in the menu of the device. The automatic setting keeps the screen as it was, and adds PM2.5 when there is a particle sensor. ([#335](https://github.com/melkati/CO2-Gadget/issues/335), `CO2_Gadget_Measurements.h`, `CO2_Gadget_TFT.h`)
 - **MQTT: result of the calibration** (#289): when a calibration ends, applied or not, the device publishes it once in `<root topic>/calibration/complete`, as JSON with the result, the reference value and, if it failed, the reason. In low power mode it is sent on the next wake that connects to the broker. (`CO2_Gadget_MQTT.h`, `CO2_Gadget.ino`, `CO2_Gadget_DeepSleep.h`)
 
 ### Changed

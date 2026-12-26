@@ -129,6 +129,8 @@ Content-Type: application/json
 ```
 Returns `200 OK` on success.
 
+On TFT displays, `dispMain`, `dispLeft`, `dispCenter` and `dispRight` choose the values on the screen: `0` automatic, `1` CO₂, `2` temperature, `3` humidity, `4` PM2.5, `5` none (not for `dispMain`).
+
 BTHome sensor selection is accepted as a partial JSON object `{"bthomeSensors": {"co2": true, "pm25": false}}` — only changed keys are applied.
 
 ### Save Thresholds (POST)

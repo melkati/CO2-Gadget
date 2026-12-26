@@ -340,6 +340,12 @@
                     <span class="pref-section-title">Display</span>
                 </div>
                 <div class="pref-section-body">
+                    <div id="displayValues" class="hidden">
+                        <div class="form-group flex-align-center"><label for="dispMain">Main Value:</label><select id="dispMain" name="dispMain"><option value="0">Automatic</option><option value="1">CO₂</option><option value="2">Temperature</option><option value="3">Humidity</option><option value="4">PM2.5</option></select></div>
+                        <div class="form-group flex-align-center"><label for="dispLeft">Left Value:</label><select id="dispLeft" name="dispLeft"><option value="0">Automatic</option><option value="1">CO₂</option><option value="2">Temperature</option><option value="3">Humidity</option><option value="4">PM2.5</option><option value="5">None</option></select></div>
+                        <div class="form-group flex-align-center"><label for="dispCenter">Center Value:</label><select id="dispCenter" name="dispCenter"><option value="0">Automatic</option><option value="1">CO₂</option><option value="2">Temperature</option><option value="3">Humidity</option><option value="4">PM2.5</option><option value="5">None</option></select></div>
+                        <div class="form-group flex-align-center"><label for="dispRight">Right Value:</label><select id="dispRight" name="dispRight"><option value="0">Automatic</option><option value="1">CO₂</option><option value="2">Temperature</option><option value="3">Humidity</option><option value="4">PM2.5</option><option value="5">None</option></select></div>
+                    </div>
                     <div class="form-group flex-align-center"><label for="showTemp">Show Temperature:</label><input type="checkbox" id="showTemp" name="showTemp" onchange="showTempHumBatt()"></div>
                     <div class="form-group flex-align-center"><label for="showHumidity">Show Humidity:</label><input type="checkbox" id="showHumidity" name="showHumidity" onchange="showTempHumBatt()"></div>
                     <div class="form-group flex-align-center"><label for="showBattery">Show Battery:</label><input type="checkbox" id="showBattery" name="showBattery" onchange="showTempHumBatt()"></div>

@@ -25,6 +25,7 @@ CO2_Gadget_BLE.h                      # BLE (Sensirion MyAmbience App)
 CO2_Gadget_BTHome.h                   # BTHome v2 BLE advertising, encoding and encryption
 CO2_Gadget_MQTT.h                     # MQTT client + Home Assistant Discovery
 CO2_Gadget_ESP-NOW.h                  # ESP-NOW communication
+CO2_Gadget_Measurements.h             # Which measurements the display shows
 CO2_Gadget_TFT.h                      # TFT display driver (TFT_eSPI)
 CO2_Gadget_OLED.h                     # OLED display driver (U8g2)
 CO2_Gadget_EINK.h                     # E-Ink display driver (GxEPD2)
@@ -164,5 +165,9 @@ Three independent display drivers, selected at compile time via feature flags:
 | `CO2_Gadget_TFT.h` | TFT_eSPI | TTGO_TDISPLAY, TDISPLAY_S3, esp32dev_ST7789_240x320 |
 | `CO2_Gadget_OLED.h` | U8g2 | esp32dev_OLED |
 | `CO2_Gadget_EINK.h` | GxEPD2 | All ttgo-t5/ttgo-t7 e-ink variants |
+
+On TFT displays, the values screen is a list of items (`ScreenItem`: what to draw and where) that `drawScreen()` draws on the display or, with the `canvas` parameter, on a sprite of the size of the screen. To move something, change `mainScreenItems` in `CO2_Gadget_TFT.h`.
+
+`CO2_Gadget_Measurements.h` decides which measurements are shown: a main value and up to three secondary ones (left, center and right), chosen by the user or automatic. It does not depend on the display type. OLED and e-ink displays do not use it yet.
 
 `GxEPD2Out.h` provides an ArduinoMenu-compatible output driver for e-ink displays with partial refresh support.

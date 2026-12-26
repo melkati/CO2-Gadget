@@ -5,6 +5,7 @@
 let supportBTHomeBLE = false;
 // [BTHOME-SENSEL] descriptor list + budget provided by the device for the sensor-selection UI.
 let bthomeSensorDescriptors = [];
+const displayValueIds = ["dispMain", "dispLeft", "dispCenter", "dispRight"];
 let bthomeBudgetMax = 24;
 
 function restoreBTHomeSensorSelection(descriptors, selection) {
@@ -180,6 +181,11 @@ function populateFormWithPreferences(preferences) {
     setFormValue("tToPubESPNow", preferences.tToPubESPNow);
     setFormValue("tKeepAlMQTT", preferences.tKeepAlMQTT);
     setFormValue("tKeepAlESPNow", preferences.tKeepAlESPNow);
+    // Only sent by boards whose display supports choosing the values
+    if (preferences.dispMain !== undefined) {
+        document.getElementById("displayValues").classList.remove("hidden");
+        displayValueIds.forEach(id => setFormValue(id, preferences[id]));
+    }
     setFormCheckbox("showTemp", preferences.showTemp);
     setFormCheckbox("showHumidity", preferences.showHumidity);
     setFormCheckbox("showBattery", preferences.showBattery);
@@ -671,6 +677,7 @@ function collectPreferencesData() {
         setValue("channelESPNow");
         setValue("boardIdESPNow");
         setValue("peerESPNowAddress");
+        if (!document.getElementById("displayValues").classList.contains("hidden")) displayValueIds.forEach(id => setValue(id));
         setValue("showTemp", 'checked');
         setValue("showHumidity", 'checked');
         setValue("showBattery", 'checked');
