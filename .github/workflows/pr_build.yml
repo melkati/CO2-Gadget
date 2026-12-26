@@ -1,0 +1,79 @@
+name: PR build
+
+# Compiles every pull request on one board of each kind: TFT, e-ink and ESP32-S3.
+# It only checks that the firmware builds and fits in its partition. It publishes nothing.
+#
+# Keep the `pull_request` trigger. `pull_request_target` would give the code of a
+# fork access to the repository secrets.
+
+on:
+  pull_request:
+    branches:
+      - development
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'datasheets/**'
+      - '.github/ISSUE_TEMPLATE/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-build-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build ${{ matrix.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        environment:
+          - TTGO_TDISPLAY
+          - ttgo-t5-EINKBOARDDEPG0213BN
+          - TDISPLAY_S3
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # Same paths and keys as release3_beta.yml, so its caches can be reused.
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            .pio/build
+          key: pio-${{ matrix.environment }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            pio-${{ matrix.environment }}-
+            pio-
+
+      - name: Install PlatformIO
+        run: pip install -U platformio
+
+      - name: Build firmware
+        run: |
+          set -o pipefail
+          pio run -e ${{ matrix.environment }} | tee build.log
+
+      - name: Report RAM and flash usage
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.environment }}"
+            echo '```'
+            grep -E '^(RAM|Flash):' build.log || echo "The build did not finish: see the log."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

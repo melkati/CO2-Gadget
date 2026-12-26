@@ -443,7 +443,7 @@ Everyone is welcome to contribute to CO2-Gadget, regardless of skill level or ba
 - Run clang-format (Google style) before committing
 - Keep PRs focused on a single feature or fix
 - Update [CHANGELOG.md](CHANGELOG.md) with your changes
-- For major changes, open an issue first to discuss
+- New features and redesigns need an issue agreed first; small fixes do not. See [docs/contributing.md](docs/contributing.md)
 
 ### AI-Assisted Contributions
 
