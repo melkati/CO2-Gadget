@@ -55,46 +55,71 @@ function getCO2Quality(value, orangeRange, redRange) {
 }
 
 /**
- * Updates the CO2 data on the web page.
- * 
- * @param {number} co2OrangeRange - The threshold value for the orange range.
- * @param {number} co2RedRange - The threshold value for the red range.
- * @returns {Promise<void>} - A promise that resolves when the CO2 data is updated.
+ * Quality label and color for a PM2.5 reading, with the same limits as the TFT display:
+ * WHO guideline for the 24-hour average (15) and interim target 3 (37.5).
+ * @param {number|null} value - PM2.5 in µg/m³, null without a recent reading.
+ * @returns {{text: string, color: string}}
  */
-function updateCO2Data(co2OrangeRange, co2RedRange) {
-    readCO2Data().then(co2Value => {
-        const valueEl = document.querySelector('#CO2Value');
-        if (valueEl) valueEl.textContent = co2Value ? co2Value.toFixed(0) : '--';  // 0: no valid reading
-
-        // Single source of truth: quality object drives BOTH gauge color and label
-        const qual = co2Value ? getCO2Quality(co2Value, co2OrangeRange, co2RedRange) :
-            { text: 'No sensor data', color: 'var(--q-bad)' };
-
-        // Update gauge stroke with the same color as the quality label
-        const gaugeEl = document.querySelector('#co2Circle');
-        if (gaugeEl) {
-            const totalLen = (typeof gaugeEl.getTotalLength === 'function') ? gaugeEl.getTotalLength() : 100;
-            const percentage = Math.max(0, Math.min(1, co2Value / 2000));
-            gaugeEl.style.stroke = qual.color;
-            gaugeEl.style.strokeDasharray = `${percentage * totalLen} ${totalLen}`;
-        }
-
-        const qualEl = document.querySelector('#co2QualityLabel');
-        if (qualEl) { qualEl.textContent = qual.text; qualEl.style.fill = qual.color; }
-
-        const timeEl = document.querySelector('#updateTime');
-        if (timeEl) { const d = new Date(); timeEl.textContent = `Updated ${d.toLocaleTimeString()}`; }
-    }).catch(error => {
-        console.error("Error:", error);
-    });
+function getPM25Quality(value) {
+    if (value === null) return { text: 'No sensor data', color: 'var(--q-bad)' };
+    if (value <= 15)    return { text: 'Good',     color: 'var(--good)' };
+    if (value <= 37)    return { text: 'Moderate', color: 'var(--q-poor)' };
+    return                     { text: 'Poor',     color: 'var(--bad)' };
 }
 
 /**
- * Updates the temperature data on the web page.
- * Reads the temperature data and updates the corresponding elements.
- * @returns {Promise<void>} A promise that resolves when the temperature data is updated.
+ * Reads all the sensor values with one request. The device leaves out what it does not measure, and
+ * sends null for a particle sensor without recent readings.
+ * @returns {Promise<{co2: ?number, temp: ?number, hum: ?number, pm1: ?number, pm25: ?number, pm4: ?number, pm10: ?number}>}
  */
-function updateTemperatureData() {
+function readLiveData() {
+    return fetchWithTimeout('/getLiveData', {}, 5000).then(response => {
+        if (response.status === 404) {  // Firmware older than the web files
+            return Promise.all([readCO2Data(), readTemperatureData(), readHumidityData()])
+                .then(([co2, temp, hum]) => ({ co2, temp: parseFloat(temp), hum: parseFloat(hum) }));
+        }
+        if (!response.ok) throw new Error('Response not OK: ' + response.status);
+        return response.json();
+    });
+}
+
+function setText(id, text) {
+    const element = document.getElementById(id);
+    if (element) element.textContent = text;
+}
+
+function setVisible(id, visible) {
+    const element = document.getElementById(id);
+    if (element) element.classList.toggle('hidden', !visible);
+}
+
+/**
+ * Updates the main gauge.
+ * @param {{label: string, unit: string, name: string}} measurement - What the gauge shows.
+ * @param {string} text - Value to show.
+ * @param {{text: string, color: string}} quality - Label and color, the same for the gauge.
+ * @param {number} fraction - Part of the gauge to fill, from 0 to 1.
+ */
+function updateMainGauge(measurement, text, quality, fraction) {
+    setText('mainLabel', measurement.label);
+    setText('mainUnit', measurement.unit);
+    const gauge = document.querySelector('#mainGauge');
+    if (gauge) gauge.setAttribute('aria-label', `${measurement.name} gauge`);
+    setText('CO2Value', text);
+    updateStroke(fraction, 'co2Circle', [{ min: 0, max: Infinity, color: quality.color }], 1);
+    const qualEl = document.querySelector('#co2QualityLabel');
+    if (qualEl) { qualEl.textContent = quality.text; qualEl.style.fill = quality.color; }
+}
+
+/** Updates the main gauge with the CO2 value and the thresholds of the preferences. */
+function updateCO2(co2, co2OrangeRange, co2RedRange) {
+    const quality = co2 ? getCO2Quality(co2, co2OrangeRange, co2RedRange) :
+        { text: 'No sensor data', color: 'var(--q-bad)' };
+    updateMainGauge({ label: 'Carbon Dioxide', unit: 'ppm CO₂', name: 'CO₂' }, co2 ? co2.toFixed(0) : '--', quality, co2 / 2000);  // 0: no valid reading
+}
+
+/** Updates the temperature and humidity cards. Without sensor data the device sends 0 for both. */
+function updateClimate(temp, hum) {
     const tempColorRanges = [
         { min: -Infinity, max: 18.5, color: 'var(--accent)' },
         { min: 18.5, max: 22.5, color: '#00CFCF' },
@@ -102,26 +127,6 @@ function updateTemperatureData() {
         { min: 25.5, max: 30.5, color: 'var(--caution)' },
         { min: 30.5, max: Infinity, color: 'var(--bad)' }
     ];
-
-    readTemperatureData().then(temperatureValue => {
-        const val = parseFloat(temperatureValue);
-        const el = document.querySelector('#TempValue');
-        if (el) el.textContent = temperatureValue;
-        // Arc spans 10°C–50°C; expand labels if reading goes out of range
-        updateStrokeRange(val, 'tempCircle', tempColorRanges, 10, 50);
-        hideMissingValues();
-    }).catch(error => {
-        console.error("Error:", error);
-    });
-}
-
-/**
- * Updates the humidity data on the web page.
- * Reads the humidity data, updates the corresponding HTML element,
- * and updates the stroke of a circle based on the humidity value.
- * @returns {void}
- */
-function updateHumidityData() {
     const humidityColorRanges = [
         { min: 0,  max: 30,  color: 'var(--bad)' },
         { min: 30, max: 40,  color: 'var(--caution)' },
@@ -129,34 +134,41 @@ function updateHumidityData() {
         { min: 60, max: 70,  color: 'var(--caution)' },
         { min: 70, max: 100, color: 'var(--accent)' }
     ];
+    const noData = !temp && !hum;
+    setText('TempValue', noData ? '--' : temp.toFixed(1));
+    setText('HumValue', noData ? '--' : hum.toFixed(0));
+    updateStrokeRange(temp, 'tempCircle', tempColorRanges, 10, 50);  // Arc spans 10°C–50°C
+    updateStroke(hum, 'humiCircle', humidityColorRanges, 100);
+}
 
-    readHumidityData().then(humidityValue => {
-        const el = document.querySelector('#HumValue');
-        if (el) el.textContent = humidityValue;
-        updateStroke(humidityValue, 'humiCircle', humidityColorRanges, 100);
-        hideMissingValues();
-    }).catch(error => {
-        console.error("Error:", error);
-    });
+/** Updates the particles card and, without a CO2 sensor, the main gauge with PM2.5. */
+function updateParticles(data, isMain) {
+    for (const key of ['pm1', 'pm25', 'pm4', 'pm10']) {
+        setVisible(key + 'Item', data[key] !== undefined && !(isMain && key === 'pm25'));
+        setText(key + 'Value', data[key] ?? '--');
+    }
+    const quality = getPM25Quality(data.pm25);
+    const pm25El = document.querySelector('#pm25Value');
+    if (pm25El) pm25El.style.color = data.pm25 === null ? '' : quality.color;
+    if (!isMain) return;
+    updateMainGauge({ label: 'Particles PM2.5', unit: 'µg/m³ PM2.5', name: 'PM2.5' }, data.pm25 ?? '--', quality, data.pm25 / 75);
 }
 
 function updateCharts(preferences) {
-    const { co2OrangeRange, co2RedRange } = preferences;
-
-    updateCO2Data(co2OrangeRange, co2RedRange);
-    updateTemperatureData();
-    updateHumidityData();
-}
-
-/**
- * Without sensor data the device reports 0 for everything. Shows it as "--". A 0 in only one of them
- * is a real value, or a sensor that does not measure it.
- */
-function hideMissingValues() {
-    const tempEl = document.querySelector('#TempValue');
-    const humEl = document.querySelector('#HumValue');
-    if (!tempEl || !humEl || parseFloat(tempEl.textContent) !== 0 || parseFloat(humEl.textContent) !== 0) return;
-    tempEl.textContent = humEl.textContent = '--';
+    readLiveData().then(data => {
+        const hasCO2 = data.co2 !== undefined;
+        const hasClimate = data.temp !== undefined;
+        const hasParticles = data.pm25 !== undefined;
+        setVisible('tempCard', hasClimate);
+        setVisible('humCard', hasClimate);
+        setVisible('particlesCard', hasParticles);
+        if (hasCO2) updateCO2(data.co2, preferences.co2OrangeRange, preferences.co2RedRange);
+        if (hasClimate) updateClimate(data.temp, data.hum);
+        if (hasParticles) updateParticles(data, !hasCO2);
+        setText('updateTime', `Updated ${new Date().toLocaleTimeString()}`);
+    }).catch(error => {
+        console.error("Error:", error);
+    });
 }
 
 document.addEventListener('DOMContentLoaded', function () {

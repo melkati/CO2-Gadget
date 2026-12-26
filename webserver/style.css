@@ -700,6 +700,21 @@ h4 { font-size: 0.95rem; }
   color: var(--text-2);
 }
 
+/* Particle values, side by side in a full width card */
+.particles-card { grid-column: 1 / -1; }
+.particles-unit { text-transform: none; }  /* An uppercase µ reads as "MG" */
+.particles-values {
+  display: flex;
+  justify-content: space-evenly;
+  width: 100%;
+}
+.particles-values > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
 /* Inline value + unit row */
 .metric-value-unit {
   display: flex;
