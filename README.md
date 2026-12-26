@@ -200,7 +200,7 @@ Sensor support is provided by [CanAirIO sensorlib](https://github.com/kike-canar
 
 #### Particulate Matter (PM) Sensors
 
-PM sensors on the I²C bus are auto-detected via CanAirIO, whichever CO₂ sensor is selected. PM1.0, PM2.5, PM4.0 and PM10 are published via MQTT with Home Assistant Discovery, and PM2.5/PM10 (optionally PM1.0/PM4.0) via [BTHome](docs/BTHome.md). They are not shown on the display or in the web UI yet.
+PM sensors on the I²C bus are auto-detected via CanAirIO, whichever CO₂ sensor is selected. PM1.0, PM2.5, PM4.0 and PM10 are published via MQTT with Home Assistant Discovery, and PM2.5/PM10 (optionally PM1.0/PM4.0) via [BTHome](docs/BTHome.md). TFT displays can show PM2.5; the web UI, OLED and e-ink displays do not show it yet. In low power mode, particles are not measured and the fan of the SPS30 and SEN5x is stopped.
 
 UART PM sensors are not supported yet: auto-detection only scans the I²C bus, and the UART is used by the selected UART CO₂ sensor. Support, with manual selection, is planned.
 
@@ -208,7 +208,7 @@ UART PM sensors are not supported yet: auto-detection only scans the I²C bus, a
 |---|---|---|---|
 | Sensirion SPS30 | I²C | Auto | ✅ STABLE |
 | Panasonic SN-GCJA5 | I²C | Auto | ✅ STABLE |
-| Sensirion SEN5x (SEN50/54/55) | I²C | Auto | ⚠️ Untested; PM10 reports the PM4.0 value (library bug) |
+| Sensirion SEN5x (SEN50/54/55) | I²C | Auto | ⚠️ Not tested on hardware |
 | Sensirion SPS30 | UART | — | 🚧 Planned |
 | Panasonic SN-GCJA5 | UART | — | 🚧 Planned |
 | Plantower models (PMS x003) | UART | — | 🚧 Planned |

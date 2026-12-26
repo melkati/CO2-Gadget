@@ -975,7 +975,7 @@ uint16_t getMeasurementColor(uint8_t measurement) {
         case MEASUREMENT_HUMIDITY:
             return getHumidityColor(hum);
         case MEASUREMENT_PM25:
-            return getPM25Color(pm25);
+            return areParticlesValid() ? getPM25Color(pm25) : TFT_WHITE;
         default:
             return TFT_WHITE;
     }
@@ -1016,7 +1016,8 @@ void showSecondaryValue(TFT_eSprite *canvas, uint8_t measurement, int32_t posX, 
             icon = iconHumidity;
             break;
         case MEASUREMENT_PM25:
-            text = "PM " + getMeasurementText(measurement);
+            text = getMeasurementText(measurement);
+            text = "PM " + (text.length() ? text : String("--"));
             break;
         default:
             return;
@@ -1040,6 +1041,7 @@ void showMainValue(TFT_eSprite *canvas, uint8_t measurement, int32_t posX, int32
     static uint16_t shownColor;
     String text = getMeasurementText(measurement);
     uint16_t color = getMeasurementColor(measurement);
+    if ((text.length() == 0) && (measurement == MEASUREMENT_PM25)) text = "--";  // The particle sensor stopped
     if (text.length() == 0) return;
     if (!forceRedraw && (text == shownText) && (color == shownColor)) return;
 

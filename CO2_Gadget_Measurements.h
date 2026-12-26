@@ -32,7 +32,7 @@ String getMeasurementText(uint8_t measurement) {
         case MEASUREMENT_HUMIDITY:
             return noClimate ? String() : String((int)lroundf(hum));  // String(hum, 0) adds a space before a single digit
         case MEASUREMENT_PM25:
-            return String(pm25);
+            return areParticlesValid() ? String(pm25) : String();
         default:
             return String();
     }
