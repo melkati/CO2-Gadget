@@ -130,7 +130,7 @@ Key points:
 - You are responsible for every line of code you submit, regardless of how it was generated
 - PRs that appear to be unverified AI output will be closed without review
 - Disclosure in the PR description is appreciated but not required
-- AI code review on other people's PRs is not permitted
+- You may use AI to help you review a PR, but check every comment before you post it. Only the maintainer turns on automatic review bots
 
 ## Stable Releases
 

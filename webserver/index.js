@@ -74,7 +74,8 @@ function getPM25Quality(value) {
  */
 function readLiveData() {
     return fetchWithTimeout('/getLiveData', {}, 5000).then(response => {
-        if (response.status === 404) {  // Firmware older than the web files
+        // Firmware older than the web files: it answers 400, not 404, to unknown URLs
+        if (response.status === 400 || response.status === 404) {
             return Promise.all([readCO2Data(), readTemperatureData(), readHumidityData()])
                 .then(([co2, temp, hum]) => ({ co2, temp: parseFloat(temp), hum: parseFloat(hum) }));
         }
