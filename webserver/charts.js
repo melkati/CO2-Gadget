@@ -30,11 +30,11 @@ function downloadText(filename, content) {
  * convertible directamente a wall-clock.
  *
  * Estrategia correcta:
- *   - El punto con índice `data.end` (el más reciente) fue añadido al buffer
- *     aproximadamente en el momento en que se recibió esta respuesta HTTP.
- *   - Asumimos: wall_time(data.end) ≈ Date.now()
+ *   - data.age son los ms que han pasado desde el final del intervalo del punto
+ *     más reciente (índice `data.end`). El firmware anterior no lo envía: 0.
+ *   - wall_time(data.end) = Date.now() - data.age
  *   - Cada punto anterior está un intervalDuration antes:
- *     wall_time(i) = Date.now() + (i - data.end) * intervalDuration
+ *     wall_time(i) = wall_time(data.end) + (i - data.end) * intervalDuration
  *
  * Si el usuario ha configurado una zona horaria distinta a la del navegador en
  * las preferencias, aplicamos el desplazamiento extra (tzExtraMs) para que
@@ -50,9 +50,8 @@ function buildPoints(data, pm25) {
     const interval = data.intervalDuration;  // ms entre puntos consecutivos
     const end = data.end;                     // índice del punto más reciente
 
-    // El punto más reciente fue añadido aproximadamente cuando se recibió la respuesta.
     // Highcharts con useUTC:false ya aplica la zona horaria del navegador al mostrar.
-    const newestTs = Date.now();
+    const newestTs = Date.now() - (data.age || 0);
 
     // 0: minuto sin lecturas del sensor. Con null la gráfica deja un hueco.
     // PM2.5 tiene los mismos puntos que el CO2 y se empareja desde el final: 0 es un valor válido

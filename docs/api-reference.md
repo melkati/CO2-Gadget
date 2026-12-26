@@ -239,12 +239,15 @@ the broker, so "Send Data via MQTT on Wakeup" and "Connect to WiFi Every (Cycles
 Answer of `/circularBufferData`:
 
 ```json
-{"start":0,"end":2,"lastTimestamp":61000,"intervalDuration":60000,"measurements":["co2","pm25"],"data":[812,0,820]}
+{"start":0,"end":2,"lastTimestamp":60000,"intervalDuration":60000,"age":12500,"measurements":["co2","pm25"],"data":[812,0,820]}
 ```
 
 - `data`: averages of each interval (`intervalDuration`, in ms). The last one is the most recent.
+- `age`: ms since the end of the interval of the most recent value. Each value before it is exactly one `intervalDuration` older.
+- `lastTimestamp`: end of the interval of the first value, in ms since the device started.
 - `measurements`: what has history. There is no `pm25` until a particle sensor gives a reading, and no `co2` on a device with only a particle sensor.
-- An interval without readings is `0` in CO₂ and `null` in PM2.5, where 0 is a valid value.
+- When the readings are further apart than the interval, the last value is repeated until the next reading.
+- An interval without sensor data is `0` in CO₂ and `null` in PM2.5, where 0 is a valid value.
 - PM2.5 has the same intervals as CO₂. The history is in RAM: 24 hours by default, lost on a restart and in low power mode.
 
 ---
