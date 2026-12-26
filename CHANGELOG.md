@@ -16,6 +16,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Screenshots only on boards where they come out right**: the new build flag `SUPPORT_SCREENSHOT` enables the `/screenshot` page and its endpoints. It is on for the TTGO T-Display boards and off for the T-Display-S3, whose captures had garbage and wrong colours, and for `esp32dev_ST7789_240x320`, not tested yet. Boards without it save some flash. (`platformio.ini`, `CO2_Gadget_TFT.h`, `CO2_Gadget_WIFI.h`)
 
 ### Fixed
+- **Low power mode: the display went off as soon as it was drawn**: on TFT and OLED displays, "Momentary Display on Wakeup" did not keep the values on for 3 seconds, because the counter of cycles was reloaded before checking it. With the option off, TFT displays no longer flash on a wake. (`CO2_Gadget_DeepSleep.h`)
 - **Preferences: the low power notice opened the Bluetooth guide**: its documentation link now opens the low power guide. (`webserver/preferences.html`)
 - **Screenshot: an incomplete image could be given as good**: any file larger than 0 bytes was accepted, so a capture cut short by a full filesystem was offered as valid. It now needs enough free space to start and the exact size at the end, and reports the error otherwise; `/screenshot.bmp` answers 404 unless there is a finished capture. The image also stayed on the device after downloading it (65 to 154 KB of a 300 KB partition on most boards); the screenshot page now keeps it in the browser and deletes it from the device. (`CO2_Gadget_TFT.h`, `CO2_Gadget_WIFI.h`, `webserver/screenshot.html`)
 

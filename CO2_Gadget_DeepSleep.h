@@ -1240,32 +1240,26 @@ void handleDisplayReverseOnWake() {
 
 void handleDisplayRedrawOnWake() {
 #if defined(SUPPORT_TFT) || defined(SUPPORT_OLED) || defined(SUPPORT_EINK)
-    if (deepSleepData.cyclesLeftToRedrawDisplay == 0) {
+    if (deepSleepData.cyclesLeftToRedrawDisplay != 0) return;
+    const bool keepOn = deepSleepData.displayOnWake && (deepSleepData.redrawDisplayEveryCycles > 0);
+    deepSleepData.cyclesLeftToRedrawDisplay = deepSleepData.redrawDisplayEveryCycles;
+#ifdef SUPPORT_TFT
+    if (!keepOn) return;  // The backlight is off during the sleep: it would only be a flash
+#endif
 #ifdef DEEP_SLEEP_DEBUG
-        Serial.println("-->[DEEP] Updating display");
+    Serial.println("-->[DEEP] Updating display");
 #endif
-        initDisplay(true);
-        displayShowValues(true);
-        if (deepSleepData.redrawDisplayEveryCycles > 0) {
-            deepSleepData.cyclesLeftToRedrawDisplay = deepSleepData.redrawDisplayEveryCycles;
-        }
-    }
-#endif
-}
-
-void handleDisplayOnWake() {
+    initDisplay(true);
+    displayShowValues(true);
 #if defined(SUPPORT_TFT) || defined(SUPPORT_OLED)
-    if (deepSleepData.displayOnWake && deepSleepData.cyclesLeftToRedrawDisplay == 0 && deepSleepData.redrawDisplayEveryCycles > 0) {
+    if (keepOn) {
 #ifdef DEEP_SLEEP_DEBUG
         Serial.println("-->[DEEP] Displaying values momentarily for " + String(deepSleepData.timeToDisplayOnWake) + " seconds");
 #endif
-        initDisplay(true);
-        displayShowValues(true);
-        deepSleepData.cyclesLeftToRedrawDisplay = deepSleepData.redrawDisplayEveryCycles;
-        esp_sleep_enable_timer_wakeup(deepSleepData.timeToDisplayOnWake * 1000000);
         Serial.flush();
         delay(deepSleepData.timeToDisplayOnWake * 1000);
     }
+#endif
 #endif
 }
 
@@ -1334,7 +1328,6 @@ void handleLowPowerModeOnWake() {
 #endif
     if (redraw) {  // If not, a redraw that is due waits for the next wake
         handleDisplayRedrawOnWake();
-        handleDisplayOnWake();
     }
     handleWiFiConnectionOnWake();
 #ifdef DEEP_SLEEP_DEBUG
