@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- **Choose what the TFT display shows**: the big value can be CO₂, temperature, humidity or PM2.5, and there are three places for secondary values (left, center and right). Set them in Preferences → Display; the main value is also in the menu of the device. The automatic setting keeps the screen as it was, and adds PM2.5 when there is a particle sensor. ([#335](https://github.com/melkati/CO2-Gadget/issues/335), `CO2_Gadget_Measurements.h`, `CO2_Gadget_TFT.h`)
+
 ### Changed
 - **Screenshots only on boards where they come out right**: the new build flag `SUPPORT_SCREENSHOT` enables the `/screenshot` page and its endpoints. It is on for the TTGO T-Display boards and off for the T-Display-S3, whose captures had garbage and wrong colours, and for `esp32dev_ST7789_240x320`, not tested yet. Boards without it save some flash. (`platformio.ini`, `CO2_Gadget_TFT.h`, `CO2_Gadget_WIFI.h`)
 

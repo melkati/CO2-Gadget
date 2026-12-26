@@ -82,147 +82,62 @@ uint16_t displayHeight;
 TFT_eSPI tft = TFT_eSPI(TFT_WIDTH, TFT_HEIGHT);  // Invoke library, pins defined in platformio.ini
 TFT_eSprite spr = TFT_eSprite(&tft);             // Sprite object "spr" with pointer to "tft" object
 
-// Define a structure for the locations of elements
-struct ElementLocations {
-    int32_t co2X;
-    int32_t co2Y;
-    u_int16_t co2FontDigitsHeight;
-    u_int16_t pixelsToBaseline;
-    int32_t co2UnitsX;
-    int32_t co2UnitsY;
-    int32_t tempX;
-    int32_t tempY;
-    int32_t humidityX;
-    int32_t humidityY;
-    int32_t batteryIconX;
-    int32_t batteryIconY;
-    int32_t batteryVoltageX;
-    int32_t batteryVoltageY;
-    int32_t wifiIconX;
-    int32_t wifiIconY;
-    int32_t mqttIconX;
-    int32_t mqttIconY;
-    int32_t bleIconX;
-    int32_t bleIconY;
-    int32_t bthomeIconX;
-    int32_t bthomeIconY;
-    int32_t espNowIconX;
-    int32_t espNowIconY;
+// A screen is a list of items. Each item says what to draw and where
+enum ScreenItemType : uint8_t {
+    ITEM_MAIN_VALUE,       // x, y: right end and bottom of the digits
+    ITEM_MAIN_UNITS,       // x, y: top left corner
+    ITEM_SECONDARY_LEFT,   // x, y: top left corner
+    ITEM_SECONDARY_CENTER,  // y: top. Centered in the space between left and right
+    ITEM_SECONDARY_RIGHT,  // x, y: top right corner
+    ITEM_BATTERY_ICON,     // x, y: top left corner
+    ITEM_BATTERY_VOLTAGE,  // x, y: top left corner
+    ITEM_STATUS_ICONS      // x, y: top left corner of the strip
 };
 
-// Define an instance of the structure for the chosen resolution
-ElementLocations elementPosition;
+struct ScreenItem {
+    ScreenItemType type;
+    int16_t x;
+    int16_t y;
+};
 
-// Function to set element locations based on screen resolution
-void setElementLocations() {
-    if (displayWidth == 240 && displayHeight == 135) {  // TTGO T-Display and similar
-        elementPosition.co2X = displayWidth - 32;
-        elementPosition.co2Y = displayHeight - 33;
-        elementPosition.co2FontDigitsHeight = 70;  // Digits (0..9) height for the font used (not the same as whole font height)
-        elementPosition.pixelsToBaseline = 18;     // Pixels bellow baseline (p.ej "y" in "y" or "g" in "g" they draw bellow the baseline))
-        elementPosition.co2UnitsX = displayWidth - 33;
-        elementPosition.co2UnitsY = displayHeight - 50;
-        elementPosition.tempX = 1;
-        elementPosition.tempY = displayHeight - 25;
-        elementPosition.humidityX = displayWidth - 60;
-        elementPosition.humidityY = displayHeight - 25;
-        elementPosition.batteryIconX = displayWidth - 34;
-        elementPosition.batteryIconY = 2;
-        elementPosition.batteryVoltageX = displayWidth - 92;
-        elementPosition.batteryVoltageY = 2;
-        elementPosition.bleIconX = 2;
-        elementPosition.bleIconY = 2;
-#ifdef SUPPORT_BTHOME_BLE
-        elementPosition.bthomeIconX = 26;
-        elementPosition.bthomeIconY = 2;
-        elementPosition.wifiIconX = 50;
-        elementPosition.wifiIconY = 2;
-        elementPosition.mqttIconX = 74;
-        elementPosition.mqttIconY = 2;
-        elementPosition.espNowIconX = 98;
-        elementPosition.espNowIconY = 1;
-#else
-        elementPosition.wifiIconX = 26;
-        elementPosition.wifiIconY = 2;
-        elementPosition.mqttIconX = 50;
-        elementPosition.mqttIconY = 2;
-        elementPosition.espNowIconX = 74;
-        elementPosition.espNowIconY = 1;
-#endif
-    }
+struct ScreenTemplate {
+    const ScreenItem *items;
+    uint8_t itemCount;
+};
 
-    if (displayWidth == 320 && displayHeight == 170) {  // T-Display-S3 and similar
-        elementPosition.co2X = displayWidth - 33;
-        elementPosition.co2Y = displayHeight - 33;
-        elementPosition.co2FontDigitsHeight = 100;
-        elementPosition.pixelsToBaseline = 20;
-        elementPosition.co2UnitsX = displayWidth - 33;
-        elementPosition.co2UnitsY = displayHeight - 50;
-        elementPosition.tempX = 1;
-        elementPosition.tempY = displayHeight - 25;
-        elementPosition.humidityX = displayWidth - 60;
-        elementPosition.humidityY = displayHeight - 25;
-        elementPosition.batteryIconX = displayWidth - 34;
-        elementPosition.batteryIconY = 2;
-        elementPosition.batteryVoltageX = displayWidth - 92;
-        elementPosition.batteryVoltageY = 2;
-        elementPosition.bleIconX = 2;
-        elementPosition.bleIconY = 2;
-#ifdef SUPPORT_BTHOME_BLE
-        elementPosition.bthomeIconX = 26;
-        elementPosition.bthomeIconY = 2;
-        elementPosition.wifiIconX = 50;
-        elementPosition.wifiIconY = 2;
-        elementPosition.mqttIconX = 74;
-        elementPosition.mqttIconY = 2;
-        elementPosition.espNowIconX = 98;
-        elementPosition.espNowIconY = 2;
-#else
-        elementPosition.wifiIconX = 26;
-        elementPosition.wifiIconY = 2;
-        elementPosition.mqttIconX = 50;
-        elementPosition.mqttIconY = 2;
-        elementPosition.espNowIconX = 74;
-        elementPosition.espNowIconY = 2;
-#endif
-    }
+// Displays are used in landscape
+#define SCREEN_W TFT_HEIGHT
+#define SCREEN_H TFT_WIDTH
 
-    if (displayWidth == 320 && displayHeight == 240) {  // ST7789_240x320 and similar
-        elementPosition.co2X = displayWidth - 33;
-        elementPosition.co2Y = displayHeight - 108;
-        elementPosition.co2FontDigitsHeight = 100;
-        elementPosition.pixelsToBaseline = 20;
-        elementPosition.co2UnitsX = displayWidth - 33;
-        elementPosition.co2UnitsY = displayHeight - 130;
-        elementPosition.tempX = 1;
-        elementPosition.tempY = displayHeight - 25;
-        elementPosition.humidityX = displayWidth - 60;
-        elementPosition.humidityY = displayHeight - 25;
-        elementPosition.batteryIconX = displayWidth - 34;
-        elementPosition.batteryIconY = 2;
-        elementPosition.batteryVoltageX = displayWidth - 92;
-        elementPosition.batteryVoltageY = 2;
-        elementPosition.bleIconX = 2;
-        elementPosition.bleIconY = 2;
-#ifdef SUPPORT_BTHOME_BLE
-        elementPosition.bthomeIconX = 26;
-        elementPosition.bthomeIconY = 2;
-        elementPosition.wifiIconX = 50;
-        elementPosition.wifiIconY = 2;
-        elementPosition.mqttIconX = 74;
-        elementPosition.mqttIconY = 2;
-        elementPosition.espNowIconX = 98;
-        elementPosition.espNowIconY = 2;
+// Pixels of the big font below the baseline, not used by the digits
+#if TFT_WIDTH == 135
+#define BIG_FONT_BELOW_BASELINE 18
+#define MAIN_VALUE_X (SCREEN_W - 32)
 #else
-        elementPosition.wifiIconX = 26;
-        elementPosition.wifiIconY = 2;
-        elementPosition.mqttIconX = 50;
-        elementPosition.mqttIconY = 2;
-        elementPosition.espNowIconX = 74;
-        elementPosition.espNowIconY = 2;
+#define BIG_FONT_BELOW_BASELINE 20
+#define MAIN_VALUE_X (SCREEN_W - 33)
 #endif
-    }
-}
+
+// The 320x240 display is taller: the main value goes near the middle
+#if TFT_WIDTH == 240
+#define MAIN_VALUE_Y (SCREEN_H - 108)
+#define MAIN_UNITS_Y (SCREEN_H - 130)
+#else
+#define MAIN_VALUE_Y (SCREEN_H - 33)
+#define MAIN_UNITS_Y (SCREEN_H - 50)
+#endif
+
+const ScreenItem mainScreenItems[] = {
+    {ITEM_MAIN_VALUE, MAIN_VALUE_X, MAIN_VALUE_Y},
+    {ITEM_MAIN_UNITS, SCREEN_W - 33, MAIN_UNITS_Y},
+    {ITEM_SECONDARY_LEFT, 1, SCREEN_H - 25},
+    {ITEM_SECONDARY_CENTER, 0, SCREEN_H - 25},
+    {ITEM_SECONDARY_RIGHT, SCREEN_W, SCREEN_H - 25},
+    {ITEM_BATTERY_ICON, SCREEN_W - 34, 2},
+    {ITEM_BATTERY_VOLTAGE, SCREEN_W - 92, 2},
+    {ITEM_STATUS_ICONS, 0, 0}};
+
+const ScreenTemplate mainScreen = {mainScreenItems, sizeof(mainScreenItems) / sizeof(mainScreenItems[0])};
 
 #ifdef SUPPORT_SCREENSHOT
 // Save display content as BMP file in SPIFFS (/screenshot.bmp)
@@ -670,7 +585,6 @@ void initDisplay(bool fastMode = false) {
 #endif
     tft.init();
     setDisplayReverse(displayReverse);
-    setElementLocations();
     tft.setTextSize(2);
     if (!fastMode) {
         initBacklight();
@@ -760,18 +674,54 @@ uint16_t getBatteryColor(float batteryVoltage) {
     return color;
 }
 
-void showBatteryVoltage(int32_t posX, int32_t posY, bool forceRedraw) {
-    if ((!displayShowBatteryVoltage) || (!displayShowBattery) || (batteryVoltage < 1)) return;
-    String batteryVoltageString = " " + String(batteryVoltage, 1) + "V ";
-    tft.setTextDatum(TL_DATUM);
-    tft.setCursor(posX, posY);
-    spr.loadFont(SMALL_FONT);
-    spr.setTextColor(getBatteryColor(batteryVoltage), TFT_BLACK);
-    spr.printToSprite(batteryVoltageString);  // Space padding helps over-write old numbers
-    spr.unloadFont();
+// Everything is drawn in the small sprite "spr" and then copied with this function to its place:
+// the display, or a sprite with the whole screen when canvas is not null.
+void pushToCanvas(TFT_eSprite *canvas, int32_t posX, int32_t posY) {
+    if (canvas == nullptr) {
+        spr.pushSprite(posX, posY);
+    } else {
+        spr.pushToSprite(canvas, posX, posY);
+    }
+    spr.deleteSprite();
 }
 
-void showBatteryIcon(int32_t posX, int32_t posY, bool forceRedraw) {  // For TTGO T-Display posX=tft.width() - 32, posY=4
+void clearCanvas(TFT_eSprite *canvas, int32_t posX, int32_t posY, int32_t width, int32_t height) {
+    if ((width <= 0) || (height <= 0)) return;
+    if (canvas == nullptr) {
+        tft.fillRect(posX, posY, width, height, TFT_BLACK);
+    } else {
+        canvas->fillRect(posX, posY, width, height, TFT_BLACK);
+    }
+}
+
+// Returns the position where the text ends
+int32_t drawCanvasText(TFT_eSprite *canvas, const uint8_t *font, const String &text, uint16_t color, int32_t posX, int32_t posY) {
+    spr.loadFont(font);
+    // The first letter is drawn without its left margin
+    uint16_t glyph = 0;
+    if (spr.getUnicodeIndex(text[0], &glyph)) {
+        clearCanvas(canvas, posX, posY, spr.gdX[glyph], spr.fontHeight());
+        posX += spr.gdX[glyph];
+    }
+    int32_t width = spr.textWidth(text);
+    if (spr.createSprite(width, spr.fontHeight()) != nullptr) {
+        spr.fillSprite(TFT_BLACK);
+        spr.setTextColor(color, TFT_BLACK);
+        spr.setCursor(0, 0);
+        spr.printToSprite(text);
+        pushToCanvas(canvas, posX, posY);
+    }
+    spr.unloadFont();
+    return posX + width;
+}
+
+void showBatteryVoltage(TFT_eSprite *canvas, int32_t posX, int32_t posY) {
+    if ((!displayShowBatteryVoltage) || (!displayShowBattery) || (batteryVoltage < 1)) return;
+    // Space padding helps over-write old numbers
+    drawCanvasText(canvas, SMALL_FONT, " " + String(batteryVoltage, 1) + "V ", getBatteryColor(batteryVoltage), posX, posY);
+}
+
+void showBatteryIcon(TFT_eSprite *canvas, int32_t posX, int32_t posY) {
     uint16_t color;
     if ((!displayShowBattery) || (batteryVoltage < 1)) return;
 
@@ -809,8 +759,7 @@ void showBatteryIcon(int32_t posX, int32_t posY, bool forceRedraw) {  // For TTG
         if (batteryLevel > 80) spr.fillRect(25, upperLine + 2, 4, 10, color);
     }
 
-    spr.pushSprite(posX, posY);
-    spr.deleteSprite();
+    pushToCanvas(canvas, posX, posY);
 }
 
 // -----------------------------------------------------------------------------
@@ -818,7 +767,7 @@ void showBatteryIcon(int32_t posX, int32_t posY, bool forceRedraw) {  // For TTG
 //
 // The icons are drawn through a template "Canvas" so the exact same drawing
 // code can target either the physical TFT (tft) or an off-screen sprite (spr).
-// displayShowValues() renders the whole strip into a sprite and pushes it in a
+// The screen renders the whole strip into a sprite and pushes it in a
 // single operation (see drawStatusIconStrip()), which avoids the black flash /
 // flicker caused by clearing the strip directly on the panel before redrawing.
 // -----------------------------------------------------------------------------
@@ -948,32 +897,28 @@ void showEspNowIconOn(Canvas &canvas, int32_t posX, int32_t posY) {
 
 // Render the whole left status-icon strip into a sprite and push it in one go.
 // Atomic update => no black flash and no icons "popping in" one by one.
-void drawStatusIconStrip() {
-    int32_t stripWidth = elementPosition.espNowIconX + 22;
-    int32_t stripHeight = 22;
-    if (stripWidth <= 0 || stripHeight <= 0) return;
-
-    if (spr.createSprite(stripWidth, stripHeight) == nullptr) {
+void drawStatusIconStrip(TFT_eSprite *canvas, int32_t posX, int32_t posY) {
+    const int32_t iconStep = 24;
+#ifdef SUPPORT_BTHOME_BLE
+    const uint8_t iconCount = 5;
+#else
+    const uint8_t iconCount = 4;
+#endif
+    if (spr.createSprite(iconCount * iconStep, 22) == nullptr) {
         // Not enough RAM for the strip buffer: skip this refresh instead of
         // falling back to the flickering clear-and-redraw path.
         return;
     }
     spr.fillSprite(TFT_BLACK);
-    showWiFiIconOn(spr, elementPosition.wifiIconX, elementPosition.wifiIconY);
-    showMQTTIconOn(spr, elementPosition.mqttIconX, elementPosition.mqttIconY);
-    showBLEIconOn(spr, elementPosition.bleIconX, elementPosition.bleIconY);
+    int32_t iconX = 2;
+    showBLEIconOn(spr, iconX, 2);
 #ifdef SUPPORT_BTHOME_BLE
-    showBTHomeIconOn(spr, elementPosition.bthomeIconX, elementPosition.bthomeIconY);
+    showBTHomeIconOn(spr, iconX += iconStep, 2);
 #endif
-    showEspNowIconOn(spr, elementPosition.espNowIconX, elementPosition.espNowIconY);
-    spr.pushSprite(0, 0);
-    spr.deleteSprite();
-}
-
-void showTemperatureIcon(int32_t posX, int32_t posY, bool forceRedraw) {
-    if (!displayShowTemperature) return;
-    tft.setSwapBytes(true);
-    tft.pushImage(posX, posY, 16, 16, iconTemperature);
+    showWiFiIconOn(spr, iconX += iconStep, 2);
+    showMQTTIconOn(spr, iconX += iconStep, 2);
+    showEspNowIconOn(spr, iconX += iconStep, (SCREEN_H == 135) ? 1 : 2);
+    pushToCanvas(canvas, posX, posY);
 }
 
 uint16_t getTemperatureColor(float temp) {
@@ -986,24 +931,6 @@ uint16_t getTemperatureColor(float temp) {
         color = TFT_SKYBLUE;
     }
     return color;
-}
-
-void showTemperature(float temp, int32_t posX, int32_t posY, bool forceRedraw) {
-    if (!displayShowTemperature) return;
-    showTemperatureIcon(posX, posY, forceRedraw);
-    // Trailing space pads over leftovers when the text gets shorter (e.g. 100.4°F -> 99.5°F)
-    String temperatureString = (showFahrenheit ? String(tempFahrenheit, 1) + "°F" : String(temp, 1) + "°C") + " ";
-    tft.setCursor(posX + 18, posY);
-    spr.loadFont(SMALL_FONT);
-    spr.setTextColor(getTemperatureColor(temp), TFT_BLACK);
-    spr.printToSprite(temperatureString);  // Space padding helps over-write old numbers
-    spr.unloadFont();
-}
-
-void showHumidityIcon(int32_t posX, int32_t posY, bool forceRedraw) {
-    if (!displayShowHumidity) return;
-    tft.setSwapBytes(true);
-    tft.pushImage(posX, posY, 16, 16, iconHumidity);
 }
 
 uint16_t getHumidityColor(float hum) {
@@ -1022,17 +949,6 @@ uint16_t getHumidityColor(float hum) {
     return color;
 }
 
-void showHumidity(float hum, int32_t posX, int32_t posY, bool forceRedraw) {
-    if (!displayShowHumidity) return;
-    showHumidityIcon(posX, posY, forceRedraw);
-    String humidityString = String(hum, 0) + "% ";
-    tft.setCursor(posX + 18, posY);
-    spr.loadFont(SMALL_FONT);
-    spr.setTextColor(getHumidityColor(hum), TFT_BLACK);
-    spr.printToSprite(humidityString);  // Space padding helps over-write old numbers
-    spr.unloadFont();
-}
-
 uint16_t getCO2Color(uint16_t co2) {
     uint16_t color;
     if (co2 < co2OrangeRange) {
@@ -1045,60 +961,189 @@ uint16_t getCO2Color(uint16_t co2) {
     return color;
 }
 
-void showCO2(uint16_t co2, int32_t posX, int32_t posY, uint16_t pixelsToBaseline, bool forceRedraw) {
-    if (!forceRedraw && (co2 == previousCO2Value)) return;
-    if ((co2 == 0) || (co2 > 9999)) return;
-
-    spr.loadFont(BIG_FONT);
-    uint16_t digitWidth = spr.textWidth("0");
-    uint16_t height = spr.fontHeight() - pixelsToBaseline;
-    uint16_t totalWidth = digitWidth * 4;  // Four digits
-    uint16_t posSpriteY = posY - height;
-    uint16_t color = getCO2Color(co2);
-    if (posSpriteY < 0) posSpriteY = 0;
-    // spr.createSprite(digitWidth, height);
-    if (spr.createSprite(digitWidth, height) == nullptr) {
-        // Serial.printf("-->[TFT ] Error: sprite not created, not enough free RAM! Free RAM: %d\n", ESP.getFreeHeap());
-        spr.unloadFont();
-        spr.deleteSprite();
-        return;
-    }
-    spr.setTextColor(color, TFT_BLACK);
-    spr.setTextDatum(TR_DATUM);
-
-    // Store the last CO2 digits in an array
-    uint8_t lastCO2ValueDigits[4];
-    for (int i = 0; i < 4; ++i) {
-        lastCO2ValueDigits[i] = previousCO2Value % 10;
-        previousCO2Value /= 10;
-    }
-
-    for (int i = 0; i < 4; ++i) {
-        uint16_t digit = co2 % 10;  // Get the rightmost digit
-        co2 /= 10;                  // Move to the next digit
-
-        // if (digit == lastCO2ValueDigits[i]) continue;  // Skip if the digit is equal to the corresponding digit of previousCO2Value
-        spr.fillSprite(TFT_BLACK);
-        if ((i == 3) && (digit == 0)) {  // Don't draw leading zero and fill black
-            spr.pushSprite(posX - totalWidth + digitWidth * (3 - i), posSpriteY);
-        } else {
-            spr.drawNumber(digit, digitWidth, 0);
-            uint16_t posSpriteX = posX - totalWidth + digitWidth * (3 - i);  // Calculate X position for the sprite
-            // if (posSpriteX < 0) posSpriteX = 0;
-            spr.pushSprite(posSpriteX, posSpriteY);
-        }
-    }
-
-    spr.deleteSprite();  // Clear sprite memory
-    spr.unloadFont();
+// Limits in µg/m³: WHO guideline (2021) and interim target 3, both for the average of 24 hours
+uint16_t getPM25Color(uint16_t value) {
+    return (value <= 15) ? TFT_GREEN : (value <= 37) ? TFT_ORANGE : TFT_RED;
 }
 
-void showCO2units(int32_t posX, int32_t posY, bool forceRedraw) {
-    spr.loadFont(MINI_FONT);
-    spr.setTextColor(getCO2Color(co2), TFT_BLACK);
-    tft.setCursor(posX, posY);
-    spr.printToSprite("ppm");
+uint16_t getMeasurementColor(uint8_t measurement) {
+    switch (measurement) {
+        case MEASUREMENT_CO2:
+            return getCO2Color(co2);
+        case MEASUREMENT_TEMPERATURE:
+            return getTemperatureColor(temp);
+        case MEASUREMENT_HUMIDITY:
+            return getHumidityColor(hum);
+        case MEASUREMENT_PM25:
+            return getPM25Color(pm25);
+        default:
+            return TFT_WHITE;
+    }
+}
+
+// Width kept for a secondary value, with its icon and the longest text
+int32_t getSecondaryWidth(uint8_t measurement) {
+    switch (measurement) {
+        case MEASUREMENT_CO2:
+            return 92;
+        case MEASUREMENT_TEMPERATURE:
+            return 84;
+        case MEASUREMENT_HUMIDITY:
+            return 60;
+        case MEASUREMENT_PM25:
+            return 72;
+        default:
+            return 0;
+    }
+}
+
+void showSecondaryValue(TFT_eSprite *canvas, uint8_t measurement, int32_t posX, int32_t posY) {
+    String text;
+    const uint16_t *icon = nullptr;
+    const int32_t rightEnd = posX + getSecondaryWidth(measurement);
+    switch (measurement) {
+        case MEASUREMENT_CO2:
+            text = getMeasurementText(measurement);
+            if (text.length() == 0) return;
+            text += "ppm";
+            break;
+        case MEASUREMENT_TEMPERATURE:
+            text = showFahrenheit ? String(tempFahrenheit, 1) + "°F" : String(temp, 1) + "°C";
+            icon = iconTemperature;
+            break;
+        case MEASUREMENT_HUMIDITY:
+            text = String(hum, 0) + "%";
+            icon = iconHumidity;
+            break;
+        case MEASUREMENT_PM25:
+            text = "PM " + getMeasurementText(measurement);
+            break;
+        default:
+            return;
+    }
+    if (icon != nullptr) {
+        if (spr.createSprite(16, 16) != nullptr) {
+            spr.setSwapBytes(true);
+            spr.pushImage(0, 0, 16, 16, icon);
+            pushToCanvas(canvas, posX, posY);
+        }
+        posX += 18;
+    }
+    posX = drawCanvasText(canvas, SMALL_FONT, text, getMeasurementColor(measurement), posX, posY);
+    clearCanvas(canvas, posX, posY, rightEnd - posX, 20);  // Remains of a longer text
+}
+
+// Draws the value with the big font, which only has digits and the point. Each character has its own
+// sprite to use little RAM.
+void showMainValue(TFT_eSprite *canvas, uint8_t measurement, int32_t posX, int32_t posY, bool forceRedraw) {
+    static String shownText;
+    static uint16_t shownColor;
+    String text = getMeasurementText(measurement);
+    uint16_t color = getMeasurementColor(measurement);
+    if (text.length() == 0) return;
+    if (!forceRedraw && (text == shownText) && (color == shownColor)) return;
+
+    spr.loadFont(BIG_FONT);
+    int32_t digitWidth = spr.textWidth("0");
+    int32_t height = spr.fontHeight() - BIG_FONT_BELOW_BASELINE;
+    int32_t top = max((int32_t)0, posY - height);
+    int32_t left = max((int32_t)0, posX - digitWidth * 4);  // Four digits
+    bool complete = true;
+    for (int i = text.length() - 1; i >= 0; i--) {
+        char character[2] = {text[i], 0};
+        int32_t width = digitWidth;
+        if (text[i] == '.') width = spr.textWidth(character);
+        if (text[i] == '-') width = digitWidth / 2;
+        posX -= width;
+        if (spr.createSprite(width, height) == nullptr) {
+            complete = false;
+            break;
+        }
+        spr.fillSprite(TFT_BLACK);
+        if (text[i] == '-') {
+            spr.fillRect(width / 8, height * 2 / 3, width * 3 / 4, height / 12, color);
+        } else {
+            spr.setTextColor(color, TFT_BLACK);
+            spr.setTextDatum(TR_DATUM);
+            if (text[i] == '.') {
+                spr.drawString(character, width, 0);
+            } else {
+                spr.drawNumber(text[i] - '0', width, 0);  // Aligns all the digits as if they had the same width
+            }
+        }
+        pushToCanvas(canvas, posX, top);
+    }
     spr.unloadFont();
+    if (complete) clearCanvas(canvas, left, top, posX - left, height);  // Remains of a longer value
+    if (canvas == nullptr) {
+        shownText = complete ? text : String();  // Draw it again next time if something is missing
+        shownColor = color;
+    }
+}
+
+void showMainUnits(TFT_eSprite *canvas, uint8_t measurement, int32_t posX, int32_t posY) {
+    uint16_t color = getMeasurementColor(measurement);
+    if (measurement == MEASUREMENT_CO2) {
+        drawCanvasText(canvas, MINI_FONT, "ppm", color, posX, posY);
+        return;
+    }
+    const char *text = "PM";
+    if (measurement == MEASUREMENT_TEMPERATURE) text = showFahrenheit ? "°F" : "°C";
+    if (measurement == MEASUREMENT_HUMIDITY) text = "%";
+    drawCanvasText(canvas, SMALL_FONT, text, color, posX, posY - 4);  // Same baseline as "ppm"
+}
+
+// Draws a screen on the display, or on a sprite of the same size when canvas is not null
+void drawScreen(const ScreenTemplate &screen, TFT_eSprite *canvas, bool forceRedraw) {
+    ShownMeasurements shown = getShownMeasurements();
+    int32_t leftEnd = 0, rightStart = SCREEN_W;
+    if (canvas != nullptr) {
+        forceRedraw = true;
+    } else {
+        // Clear the display when other measurements are shown, or their old values would remain
+        static ShownMeasurements lastShown;
+        if (memcmp(&lastShown, &shown, sizeof(shown)) != 0) forceRedraw = true;
+        lastShown = shown;
+    }
+    if (forceRedraw) clearCanvas(canvas, 0, 0, SCREEN_W, SCREEN_H);  // Remove previous remains in the screen
+
+    for (uint8_t i = 0; i < screen.itemCount; i++) {
+        const ScreenItem &item = screen.items[i];
+        if (item.type == ITEM_SECONDARY_LEFT) leftEnd = item.x + getSecondaryWidth(shown.secondary[0]);
+        if (item.type == ITEM_SECONDARY_RIGHT) rightStart = item.x - getSecondaryWidth(shown.secondary[2]);
+    }
+
+    for (uint8_t i = 0; i < screen.itemCount; i++) {
+        const ScreenItem &item = screen.items[i];
+        switch (item.type) {
+            case ITEM_MAIN_VALUE:
+                showMainValue(canvas, shown.main, item.x, item.y, forceRedraw);
+                break;
+            case ITEM_MAIN_UNITS:
+                showMainUnits(canvas, shown.main, item.x, item.y);
+                break;
+            case ITEM_SECONDARY_LEFT:
+                showSecondaryValue(canvas, shown.secondary[0], item.x, item.y);
+                break;
+            case ITEM_SECONDARY_CENTER: {
+                int32_t space = rightStart - leftEnd - getSecondaryWidth(shown.secondary[1]);
+                if (space >= 0) showSecondaryValue(canvas, shown.secondary[1], leftEnd + space / 2, item.y);  // Only if it fits
+                break;
+            }
+            case ITEM_SECONDARY_RIGHT:
+                showSecondaryValue(canvas, shown.secondary[2], rightStart, item.y);
+                break;
+            case ITEM_BATTERY_ICON:
+                showBatteryIcon(canvas, item.x, item.y);
+                break;
+            case ITEM_BATTERY_VOLTAGE:
+                showBatteryVoltage(canvas, item.x, item.y);
+                break;
+            case ITEM_STATUS_ICONS:
+                drawStatusIconStrip(canvas, item.x, item.y);
+                break;
+        }
+    }
 }
 
 // TFT_eSPI::loadFont() does not check its malloc() results, so drawing while the heap is nearly
@@ -1155,15 +1200,8 @@ void displayShowValues(bool forceRedraw = false) {
     tft.unloadFont();
     if (forceRedraw) {
         Serial.println("-->[TFT ] Displaying values. Force Redraw: " + String(forceRedraw ? "true" : "false"));
-        tft.fillScreen(TFT_BLACK);  // Remove previous remains in the screen
     }
-    showCO2(co2, elementPosition.co2X, elementPosition.co2Y, elementPosition.pixelsToBaseline, forceRedraw);
-    showCO2units(elementPosition.co2UnitsX, elementPosition.co2UnitsY, forceRedraw);
-    showTemperature(temp, elementPosition.tempX, elementPosition.tempY, forceRedraw);
-    showHumidity(hum, elementPosition.humidityX, elementPosition.humidityY, forceRedraw);
-    showBatteryIcon(elementPosition.batteryIconX, elementPosition.batteryIconY, forceRedraw);
-    showBatteryVoltage(elementPosition.batteryVoltageX, elementPosition.batteryVoltageY, forceRedraw);
-    drawStatusIconStrip();
+    drawScreen(mainScreen, nullptr, forceRedraw);
     forceRedraw = false;
     shouldRedrawDisplay = false;
 

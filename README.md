@@ -348,6 +348,7 @@ CO2-Gadget/
 ├── CO2_Gadget_Preferences.h    # NVS preferences persistence (save/load/JSON import-export)
 ├── CO2_Gadget_Thresholds.h     # ThresholdManager for gated publishing
 ├── CO2_Gadget_DeepSleep.h      # Low power / deep sleep management
+├── CO2_Gadget_Measurements.h   # Which measurements the display shows
 ├── CO2_Gadget_Menu.h           # On-screen menu system (ArduinoMenu library)
 ├── CO2_Gadget_Buttons.h        # Push button handling (Button2 library)
 ├── CO2_Gadget_WIFI.h           # WiFi + Web server + REST API + Captive Portal

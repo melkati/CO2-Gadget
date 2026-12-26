@@ -1627,6 +1627,15 @@ TOGGLE(displayShowPM25, activeDisplayShowPM25, "PM2.5: ", doNothing, noEvent, wr
   ,VALUE("Hide", false, doNothing, enterEvent)
   ,VALUE("Show", true,  doNothing, enterEvent));
 
+#ifdef SUPPORT_TFT
+TOGGLE(displayMainValue, displayMainValueMenu, "Main value: ", doNothing, noEvent, wrapStyle
+  ,VALUE("Auto", MEASUREMENT_AUTO, doNothing, enterEvent)
+  ,VALUE("CO2", MEASUREMENT_CO2, doNothing, enterEvent)
+  ,VALUE("Temp", MEASUREMENT_TEMPERATURE, doNothing, enterEvent)
+  ,VALUE("Humidity", MEASUREMENT_HUMIDITY, doNothing, enterEvent)
+  ,VALUE("PM2.5", MEASUREMENT_PM25, doNothing, enterEvent));
+#endif
+
 MENU(displayConfigMenu, "Display Config", doNothing, noEvent, wrapStyle
 #ifdef ARDUINO_LILYGO_T_DISPLAY_S3
   ,FIELD(DisplayBrightness, "Brightness:", "", 1, 16, 1, 1, doSetDisplayBrightness, anyEvent, wrapStyle)
@@ -1637,6 +1646,9 @@ MENU(displayConfigMenu, "Display Config", doNothing, noEvent, wrapStyle
   ,FIELD(timeToDisplayOff, "Time To Off:", "", 0, 900, 5, 5, doNothing, noEvent, wrapStyle)
   ,SUBMENU(activeDisplayOffMenuOnBattery)
   ,SUBMENU(activeDisplayReverse)
+#ifdef SUPPORT_TFT
+  ,SUBMENU(displayMainValueMenu)
+#endif
   ,SUBMENU(activeDisplayShowTemperature)
   ,SUBMENU(activeDisplayShowHumidity)
   ,SUBMENU(activeDisplayShowBattery)

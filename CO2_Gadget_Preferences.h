@@ -21,6 +21,24 @@ String firmFlavour = "";
 void appendBTHomeSensorsJson(JsonDocument &doc);
 uint32_t bthomeApplySelectionJson(JsonObjectConst sel, uint32_t current);
 
+#ifdef SUPPORT_TFT
+// Values shown on the display: the main one, and the secondary ones on the left, center and right
+const char *const displayValueKeys[DISPLAY_SECONDARY_VALUES + 1] = {"dispMain", "dispLeft", "dispCenter", "dispRight"};
+
+uint8_t *getDisplayValue(uint8_t index) {
+    return (index == 0) ? &displayMainValue : &displaySecondaryValues[index - 1];
+}
+
+// Returns true if it changed. Values out of range are taken as automatic
+bool setDisplayValue(uint8_t index, int value) {
+    if ((value < MEASUREMENT_AUTO) || (value > MEASUREMENT_NONE)) value = MEASUREMENT_AUTO;
+    uint8_t *setting = getDisplayValue(index);
+    if (*setting == value) return false;
+    *setting = value;
+    return true;
+}
+#endif
+
 bool isBTHomeHexChar(char c) {
     return ((c >= '0') && (c <= '9')) ||
            ((c >= 'a') && (c <= 'f')) ||
@@ -473,6 +491,9 @@ void initPreferences() {
     displayShowCO2 = preferences.getBool("showCO2", true);
     displayShowPM25 = preferences.getBool("showPM25", true);
     displayShowStatusIcons = preferences.getBool("showStatusIcons", true);
+#ifdef SUPPORT_TFT
+    for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) setDisplayValue(i, preferences.getUChar(displayValueKeys[i], MEASUREMENT_AUTO));
+#endif
     wakeDisplayOnCO2Alert = preferences.getBool("wakeOnCO2Alert", true);
 
     // Retrieve buzzer preferences
@@ -672,6 +693,9 @@ void putPreferences() {
     preferences.putBool("showCO2", displayShowCO2);
     preferences.putBool("showPM25", displayShowPM25);
     preferences.putBool("showStatusIcons", displayShowStatusIcons);
+#ifdef SUPPORT_TFT
+    for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) preferences.putUChar(displayValueKeys[i], *getDisplayValue(i));
+#endif
     preferences.putBool("wakeOnCO2Alert", wakeDisplayOnCO2Alert);
 
     // Buzzer preferences
@@ -824,6 +848,9 @@ String getActualSettingsAsJson(bool includePasswords = false) {
     doc["showCO2"] = displayShowCO2;
     doc["showPM25"] = displayShowPM25;
     doc["showStatusIcons"] = displayShowStatusIcons;
+#ifdef SUPPORT_TFT
+    for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) doc[displayValueKeys[i]] = *getDisplayValue(i);
+#endif
     doc["wakeOnCO2Alert"] = wakeDisplayOnCO2Alert;
     doc["sampInterval"] = sampleInterval;
 
@@ -1177,6 +1204,12 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
             displayShowStatusIcons = JsonDocument["showStatusIcons"];
             shouldRedrawDisplay = true;
         }
+
+#ifdef SUPPORT_TFT
+        for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) {
+            if (JsonDocument.containsKey(displayValueKeys[i]) && setDisplayValue(i, JsonDocument[displayValueKeys[i]].as<int>())) shouldRedrawDisplay = true;
+        }
+#endif
 
         if (JsonDocument.containsKey("wakeOnCO2Alert")) {
             wakeDisplayOnCO2Alert = JsonDocument["wakeOnCO2Alert"];
