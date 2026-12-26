@@ -60,7 +60,7 @@ Premium web UI hosted directly on the ESP32 with:
 - **Low Power configuration page** — 4-tab interface for Display, Bluetooth, MQTT, and ESP-NOW thresholds
 - **Status page** with colored feature badges, RSSI, uptime, and real-time sensor values
 - **SVG tooltip icons** — consistent rendering across all browsers
-- **TFT screenshot capture** — web endpoint `GET /screenshot` for remote display debugging
+- **TFT screenshot capture** — web page `/screenshot` for remote display debugging (TTGO T-Display)
 
 ### 🔋 Low Power & Deep Sleep
 Two power modes, switchable at runtime without reboot:
@@ -308,7 +308,7 @@ Once connected to WiFi, open the device's IP address in any browser. The interfa
 | **Preferences** | `/preferences.html` | Full device settings (gear icon in navbar) |
 | **Status** | `/status.html` | System status, versions, uptime, network info |
 | **OTA Update** | `/update` | Firmware upload (via Preferences → Maintenance card) |
-| **Screenshot** | `/screenshot` | TFT display screenshot (BMP) — useful for remote debugging |
+| **Screenshot** | `/screenshot` | Display screenshot (BMP), only on TTGO T-Display — useful for remote debugging |
 
 ---
 

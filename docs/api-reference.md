@@ -235,17 +235,17 @@ the broker, so "Send Data via MQTT on Wakeup" and "Connect to WiFi Every (Cycles
 
 ---
 
-## Screenshot (TFT only)
+## Screenshot (boards built with `SUPPORT_SCREENSHOT`)
 
 | Endpoint | Description |
 |---|---|
 | `GET /screenshot` | Returns an interactive HTML page that triggers async capture and previews/downloads `/screenshot.bmp` |
 | `POST / GET /api/screenshot/start` | Initiate screenshot capture |
-| `GET /api/screenshot/status` | Returns JSON with progress (0–100%) |
-| `POST / GET /api/screenshot/reset` | Cancel screenshot capture |
-| `GET /screenshot.bmp` | Returns the captured BMP image from SPIFFS |
+| `GET /api/screenshot/status` | Returns JSON with progress (0–100%), `ready`, `error` and a `message` (for example `not enough space` or `incomplete file`) |
+| `POST / GET /api/screenshot/reset` | Cancel screenshot capture, or delete the last captured image from the device |
+| `GET /screenshot.bmp` | Returns the captured BMP image from SPIFFS, or 404 if there is no finished capture |
 
-**Note:** `readPixel()` on TDISPLAY_S3 (8-bit parallel) produces ~290 colors — a hardware limitation.
+**Note:** only the TTGO T-Display builds have it today. On the other boards these URLs do not exist and answer like any unknown one (400 "Not found"). See [Display screenshots](build-configuration.md#display-screenshots).
 
 ---
 

@@ -33,6 +33,8 @@ const preview = document.getElementById('preview');
 const link = document.getElementById('downloadLink');
 const button = document.getElementById('startBtn');
 let timer = null;
+let imageUrl = null;
+let loading = false;
 
     async function fetchJson(url, options) {
         const response = await fetch(url, options || {});
@@ -51,15 +53,27 @@ let timer = null;
         const s = result.data;
   fill.style.width = `${s.progress}%`;
   statusEl.textContent = `${s.progress}% - ${s.message}`;
-  if (s.running) return;
+  if (s.running || loading) return;
   clearInterval(timer);
   timer = null;
   if (s.ready) {
-    const ts = Date.now();
-    preview.src = `/screenshot.bmp?t=${ts}`;
+    // Keep the image in the browser, so that the device can free its space
+    let image;
+    loading = true;
+    try {
+      const response = await fetch(`/screenshot.bmp?t=${Date.now()}`);
+      if (!response.ok) throw new Error(`screenshot.bmp (${response.status})`);
+      image = await response.blob();
+    } finally {
+      loading = false;
+    }
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    imageUrl = URL.createObjectURL(image);
+    preview.src = imageUrl;
     preview.style.display = 'block';
-    link.href = `/screenshot.bmp?t=${ts}`;
+    link.href = imageUrl;
     link.style.display = 'inline';
+    fetch('/api/screenshot/reset', { method: 'POST' }).catch(() => {});
         } else if (s.error) {
             statusEl.textContent = `${s.progress}% - Error: ${s.message}`;
   }
