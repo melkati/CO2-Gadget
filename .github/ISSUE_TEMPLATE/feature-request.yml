@@ -22,6 +22,7 @@ body:
     id: input1
     attributes:
       label: Would you like to work on this feature?
+      description: Please wait until the maintainer agrees to it in this issue before writing the code.
       options:
         - label: Check this if you would like to implement a PR, we are more than happy to help you go through the process.
 
