@@ -103,8 +103,11 @@ function applyFeatureVisibility() {
 }
 
 function loadThresholdsFromServer() {
-    return fetch('/getThresholdsAsJson')
-        .then(response => response.json())
+    return fetchWithTimeout('/getThresholdsAsJson', {}, 8000)
+        .then(response => {
+            if (!response.ok) throw new Error(`Error retrieving thresholds: ${response.status}`);
+            return response.json();
+        })
         .then(data => {
             console.log(data);
             document.getElementById("chkDisplay").checked = data[0].enabled;
@@ -158,13 +161,11 @@ function loadThresholdsFromServer() {
             setCombineMode("co2ThresholdAndESPNOW", "co2ThresholdOrESPNOW", data[3].thrCo2CombAnd);
             setCombineMode("tempThresholdAndESPNOW", "tempThresholdOrESPNOW", data[3].thrTempCombAnd);
             setCombineMode("humThresholdAndESPNOW", "humThresholdOrESPNOW", data[3].thrHumCombAnd);
-        })
-        .catch(error => console.error('Error retrieving thresholds:', error));
+        });
 }
 
 function loadPreferencesFromServer() {
-    return fetch('/getActualSettingsAsJson')
-        .then(response => response.json())
+    return readPreferencesFromServer()
         .then(data => {
             console.log(data);
             // Actualiza los campos de Low Power Options
@@ -178,8 +179,7 @@ function loadPreferencesFromServer() {
             document.getElementById("actMQTTOnWake").checked = data.actMQTTOnWake;
             document.getElementById("actESPnowWake").checked = data.actESPnowWake;
             document.getElementById("deepSleepData.displayOnWake").checked = data.displayOnWake;
-        })
-        .catch(error => console.error('Error retrieving preferences:', error));
+        });
 }
 
 function collectThresholdsData() {
@@ -319,6 +319,10 @@ function saveLowPowerToServer() {
         console.warn("Low power support is not compiled into this firmware.");
         return;
     }
+    if (!settingsLoaded) {
+        console.warn("The settings have not loaded, nothing is saved.");
+        return;
+    }
     // Show a popup to indicate that the preferences are being saved
     showSavingPopup();
     saveThresholdsToServer();
@@ -335,15 +339,15 @@ document.addEventListener("DOMContentLoaded", function () {
         displayVersion();
     }
 
-    getFeaturesAsJson()
+    loadSettingsForm(() => getFeaturesAsJson()
         .then(() => {
             applyFeatureVisibility();
             if (featuresLoaded && !features.SUPPORT_LOW_POWER) return;
-            Promise.all([loadPreferencesFromServer(), loadThresholdsFromServer()])
+            return Promise.all([withRetries(loadPreferencesFromServer), withRetries(loadThresholdsFromServer)])
                 .then(() => {
                     applyFeatureVisibility();
                     updateTabMarks();
                     openFirstAvailableTab();
                 });
-        });
+        }));
 });

@@ -1490,6 +1490,31 @@ input.error {
 }
 
 /* ================================================================
+   SETTINGS LOADING BANNER (preferences and low power pages)
+   ================================================================ */
+#settingsBanner {
+  padding: 10px 16px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  background: var(--accent-light);
+  color: var(--text-1);
+  font-size: 0.9rem;
+}
+#settingsBanner.failed { background: #c0392b; color: #fff; }
+#settingsBanner button {
+  margin-left: 8px;
+  padding: 3px 10px;
+  border: none;
+  border-radius: 4px;
+  background: #fff;
+  color: #c0392b;
+  font-weight: bold;
+  cursor: pointer;
+}
+#savePreferencesButton:disabled,
+#backupButton:disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
+
+/* ================================================================
    UTILITY
    ================================================================ */
 .hidden { display: none !important; }

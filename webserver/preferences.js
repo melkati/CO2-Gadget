@@ -733,6 +733,10 @@ function showSavingPopup() {
  * Saves preferences to the server.
  */
 function savePreferences() {
+    if (!settingsLoaded) {
+        console.warn("The settings have not loaded, nothing is saved.");
+        return;
+    }
     const preferencesData = collectPreferencesData();
     showSavingPopup();
     if (preferencesDebug) console.log("Sending preferences to server:", preferencesData);
@@ -761,6 +765,7 @@ function savePreferences() {
  * Backs up preferences by saving them to a JSON file.
  */
 function backupPreferences() {
+    if (!settingsLoaded) return;
     const preferencesData = collectPreferencesData();
     const jsonData = JSON.stringify(preferencesData);
     const blob = new Blob([jsonData], { type: 'application/json' });
@@ -1162,22 +1167,6 @@ function showTempHumBatt() {
         .catch(error => console.error('Error show/hide Temp/Humidity/Battery in display', error));
 }
 
-/**
- * Reads preferences with retries to tolerate transient network timeouts.
- * Uses exponential backoff: 1 s, 2 s, 4 s between attempts.
- * @param {number} retries - Number of retry attempts after the first failure.
- * @returns {Promise<Object>} Preferences object.
- */
-function readPreferencesWithRetry(retries = 3) {
-    return readPreferencesFromServer().catch(error => {
-        if (retries <= 0) throw error;
-        const delay = 1000 * Math.pow(2, 3 - retries); // 1 s, 2 s, 4 s
-        console.warn(`Preferences fetch failed, retrying in ${delay}ms… (${retries} left)`);
-        return new Promise(resolve => setTimeout(resolve, delay))
-            .then(() => readPreferencesWithRetry(retries - 1));
-    });
-}
-
 document.addEventListener("DOMContentLoaded", () => {
     // Get the current URL
     var currentURL = window.location.href;
@@ -1189,41 +1178,6 @@ document.addEventListener("DOMContentLoaded", () => {
         relaxedSecurity = forcedRelaxedSecurity;
         forceCaptivePortalActive = currentURL.includes("forceCaptivePortalActive");
         handlePasswordFields();
-
-        // Show a loading banner while preferences are being fetched
-        const form = document.getElementById("preferencesForm");
-        const loadingBanner = document.createElement("div");
-        loadingBanner.id = "prefsLoadingBanner";
-        loadingBanner.style.cssText = "padding:10px 16px;margin-bottom:12px;border-radius:6px;background:var(--input-bg,#f0f0f0);color:var(--font-color,#333);font-size:.9rem;";
-        loadingBanner.textContent = "Loading preferences…";
-        if (form) form.insertAdjacentElement("beforebegin", loadingBanner);
-
-        function attemptLoad() {
-            loadingBanner.textContent = "Loading preferences…";
-            // Remove any previous retry button
-            const old = document.getElementById("prefsRetryBtn");
-            if (old) old.remove();
-
-            readPreferencesWithRetry(3)
-                .then(preferences => {
-                    populateFormWithPreferences(preferences);
-                    displayVersion();
-                    loadingBanner.remove();
-                })
-                .catch(error => {
-                    console.error('Error initializing preferences page:', error);
-                    loadingBanner.style.background = "var(--red-color,#c0392b)";
-                    loadingBanner.style.color = "#fff";
-                    loadingBanner.textContent = "Could not load preferences. ";
-                    const retryBtn = document.createElement("button");
-                    retryBtn.id = "prefsRetryBtn";
-                    retryBtn.type = "button";
-                    retryBtn.textContent = "Retry";
-                    retryBtn.style.cssText = "margin-left:8px;padding:3px 10px;cursor:pointer;border:none;border-radius:4px;background:#fff;color:#c0392b;font-weight:bold;";
-                    retryBtn.addEventListener("click", attemptLoad);
-                    loadingBanner.appendChild(retryBtn);
-                });
-        }
 
         toggleVisibility('activeWIFI', 'wifiNetworks', (isChecked) => {
             document.getElementById('mqttConfig').style.display = isChecked ? 'block' : 'none';
@@ -1270,11 +1224,15 @@ document.addEventListener("DOMContentLoaded", () => {
             });
         }
         handleWiFiMQTTDependency();
-        getFeaturesAsJson()
+        loadSettingsForm(() => getFeaturesAsJson()
             .then(() => {
                 applyFeatureVisibility();
-                attemptLoad();
-            });
+                return withRetries(readPreferencesFromServer);
+            })
+            .then(preferences => {
+                populateFormWithPreferences(preferences);
+                displayVersion();
+            }));
         handleCalibrationWizard();
 
         // Update the battery voltage every 5 seconds (voltage changes slowly)
