@@ -1079,14 +1079,35 @@ String getCaptivePortalStatusAsJson() {
     return output;
 }
 
+// Sensor values for the web: only what the device measures. The particles are null while their
+// sensor gives no recent readings
+void fillLiveSensorData(JsonDocument &doc) {
+    if (!isOnlyParticles()) doc["co2"] = co2;
+    if (hasClimate()) {
+        doc["temp"] = temp;
+        doc["hum"] = hum;
+    }
+    if (!hasParticleSensor()) return;
+    const bool valid = areParticlesValid();
+    const auto addParticles = [&](const char *key, uint16_t value) {
+        if (valid) {
+            doc[key] = value;
+        } else {
+            doc[key] = nullptr;
+        }
+    };
+    addParticles("pm1", pm1);
+    addParticles("pm25", pm25);
+    if (hasPM4()) addParticles("pm4", pm4);
+    addParticles("pm10", pm10);
+}
+
 // Everything status.html refreshes every 5 s, in one response: one connection per tab and
 // period instead of eight (/readCO2, /readTemperature, /readHumidity, /readBatteryVoltage,
 // /getFreeHeap, /getMinFreeHeap, /getCaptivePortalStatusAsJson and /pingServer).
 String getLiveDataAsJson() {
     JsonDocument doc;
-    doc["co2"] = co2;
-    doc["temp"] = temp;
-    doc["hum"] = hum;
+    fillLiveSensorData(doc);
     doc["batteryVoltage"] = batteryVoltage;
     doc["freeHeap"] = ESP.getFreeHeap();
     doc["minFreeHeap"] = ESP.getMinFreeHeap();

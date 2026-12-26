@@ -419,6 +419,13 @@ function pollLiveData() {
         .then(data => {
             canPingServer = true;
             if (!data) return;
+            // The device leaves out what it does not measure
+            for (const [key, item] of Object.entries({ co2: 'co2Item', temp: 'temperatureItem', hum: 'humidityItem', pm1: 'pm1Item', pm25: 'pm25Item', pm4: 'pm4Item', pm10: 'pm10Item' })) {
+                document.getElementById(item).classList.toggle('hidden', data[key] === undefined);
+            }
+            for (const key of ['pm1', 'pm25', 'pm4', 'pm10']) {
+                document.getElementById(key).textContent = data[key] ?? '--';  // null: no recent reading
+            }
             updateCO2Value(data.co2);
             updateTemperatureValue(parseFloat(data.temp).toFixed(1));
             updateHumidityValue(parseFloat(data.hum).toFixed(0));

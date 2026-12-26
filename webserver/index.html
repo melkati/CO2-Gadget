@@ -71,8 +71,8 @@
         <div class="dashboard-grid">
         <!-- CO₂ Arc Gauge Hero -->
         <div class="gauge-hero">
-            <p class="gauge-label-top">Carbon Dioxide</p>
-            <svg class="gauge-svg" viewBox="0 0 200 180" aria-label="CO₂ gauge">
+            <p class="gauge-label-top" id="mainLabel">Carbon Dioxide</p>
+            <svg id="mainGauge" class="gauge-svg" viewBox="0 0 200 180" aria-label="CO₂ gauge">
                 <!-- Track arc: 240° from bottom-left to bottom-right -->
                 <path class="gauge-track" d="M30.72,150 A80,80 0 1,1 169.28,150"/>
                 <!-- Fill arc -->
@@ -80,7 +80,7 @@
                 <!-- CO₂ numeric value — font-size in SVG user units so it scales with the gauge -->
                 <text id="CO2Value" class="gauge-number" x="100" y="107" text-anchor="middle" dominant-baseline="middle" font-size="34">--</text>
                 <!-- Unit label -->
-                <text class="gauge-unit" x="100" y="129" text-anchor="middle" font-size="11">ppm CO₂</text>
+                <text id="mainUnit" class="gauge-unit" x="100" y="129" text-anchor="middle" font-size="11">ppm CO₂</text>
                 <!-- Quality label -->
                 <text id="co2QualityLabel" class="gauge-quality" x="100" y="162" text-anchor="middle" font-size="12">--</text>
             </svg>
@@ -89,7 +89,7 @@
         <!-- Temperature &amp; Humidity Cards -->
         <div class="metrics-row">
             <!-- Temperature -->
-            <div class="metric-card">
+            <div class="metric-card" id="tempCard">
                 <p class="metric-card-label">Temperature</p>
                 <svg class="mini-gauge-svg" viewBox="0 0 120 100" aria-label="Temperature gauge">
                     <path class="mini-gauge-track" d="M 21.03 77.5 A 45 45 0 1 1 98.97 77.5"/>
@@ -101,7 +101,7 @@
                 </svg>
             </div>
             <!-- Humidity -->
-            <div class="metric-card">
+            <div class="metric-card" id="humCard">
                 <p class="metric-card-label">Humidity</p>
                 <svg class="mini-gauge-svg" viewBox="0 0 120 100" aria-label="Humidity gauge">
                     <path class="mini-gauge-track" d="M 21.03 77.5 A 45 45 0 1 1 98.97 77.5"/>
@@ -111,6 +111,16 @@
                     <text id="HumValue" class="mini-gauge-number" x="60" y="50" text-anchor="middle" dominant-baseline="middle" font-size="20">--</text>
                     <text class="mini-gauge-unit-label" x="60" y="69" text-anchor="middle" font-size="9">%rH</text>
                 </svg>
+            </div>
+            <!-- Particles: shown only with a particle sensor -->
+            <div class="metric-card particles-card hidden" id="particlesCard">
+                <p class="metric-card-label">Particles <span class="particles-unit">(µg/m³)</span></p>
+                <div class="particles-values">
+                    <div id="pm1Item"><span class="metric-card-value" id="pm1Value">--</span><span class="metric-card-unit">PM1</span></div>
+                    <div id="pm25Item"><span class="metric-card-value" id="pm25Value">--</span><span class="metric-card-unit">PM2.5</span></div>
+                    <div id="pm4Item"><span class="metric-card-value" id="pm4Value">--</span><span class="metric-card-unit">PM4</span></div>
+                    <div id="pm10Item"><span class="metric-card-value" id="pm10Value">--</span><span class="metric-card-unit">PM10</span></div>
+                </div>
             </div>
         </div>
         </div><!-- /.dashboard-grid -->

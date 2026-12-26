@@ -20,7 +20,8 @@
 
 **No sensor data:** CO₂, temperature and humidity are `0` until the first reading, and also when the CO₂ sensor
 gives no new readings for 3 measurement intervals (90 s at least; 3 sleep intervals in low power mode). The same
-applies to `/status` and `/getLiveData`. Treat a CO₂ of `0` as "no data".
+applies to `/status` and `/getLiveData`. Treat a CO₂ of `0` as "no data". Without a CO₂ sensor, `/getLiveData` leaves
+out `co2`; the other endpoints keep sending `0`.
 
 ---
 
@@ -34,7 +35,7 @@ applies to `/status` and `/getLiveData`. Treat a CO₂ of `0` as "no data".
 | `/getFreeHeap` | Free heap memory in bytes |
 | `/getMinFreeHeap` | Minimum free heap since boot |
 | `/getMaxAllocHeap` | Largest contiguous free heap block in bytes |
-| `/getLiveData` | Single-request JSON polling payload used by `status.html` (`co2`, `temp`, `maxAllocHeap`, `loopMaxMs`, heap and captive portal fields) |
+| `/getLiveData` | Single-request JSON polling payload used by `status.html` and the home page (`co2`, `temp`, `hum`, `batteryVoltage`, `maxAllocHeap`, `loopMaxMs`, heap and captive portal fields). With a particle sensor, also `pm1`, `pm25`, `pm4` (SPS30 and SEN5x only) and `pm10`, in µg/m³, or `null` without recent readings. Values without a sensor are left out |
 | `/getCaptivePortalStatusAsJson` | JSON with current captive portal state and remaining timeout |
 | `/getWifiNetworksAsJson` | JSON list of visible 2.4 GHz WiFi networks |
 | `/getMeasurementInterval` | Current measurement interval in seconds |
