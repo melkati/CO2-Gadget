@@ -516,6 +516,14 @@ void toDeepSleep() {
     } else if ((BTN_UP != -1) && esp_sleep_is_valid_wakeup_gpio(static_cast<gpio_num_t>(BTN_UP))) {
         esp_sleep_enable_ext0_wakeup(static_cast<gpio_num_t>(BTN_UP), LOW);
     }
+#ifdef BTN_WAKEUP_EXT1
+    // Button only used to wake up, on a pin with an external pull-up. If it reads LOW it is pressed or
+    // there is no pull-up: it would wake the device at once, so only the timer is used for this sleep.
+    pinMode(BTN_WAKEUP, INPUT);
+    if (digitalRead(BTN_WAKEUP) == HIGH) {
+        esp_sleep_enable_ext1_wakeup(1ULL << BTN_WAKEUP, ESP_EXT1_WAKEUP_ALL_LOW);
+    }
+#endif
 #endif
     // #endif
     esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(sleepSeconds) * 1000000ULL);
