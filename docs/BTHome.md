@@ -158,8 +158,9 @@ broadcast:
   MH-Z19), or retained from an SCD sensor on wake.
 - **Humidity** — `UNIT::HUM` or `UNIT::CO2HUM` (SCD30/SCD4x only), or retained.
 - **Pressure** — `UNIT::PRESS` (BME280-class).
-- **PM1/PM2.5/PM10** — an SPS30, SEN5x or SN-GCJA5 detected at boot. **PM4** — only
-  an SPS30 or SEN5x: the SN-GCJA5 does not measure it.
+- **PM1/PM2.5/PM4/PM10** — each one, if the particle sensor detected measures it. PM4:
+  SPS30 and SEN5x. PM1: all except the SDS011 and the IKEA Vindriktning. PM10: all
+  except the IKEA Vindriktning.
 - **Battery** — always available (battery level is always encodable).
 - **Voltage** — only when `hasBattery`.
 

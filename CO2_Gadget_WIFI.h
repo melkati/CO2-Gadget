@@ -1096,10 +1096,10 @@ void fillLiveSensorData(JsonDocument &doc) {
             doc[key] = nullptr;
         }
     };
-    addParticles("pm1", pm1);
+    if (hasPM1()) addParticles("pm1", pm1);
     addParticles("pm25", pm25);
     if (hasPM4()) addParticles("pm4", pm4);
-    addParticles("pm10", pm10);
+    if (hasPM10()) addParticles("pm10", pm10);
 }
 
 // Everything status.html refreshes every 5 s, in one response: one connection per tab and

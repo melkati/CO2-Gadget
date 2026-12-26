@@ -14,7 +14,7 @@
 | **TDISPLAY_S3** | ESP32-S3 | TFT 320×170 (ST7789) | 18/17 | 43/44 | 14/0 | 3 | 1 | 4 | 2 | 16 |
 | **esp32dev** | ESP32 | None | 17/16 | 21/22 | 15/0 | 32 | 33 | 34 | 2 | 26 |
 | **esp32dev_OLED** | ESP32 | OLED 128×64 (SSH1106) | 17/16 | 21/22 | 15/0 | 32 | 33 | 34 | 2 | 26 |
-| **esp32dev_ST7789_240x320** | ESP32 | TFT 240×320 (ST7789) | 17/16 | 21/22 | 19/0 | 32 | 33 | 34 | 2 | 26 |
+| **esp32dev_ST7789_240x320** | ESP32 | TFT 240×320 (ST7789) | 15/14 | 21/22 | 19/0 | 32 | 33 | 34 | 2 | 26 |
 | **ttgo-t5-EINKBOARDGDEM0213B74** | ESP32 | E-Ink 2.13″ GDEM0213B74 | 15/14 | 21/22 | *-1/-1* | 32 | 33 | 35 | 2 | 26 |
 | **ttgo-t5-EINKBOARDDEPG0213BN** | ESP32 | E-Ink 2.13″ DEPG0213BN | 15/14 | 21/22 | *-1/-1* | 32 | 33 | 35 | 2 | 26 |
 | **ttgo-t5-EINKBOARDGDEW0213M21** | ESP32 | E-Ink 2.13″ GDEW0213M21 | 15/14 | 21/22 | *-1/-1* | 32 | 33 | 35 | 2 | 26 |
@@ -31,7 +31,7 @@
 
 | Pin Group | Function |
 |---|---|
-| **RX/TX** | UART pins for serial CO₂ sensors (MH-Z19, CM1106, Senseair S8). Connect sensor TX→board RX and sensor RX→board TX. |
+| **RX/TX** | UART pins for serial CO₂ sensors (MH-Z19, CM1106, Senseair S8). Connect sensor TX→board RX and sensor RX→board TX. With an I²C CO₂ sensor, RX is also the input for a serial particle sensor (Plantower, SDS011, IKEA Vindriktning), which needs only sensor TX→board RX. |
 | **I2C SDA/SCL** | I²C bus for auto-detected sensors (SCD30, SCD40/41, BME280, SHT31, etc.) and OLED displays (SSH1106, SSD1306). |
 | **UP/DWN** | Push button pins for on-screen menu navigation (`-1` = no button, fully functional without buttons). |
 | **GPIO Orange/Red** | Configurable output pins for relays, alarms, or RGB LEDs. Triggered at configurable CO₂ threshold levels. |

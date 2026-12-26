@@ -6,7 +6,17 @@
 
 #include <Sensors.hpp>
 
+#include "CO2_Gadget_ParticleFrames.h"
 #include "CO2_Gadget_Thresholds.h"
+
+// Pins of the UART sensors
+#if defined(UART_RX_GPIO) && defined(UART_TX_GPIO)
+const int8_t uartRxPin = UART_RX_GPIO;
+const int8_t uartTxPin = UART_TX_GPIO;
+#else
+const int8_t uartRxPin = PMS_RX;
+const int8_t uartTxPin = PMS_TX;
+#endif
 
 volatile bool pendingCalibration = false;
 volatile bool newReadingsAvailable = false;
@@ -94,9 +104,29 @@ bool hasPM4() {
     return sensors.isSensorRegistered(SENSORS::SSPS30) || sensors.isSensorRegistered(SENSORS::SSEN5X);
 }
 
-bool hasParticleSensor() {
+bool hasI2CParticleSensor() {
     return hasPM4() || sensors.isSensorRegistered(SENSORS::SGCJA5);
 }
+
+#ifdef SUPPORT_PARTICLES_UART
+ParticleFrame particlesUART;  // Last reading of the particle sensor on the serial port, if there is one
+
+bool hasParticleSensor() {
+    return hasI2CParticleSensor() || (particlesUART.sensor != PARTICLES_UART_NONE);
+}
+
+bool hasPM1() {
+    return hasI2CParticleSensor() || (particlesUART.sensor == PARTICLES_UART_PLANTOWER);
+}
+
+bool hasPM10() {
+    return hasParticleSensor() && (particlesUART.sensor != PARTICLES_UART_IKEA);
+}
+#else
+bool hasParticleSensor() { return hasI2CParticleSensor(); }
+bool hasPM1() { return hasI2CParticleSensor(); }
+bool hasPM10() { return hasI2CParticleSensor(); }
+#endif
 
 // False on a wake from deep sleep, when the sensors are not registered
 bool isOnlyParticles() {
@@ -152,6 +182,78 @@ void stopParticleSensor() {
     if (Wire.endTransmission() == 0) Serial.println("-->[SENS] Particle sensor stopped");
 }
 
+#ifdef SUPPORT_PARTICLES_UART
+// Pin that receives the data of the particle sensor. By default, the RX pin of the UART sensors:
+// define PARTICLES_RX_GPIO with another one to use it together with a UART CO2 sensor.
+#ifdef PARTICLES_RX_GPIO
+const int8_t particlesRxPin = PARTICLES_RX_GPIO;
+const bool particlesOwnPin = true;
+#else
+const int8_t particlesRxPin = uartRxPin;
+const bool particlesOwnPin = false;
+#endif
+
+bool particlesUARTStarted = false;
+
+// The sensors send their readings by themselves, so only the RX pin is needed. The library uses
+// Serial2 for the UART CO2 sensors.
+void initParticlesUART() {
+    particlesUART = ParticleFrame();
+    particlesUARTStarted = particlesOwnPin || (selectedCO2Sensor == 0);
+    if (deepSleepData.lowPowerMode && !interactiveMode) particlesUARTStarted = false;  // Particles are not measured in low power mode
+#ifdef BTN_WAKEUP
+    if (particlesRxPin == BTN_WAKEUP) particlesUARTStarted = false;
+#endif
+    if (!particlesUARTStarted) return;
+    Serial1.begin(9600, SERIAL_8N1, particlesRxPin, -1);
+    Serial.println("-->[SENS] Looking for a UART particle sensor on GPIO " + String(particlesRxPin));
+}
+
+void particlesUARTLoop() {
+    static ParticleFrameReader reader;
+    static uint32_t lastReadingMillis = 0;
+    if (!particlesUARTStarted) return;
+    bool received = false;
+    ParticleFrame frame;
+    for (int pending = Serial1.available(); pending > 0; pending--) {
+        if (reader.push(Serial1.read(), frame)) received = true;
+    }
+    if (!received || hasI2CParticleSensor()) return;  // A sensor on I2C has priority
+
+    const bool isNew = particlesUART.sensor != frame.sensor;
+    particlesUART = frame;
+    lastParticleReadingSec = max((uint32_t)1, (uint32_t)getReliableUptimeSeconds());
+    pm1 = frame.pm1;
+    pm25 = frame.pm25;
+    pm4 = 0;
+    pm10 = frame.pm10;
+    if (isNew) {
+        static const char *const names[] = {"", "Plantower", "SDS011", "IKEA Vindriktning"};
+        Serial.println("-->[SENS] UART particle sensor detected: " + String(names[frame.sensor]));
+        mqttDiscoverySent = false;  // Send it again, now with the particles
+    }
+    if (!isNew && (millis() - lastReadingMillis < measurementInterval * 1000UL)) return;
+    lastReadingMillis = millis();
+    if (!inMenu) Serial.printf("-->[SENS] PM1: %d PM2.5: %d PM10: %d µg/m³\n", pm1, pm25, pm10);
+    if (sensors.getSensorsRegisteredCount() > 0) return;  // The library tells when there are new readings
+    noteSensorReading();
+#ifdef SUPPORT_BTHOME_BLE
+    bthomeFreshMeasurements = BTHOME_SEL_PM1 | BTHOME_SEL_PM25 | BTHOME_SEL_PM10;  // Filtered by what the sensor measures
+#endif
+    newReadingsAvailable = true;
+}
+#endif  // SUPPORT_PARTICLES_UART
+
+// Without any other sensor, wait for the first data of a UART one before the MQTT discovery, not to
+// announce a CO2 sensor that does not exist. The IKEA Vindriktning can take about 30 s.
+bool isWaitingForParticlesUART() {
+#ifdef SUPPORT_PARTICLES_UART
+    return particlesUARTStarted && !hasParticleSensor() && (sensors.getSensorsRegisteredCount() == 0) && (millis() < 60000);
+#else
+    return false;
+#endif
+}
+
 void onSensorDataOk() {
     readParticles();  // Also when there is no new CO2 value
     // The library also calls here when an I2C sensor did not give a new reading, with the values of
@@ -162,7 +264,7 @@ void onSensorDataOk() {
         return;
     }
     // Without a CO2 sensor, the particle sensor is the main one
-    if (isOnlyParticles() && !sensors.isPMDataReady()) {
+    if (isOnlyParticles() && !(hasI2CParticleSensor() ? sensors.isPMDataReady() : areParticlesValid())) {
         if (sensorMissedReadings < UINT8_MAX) sensorMissedReadings++;
         return;
     }
@@ -390,6 +492,10 @@ void initSensors() {
     Wire.setTimeout(2000);
 
     Serial.println("-->[SENS] Detecting sensors...");
+#ifdef SUPPORT_PARTICLES_UART
+    if (particlesUARTStarted) Serial1.end();  // Before a UART CO2 sensor uses the same pin
+    particlesUARTStarted = false;
+#endif
     deepSleepData.measurementsStarted = false;       // The library starts the SCD4x in its 5 s mode
     sensors.setOnDataCallBack(&onSensorDataOk);      // all data read callback
     sensors.setOnErrorCallBack(&onSensorDataError);  // [optional] error callback
@@ -422,7 +528,7 @@ void initSensors() {
         } else if (selectedCO2Sensor == MHZ19) {
             Serial.println("-->[SENS] Trying to init CO2 sensor: MHZ19(A/B/C/D)");
             sensors.detectI2COnly(false);
-            sensors.init(MHZ19);
+            sensors.init(MHZ19, uartRxPin, uartTxPin);
         } else if (selectedCO2Sensor == CM1106) {
             Serial.println("-->[SENS] Trying to init CO2 sensor: CM1106");
             sensors.detectI2COnly(false);
@@ -433,11 +539,7 @@ void initSensors() {
 #ifdef CM1106_READY_PIN
             pinMode(CM1106_READY_PIN, INPUT);
 #endif
-#if defined(UART_RX_GPIO) && defined(UART_TX_GPIO)
-            sensors.init(CM1106, UART_RX_GPIO, UART_TX_GPIO);
-#else
-            sensors.init(CM1106);
-#endif
+            sensors.init(CM1106, uartRxPin, uartTxPin);
             sensors.cm1106->set_working_status(CM1106_CONTINUOUS_MEASUREMENT);
             sensors.cm1106->get_measurement_period(&period, &smooth);
             Serial.println("-->[SENS] CM1106 period before: " + String(period) + " smooth: " + String(smooth));
@@ -448,7 +550,7 @@ void initSensors() {
         } else if (selectedCO2Sensor == SENSEAIRS8) {
             Serial.println("-->[SENS] Trying to init CO2 sensor: SENSEAIRS8");
             sensors.detectI2COnly(false);
-            sensors.init(SENSEAIRS8);
+            sensors.init(SENSEAIRS8, uartRxPin, uartTxPin);
         }
     }
 
@@ -459,6 +561,9 @@ void initSensors() {
     // or when another sensor is selected; deep sleep wakes keep the setting stored in it.
     applyAutoSelfCalibration();
     lastSensorReadingSec = (uint32_t)getReliableUptimeSeconds();  // Time to give the first reading
+#ifdef SUPPORT_PARTICLES_UART
+    initParticlesUART();
+#endif
 }
 
 // Start the SCD4x again if it is silent. After losing its power for a moment it answers, but it is
@@ -566,6 +671,9 @@ void sensorsLoop() {
     static unsigned long sensorWarmupStart = 0;
     static bool sensorWarmupDone = false;
     if (isDownloadingBLE) return;
+#ifdef SUPPORT_PARTICLES_UART
+    particlesUARTLoop();
+#endif
     // Warmup: skip first ~5s of sensor.loop() after boot to let the sensor
     // produce its first measurement before we ask for data. The SCD41 needs
     // ~5s after begin() before the first reading is available; calling loop()

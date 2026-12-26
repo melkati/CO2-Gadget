@@ -262,6 +262,14 @@ static const size_t BTHOME_MEASUREMENT_COUNT = sizeof(BTHOME_MEASUREMENTS) / siz
 // AD header) = 24. Conservative for a BTHome-only primary advert; scan-response mode has ~27.
 static constexpr uint8_t BTHOME_MAX_SERVICE_DATA = 24;
 
+// Each particle sensor measures only some of the sizes
+bool hasBTHomeParticles(uint32_t bit) {
+    if (bit == BTHOME_SEL_PM1) return hasPM1();
+    if (bit == BTHOME_SEL_PM4) return hasPM4();
+    if (bit == BTHOME_SEL_PM10) return hasPM10();
+    return hasParticleSensor();
+}
+
 bool bthomeMeasurementAvailable(uint32_t bit) {
     bool retainedCO2 = false;
     bool retainedCO2TempHum = false;
@@ -327,7 +335,7 @@ bool bthomeMeasurementAvailable(uint32_t bit) {
                 return false;
             }
 #endif
-            return (bit == BTHOME_SEL_PM4) ? hasPM4() : hasParticleSensor();
+            return hasBTHomeParticles(bit);
         case BTHOME_SEL_BATTERY:
             return true;  // battery level is always encodable
         case BTHOME_SEL_VOLTAGE:
@@ -354,7 +362,7 @@ const char *bthomeUnavailableReason(uint32_t bit) {
             case BTHOME_SEL_PM10:
             case BTHOME_SEL_PM1:
             case BTHOME_SEL_PM4:
-                present = (bit == BTHOME_SEL_PM4) ? hasPM4() : hasParticleSensor();
+                present = hasBTHomeParticles(bit);
                 break;
             case BTHOME_SEL_PRESS:
                 present = sensors.isUnitRegistered(UNIT::PRESS) || deepSleepData.hasPressureOnWake;
@@ -690,7 +698,7 @@ bool updateBTHomeAdvertisementData(bool incrementPacketId, bool forcePrimaryAdve
 
 #ifdef DEBUG_BLE
     String bthomeDebug = "-->[BLE ] BTHome CO2: " + String(co2) + " ppm, Temp: " + String(temp) + " C, Hum: " + String(hum) + " %, Battery: " + String(getBTHomeBatteryLevel()) + "%, Voltage: " + String(batteryVoltage, 2) + " V";
-    if (sensors.isUnitRegistered(UNIT::PM25)) {
+    if (hasParticleSensor()) {
         bthomeDebug += ", PM2.5: " + String(pm25) + " ug/m3, PM10: " + String(pm10) + " ug/m3";
     }
     bthomeDebug += ", Encrypted: " + String(bthomeEncryption ? "yes" : "no");
