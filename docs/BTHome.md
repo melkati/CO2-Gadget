@@ -158,7 +158,8 @@ broadcast:
   MH-Z19), or retained from an SCD sensor on wake.
 - **Humidity** — `UNIT::HUM` or `UNIT::CO2HUM` (SCD30/SCD4x only), or retained.
 - **Pressure** — `UNIT::PRESS` (BME280-class).
-- **PM1/PM2.5/PM4/PM10** — `UNIT::PM25` registered.
+- **PM1/PM2.5/PM10** — an SPS30, SEN5x or SN-GCJA5 detected at boot. **PM4** — only
+  an SPS30 or SEN5x: the SN-GCJA5 does not measure it.
 - **Battery** — always available (battery level is always encodable).
 - **Voltage** — only when `hasBattery`.
 
@@ -227,6 +228,8 @@ main loop and from deep-sleep wake. Per cycle it:
    `evaluateBLEPublishThresholds(co2, temp, hum, evaluateCO2, evaluateTemp, evaluateHum)`.
    Only the evaluated dimensions can trip a threshold or update their baseline,
    so a dimension that isn't being sent never forces (or suppresses) a publish.
+   If the advert has a particle value, `passesThresholds()` also publishes when
+   PM2.5 changed 5 µg/m³ or its sensor started or stopped giving readings.
 4. If thresholds pass (or a keepalive timeout is due, or `bypassThresholds`):
    writes the Sensirion sample (if active) and/or rebuilds the BTHome advert.
 

@@ -1057,7 +1057,7 @@ void readingsLoop() {
 bool checkSensorDataLost(uint32_t readingInterval) {
     const uint32_t silence = (uint32_t)getReliableUptimeSeconds() - lastSensorReadingSec;
     if (sensorDataLost || (silence <= 3 * max(readingInterval, (uint32_t)30))) return false;
-    Serial.println("-->[SENS][ERROR] No new readings from the CO2 sensor for " + String(silence) + " s. Check the sensor and its wiring.");
+    Serial.println("-->[SENS][ERROR] No new readings from the sensor for " + String(silence) + " s. Check the sensor and its wiring.");
     sensorDataLost = true;
     newReadingsAvailable = false;
     co2 = 0;  // The same as before the first reading

@@ -9,11 +9,12 @@
 bool isMeasurementAvailable(uint8_t measurement) {
     switch (measurement) {
         case MEASUREMENT_CO2:
+            return !isOnlyParticles();
         case MEASUREMENT_TEMPERATURE:
         case MEASUREMENT_HUMIDITY:
-            return true;
+            return hasClimate();
         case MEASUREMENT_PM25:
-            return sensors.isUnitRegistered(UNIT::PM25);
+            return hasParticleSensor();
         default:
             return false;
     }
@@ -52,10 +53,7 @@ ShownMeasurements getShownMeasurements() {
         {MEASUREMENT_HUMIDITY, MEASUREMENT_CO2, MEASUREMENT_TEMPERATURE}};
     ShownMeasurements shown;
     shown.main = displayMainValue;
-    if (!isMeasurementAvailable(shown.main)) {
-        bool onlyParticles = isMeasurementAvailable(MEASUREMENT_PM25) && !sensors.isUnitRegistered(UNIT::CO2);
-        shown.main = onlyParticles ? MEASUREMENT_PM25 : MEASUREMENT_CO2;
-    }
+    if (!isMeasurementAvailable(shown.main)) shown.main = isOnlyParticles() ? MEASUREMENT_PM25 : MEASUREMENT_CO2;
 
     uint8_t used = 1 << shown.main;  // One bit for each measurement already on the screen
     for (uint8_t i = 0; i < DISPLAY_SECONDARY_VALUES; i++) used |= 1 << displaySecondaryValues[i];

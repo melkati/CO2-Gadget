@@ -242,6 +242,11 @@ bool publishBLE(bool ignoreMeasurementInterval = false, bool bypassThresholds = 
         }
 #endif
         bool thresholdsPassed = outputEnabled && anyValid && (bypassThresholds || evaluateBLEPublishThresholds(co2, temp, hum, evaluateCO2, evaluateTemp, evaluateHum));
+#ifdef SUPPORT_BTHOME_BLE
+        if (validForBTHome && (bthomeEligibleMask & (BTHOME_SEL_PM1 | BTHOME_SEL_PM25 | BTHOME_SEL_PM4 | BTHOME_SEL_PM10))) {
+            thresholdsPassed = passesThresholds(BLE_SEND, thresholdsPassed);
+        }
+#endif
 
         if (outputEnabled && thresholdsPassed) {
             if (activeBLE && sensirionBLEInitialized && validForSensirion) {

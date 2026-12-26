@@ -1188,7 +1188,7 @@ void displayShowValues(bool forceRedraw = false) {
     if (forceRedraw) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);
     } else {
-        if (!thresholdsManager.evaluateThresholds(DISPLAY_SHOW, co2, temp, hum)) return;
+        if (!passesThresholds(DISPLAY_SHOW)) return;
     }
     uint8_t currentDatum = tft.getTextDatum();
     if (redrawDisplayOnNextLoop) {
