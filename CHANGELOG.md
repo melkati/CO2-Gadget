@@ -17,6 +17,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 - **Low power mode: the display went off as soon as it was drawn**: on TFT and OLED displays, "Momentary Display on Wakeup" did not keep the values on for 3 seconds, because the counter of cycles was reloaded before checking it. With the option off, TFT displays no longer flash on a wake. (`CO2_Gadget_DeepSleep.h`)
+- **Low power page: the "Threshold Options" tabs did not work as tabs**: the panels of all the enabled outputs were shown one below another, and clicking the name of a tab enabled or disabled its thresholds. Now a tab only changes the panel shown, a green dot marks the outputs with thresholds enabled, and the checkbox to enable them is inside each panel. (`webserver/low_power.*`, `webserver/style.css`)
 - **Preferences: the low power notice opened the Bluetooth guide**: its documentation link now opens the low power guide. (`webserver/preferences.html`)
 - **Screenshot: an incomplete image could be given as good**: any file larger than 0 bytes was accepted, so a capture cut short by a full filesystem was offered as valid. It now needs enough free space to start and the exact size at the end, and reports the error otherwise; `/screenshot.bmp` answers 404 unless there is a finished capture. The image also stayed on the device after downloading it (65 to 154 KB of a 300 KB partition on most boards); the screenshot page now keeps it in the browser and deletes it from the device. (`CO2_Gadget_TFT.h`, `CO2_Gadget_WIFI.h`, `webserver/screenshot.html`)
 

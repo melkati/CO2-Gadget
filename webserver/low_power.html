@@ -169,25 +169,23 @@
                 <legend>Threshold Options</legend>
 
                 <div class="tab-container">
-                    <div class="tab" onclick="openTab(event, 'Display')">
-                        <input type="checkbox" id="chkDisplay" onchange="toggleTab('Display')">
-                        <label for="chkDisplay">Display</label>
-                    </div>
-                    <div class="tab" onclick="openTab(event, 'Bluetooth')">
-                        <input type="checkbox" id="chkBluetooth" onchange="toggleTab('Bluetooth')">
-                        <label for="chkBluetooth">Bluetooth</label>
-                    </div>
-                    <div class="tab" onclick="openTab(event, 'MQTT')">
-                        <input type="checkbox" id="chkMQTT" onchange="toggleTab('MQTT')">
-                        <label for="chkMQTT">MQTT</label>
-                    </div>
-                    <div class="tab" onclick="openTab(event, 'ESPNOW')">
-                        <input type="checkbox" id="chkESPNOW" onchange="toggleTab('ESPNOW')">
-                        <label for="chkESPNOW">ESPNOW</label>
+                    <div class="tabs-bar" role="tablist" aria-label="Threshold options">
+                        <button type="button" class="tab" role="tab" id="tabDisplay" aria-controls="Display" aria-selected="false"
+                            onclick="openTab('Display')">Display</button>
+                        <button type="button" class="tab" role="tab" id="tabBluetooth" aria-controls="Bluetooth" aria-selected="false"
+                            onclick="openTab('Bluetooth')">Bluetooth</button>
+                        <button type="button" class="tab" role="tab" id="tabMQTT" aria-controls="MQTT" aria-selected="false"
+                            onclick="openTab('MQTT')">MQTT</button>
+                        <button type="button" class="tab" role="tab" id="tabESPNOW" aria-controls="ESPNOW" aria-selected="false"
+                            onclick="openTab('ESPNOW')">ESP-NOW</button>
                     </div>
 
-                    <div id="Display" class="tab-content">
+                    <div id="Display" class="tab-content" role="tabpanel" aria-labelledby="tabDisplay">
                         <p>These are the thresholds for the display when in low power mode.</p>
+                        <div class="form-group">
+                            <label for="chkDisplay">Enable thresholds for the display</label>
+                            <input type="checkbox" id="chkDisplay" onchange="updateTabMarks()">
+                        </div>
 
                         <fieldset>
                             <legend>General Settings</legend>
@@ -327,8 +325,12 @@
                         </fieldset>
                     </div>
 
-                    <div id="Bluetooth" class="tab-content">
+                    <div id="Bluetooth" class="tab-content" role="tabpanel" aria-labelledby="tabBluetooth">
                         <p>These are the thresholds for the Bluetooth functionality when in low power mode.</p>
+                        <div class="form-group">
+                            <label for="chkBluetooth">Enable thresholds for Bluetooth</label>
+                            <input type="checkbox" id="chkBluetooth" onchange="updateTabMarks()">
+                        </div>
 
                         <fieldset>
                             <legend>General Settings</legend>
@@ -474,8 +476,12 @@
                         </fieldset>
                     </div>
 
-                    <div id="MQTT" class="tab-content">
+                    <div id="MQTT" class="tab-content" role="tabpanel" aria-labelledby="tabMQTT">
                         <p>These are the thresholds for the MQTT functionality when in low power mode.</p>
+                        <div class="form-group">
+                            <label for="chkMQTT">Enable thresholds for MQTT</label>
+                            <input type="checkbox" id="chkMQTT" onchange="updateTabMarks()">
+                        </div>
 
                         <fieldset>
                             <legend>General Settings</legend>
@@ -610,8 +616,12 @@
                     </div>
 
 
-                    <div id="ESPNOW" class="tab-content">
+                    <div id="ESPNOW" class="tab-content" role="tabpanel" aria-labelledby="tabESPNOW">
                         <p>These are the thresholds for the ESPNOW functionality.</p>
+                        <div class="form-group">
+                            <label for="chkESPNOW">Enable thresholds for ESP-NOW</label>
+                            <input type="checkbox" id="chkESPNOW" onchange="updateTabMarks()">
+                        </div>
 
                         <fieldset>
                             <legend>General Settings for ESPNOW</legend>

@@ -1210,10 +1210,9 @@ button.btn-danger:hover,
   margin-bottom: 12px;
 }
 
-.tab {
+button.tab {
   flex: 1;
-  text-align: center;
-  padding: 8px 12px;
+  padding: 8px 6px;
   border-radius: calc(var(--r-md) - 3px);
   background: transparent;
   color: var(--text-2);
@@ -1223,10 +1222,15 @@ button.btn-danger:hover,
   border: none;
   transition: background var(--duration) var(--ease),
               color var(--duration) var(--ease);
-  display: inline-block;
 }
-.tab:hover { color: var(--text-1); }
-.tab.active {
+button.tab:hover { background: transparent; box-shadow: none; color: var(--text-1); }
+button.tab.enabled::before {
+  content: "";
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--good);
+}
+button.tab.active {
   background: var(--surface);
   color: var(--text-1);
   box-shadow: var(--shadow-sm);
