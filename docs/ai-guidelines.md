@@ -48,7 +48,7 @@ These are **never acceptable**:
 |---|---|
 | **Submit unverified AI code** | A PR where you didn't read or understand the code will be closed without review. We can tell. |
 | **Generate security reports with AI** | Hallucinated vulnerabilities waste everyone's time and may result in a ban. |
-| **Use AI to review other people's PRs** | AI code review lacks context about hardware, power, and sensor behavior. Human review only. |
+| **Post unchecked AI reviews** | AI lacks context about hardware, power, and sensor behavior, and false alarms cost everyone time. See [AI in code reviews](#ai-in-code-reviews). |
 | **Submit AI-generated "drive-by" PRs** | Mass-generated PRs from AI with no prior engagement with the project. |
 | **Copy code from unknown sources** | Even if AI writes it, you must know where the patterns come from. Plagiarism is unacceptable. |
 | **Use AI to bypass learning** | If you don't understand the change, you can't maintain it when something breaks. |
@@ -74,6 +74,17 @@ These are **never acceptable**:
 
 5. **Open an issue first for major changes.** This applies to all contributions, AI-assisted
    or not. Discuss before implementing.
+
+---
+
+## AI in Code Reviews
+
+The same rules apply to everyone, including the maintainer:
+
+- You may use AI to help you review a PR. Check every comment before you post it, and answer for it as your own.
+- Do not paste AI output that you have not verified.
+- Only the maintainer turns on automatic review bots (for example, Copilot code review) in this repository. Their comments can be wrong: if one does not apply, say why in a short reply. You do not have to change the code to satisfy it.
+- A person decides. A PR is never accepted or rejected on an AI opinion alone.
 
 ---
 
