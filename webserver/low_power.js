@@ -9,61 +9,25 @@ function displayVersion() {
         });
 }
 
-function openTab(evt, tabName) {
-    var i, tabContent, tabLinks;
-    const targetTab = document.getElementById(tabName);
-    if (!targetTab || targetTab.classList.contains("hidden")) return;
-    tabContent = document.getElementsByClassName("tab-content");
-    for (i = 0; i < tabContent.length; i++) {
-        tabContent[i].style.display = "none";
-    }
-    tabLinks = document.getElementsByClassName("tab");
-    for (i = 0; i < tabLinks.length; i++) {
-        tabLinks[i].className = tabLinks[i].className.replace(" active", "");
-    }
-    document.getElementById(tabName).style.display = "block";
-    evt.currentTarget.className += " active";
+// Show one threshold panel and hide the others. It does not change any setting.
+function openTab(tabName) {
+    document.querySelectorAll(".tab-content").forEach(panel => {
+        const isOpen = panel.id === tabName;
+        const tab = document.getElementById("tab" + panel.id);
+        panel.classList.toggle("active", isOpen);
+        tab.classList.toggle("active", isOpen);
+        tab.setAttribute("aria-selected", isOpen);
+    });
 }
 
-function toggleTab(tabName) {
-    var tabContent = document.getElementById(tabName);
-    var checkbox = document.getElementById("chk" + tabName);
-    if (!tabContent || !checkbox || tabContent.classList.contains("hidden")) return;
-    if (checkbox.checked) {
-        tabContent.style.display = "block";
-    } else {
-        tabContent.style.display = "none";
-    }
-}
-
-function toggle(checkboxId, elementId) {
-    const checkbox = document.getElementById(checkboxId);
-    if (!checkbox) {
-        console.error('Checkbox with id ' + checkboxId + ' is not found.');
-        return;
-    }
-    const element = document.getElementById(elementId);
-
-    if (!element) {
-        console.error('Element with id ' + elementId + ' is not found.');
-        return;
-    }
-
-    // Function to toggle element visibility
-    function toggleElement() {
-        element.style.display = checkbox.checked ? 'block' : 'none';
-        // if (checkbox.checked) {
-        //     element.style.display = 'block'; // Show the element if checkbox is checked
-        // } else {
-        //     element.style.display = 'none'; // Hide the element if checkbox is unchecked
-        // }
-    }
-
-    // Call toggleElement initially to set initial state
-    toggleElement();
-
-    // Add event listener to checkbox to update visibility when checkbox state changes
-    checkbox.addEventListener('change', toggleElement);
+// Mark the tabs whose thresholds are enabled
+function updateTabMarks() {
+    document.querySelectorAll(".tab-content").forEach(panel => {
+        const enabled = document.getElementById("chk" + panel.id).checked;
+        const tab = document.getElementById("tab" + panel.id);
+        tab.classList.toggle("enabled", enabled);
+        tab.title = enabled ? "Thresholds enabled" : "Thresholds disabled";
+    });
 }
 
 function setCombineMode(andRadioId, orRadioId, combineWithAnd) {
@@ -86,46 +50,19 @@ function setFormGroupVisibility(elementId, isVisible) {
 
 function setThresholdTabVisibility(tabName, isVisible) {
     const checkbox = document.getElementById("chk" + tabName);
-    const tabContent = document.getElementById(tabName);
-    const tabButton = checkbox ? checkbox.closest(".tab") : null;
-
-    if (tabButton) tabButton.classList.toggle("hidden", !isVisible);
-    if (tabContent) {
-        tabContent.classList.toggle("hidden", !isVisible);
-        if (!isVisible) tabContent.style.display = "none";
-    }
-    if (checkbox && !isVisible) {
-        checkbox.checked = false;
-        checkbox.disabled = true;
-    } else if (checkbox) {
-        checkbox.disabled = false;
-    }
+    document.getElementById("tab" + tabName).classList.toggle("hidden", !isVisible);
+    document.getElementById(tabName).classList.toggle("hidden", !isVisible);
+    checkbox.disabled = !isVisible;
+    if (!isVisible) checkbox.checked = false;
 }
 
+// Open the first tab with enabled thresholds, or the first one if there is none.
+// Keep the open tab if there is one, so that a late reply does not move the user.
 function openFirstAvailableTab() {
-    const tabs = document.querySelectorAll(".tab-content:not(.hidden)");
-    let firstActiveTab = null;
-
-    for (let tab of tabs) {
-        const checkbox = document.getElementById("chk" + tab.id);
-        if (checkbox && checkbox.checked) {
-            firstActiveTab = tab;
-            break;
-        }
-    }
-
-    if (!firstActiveTab && tabs.length > 0) {
-        firstActiveTab = tabs[0];
-    }
-
-    if (firstActiveTab) {
-        firstActiveTab.style.display = "block";
-        const checkbox = document.getElementById("chk" + firstActiveTab.id);
-        const tabLink = checkbox ? checkbox.closest(".tab") : null;
-        if (tabLink && tabLink.className.indexOf(" active") === -1) {
-            tabLink.className += " active";
-        }
-    }
+    if (document.querySelector(".tab-content.active:not(.hidden)")) return;
+    const panels = Array.from(document.querySelectorAll(".tab-content:not(.hidden)"));
+    const first = panels.find(panel => document.getElementById("chk" + panel.id).checked) || panels[0];
+    if (first) openTab(first.id);
 }
 
 function showLowPowerUnsupportedMessage() {
@@ -166,8 +103,11 @@ function applyFeatureVisibility() {
 }
 
 function loadThresholdsFromServer() {
-    return fetch('/getThresholdsAsJson')
-        .then(response => response.json())
+    return fetchWithTimeout('/getThresholdsAsJson', {}, 8000)
+        .then(response => {
+            if (!response.ok) throw new Error(`Error retrieving thresholds: ${response.status}`);
+            return response.json();
+        })
         .then(data => {
             console.log(data);
             document.getElementById("chkDisplay").checked = data[0].enabled;
@@ -221,21 +161,11 @@ function loadThresholdsFromServer() {
             setCombineMode("co2ThresholdAndESPNOW", "co2ThresholdOrESPNOW", data[3].thrCo2CombAnd);
             setCombineMode("tempThresholdAndESPNOW", "tempThresholdOrESPNOW", data[3].thrTempCombAnd);
             setCombineMode("humThresholdAndESPNOW", "humThresholdOrESPNOW", data[3].thrHumCombAnd);
-
-            // Toggle visibility of tabs based on checkbox state
-            toggle('chkDisplay', 'Display');
-            toggle('chkBluetooth', 'Bluetooth');
-            toggle('chkMQTT', 'MQTT');
-            toggle('chkESPNOW', 'ESPNOW');
-            applyFeatureVisibility();
-            openFirstAvailableTab();
-        })
-        .catch(error => console.error('Error retrieving thresholds:', error));
+        });
 }
 
 function loadPreferencesFromServer() {
-    return fetch('/getActualSettingsAsJson')
-        .then(response => response.json())
+    return readPreferencesFromServer()
         .then(data => {
             console.log(data);
             // Actualiza los campos de Low Power Options
@@ -249,8 +179,7 @@ function loadPreferencesFromServer() {
             document.getElementById("actMQTTOnWake").checked = data.actMQTTOnWake;
             document.getElementById("actESPnowWake").checked = data.actESPnowWake;
             document.getElementById("deepSleepData.displayOnWake").checked = data.displayOnWake;
-        })
-        .catch(error => console.error('Error retrieving preferences:', error));
+        });
 }
 
 function collectThresholdsData() {
@@ -390,6 +319,10 @@ function saveLowPowerToServer() {
         console.warn("Low power support is not compiled into this firmware.");
         return;
     }
+    if (!settingsLoaded) {
+        console.warn("The settings have not loaded, nothing is saved.");
+        return;
+    }
     // Show a popup to indicate that the preferences are being saved
     showSavingPopup();
     saveThresholdsToServer();
@@ -406,14 +339,15 @@ document.addEventListener("DOMContentLoaded", function () {
         displayVersion();
     }
 
-    getFeaturesAsJson()
+    loadSettingsForm(() => getFeaturesAsJson()
         .then(() => {
             applyFeatureVisibility();
             if (featuresLoaded && !features.SUPPORT_LOW_POWER) return;
-            Promise.all([loadPreferencesFromServer(), loadThresholdsFromServer()])
+            return Promise.all([withRetries(loadPreferencesFromServer), withRetries(loadThresholdsFromServer)])
                 .then(() => {
                     applyFeatureVisibility();
+                    updateTabMarks();
                     openFirstAvailableTab();
                 });
-        });
+        }));
 });

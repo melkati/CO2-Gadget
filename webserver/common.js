@@ -319,7 +319,7 @@ function handleFeaturesData(data) {
     features.SUPPORT_BLE = data.BLE !== undefined ? data.BLE : false;
     features.SUPPORT_BTHOME_BLE = data.BTHomeBLE !== undefined ? data.BTHomeBLE : false;
     features.SUPPORT_BUZZER = data.Buzzer !== undefined ? data.Buzzer : false;
-    features.SUPPORT_ESPNOW = data.EspNow !== undefined ? data.EspNow : false;
+    features.SUPPORT_ESPNOW = data.ESPNow !== undefined ? data.ESPNow : false;
     features.SUPPORT_MDNS = data.mDNS !== undefined ? data.mDNS : false;
     features.SUPPORT_MQTT = data.MQTT !== undefined ? data.MQTT : false;
     features.SUPPORT_MQTT_DISCOVERY = data.MQTTDiscovery !== undefined ? data.MQTTDiscovery : false;
@@ -435,6 +435,65 @@ function readPreferencesFromServer() {
             console.error('Error fetching preferences:', error);
             throw error;
         });
+}
+
+/**
+ * Runs a request again when it fails, to tolerate transient network timeouts.
+ * Uses exponential backoff: 1 s, 2 s, 4 s between attempts.
+ * @param {function(): Promise} request - Function that starts the request.
+ * @param {number} retries - Number of retry attempts after the first failure.
+ * @returns {Promise} The result of the first attempt that succeeds.
+ */
+function withRetries(request, retries = 3) {
+    return request().catch(error => {
+        if (retries <= 0) throw error;
+        const delay = 1000 * Math.pow(2, 3 - retries); // 1 s, 2 s, 4 s
+        console.warn(`Request failed, retrying in ${delay}ms... (${retries} left)`, error);
+        return new Promise(resolve => setTimeout(resolve, delay))
+            .then(() => withRetries(request, retries - 1));
+    });
+}
+
+/**
+ * True once the settings form shows the values of the device. Until then the form is empty,
+ * and saving it would overwrite the settings with zeros.
+ */
+let settingsLoaded = false;
+
+/**
+ * Loads the settings form, with a banner that shows the progress and offers a retry if it fails.
+ * The buttons that use the content of the form stay disabled until everything has loaded.
+ * @param {function(): Promise} load - Fills the form. It must reject if any part of it fails.
+ */
+function loadSettingsForm(load) {
+    const form = document.getElementById("preferencesForm");
+    const buttons = ["savePreferencesButton", "backupButton"].map(id => document.getElementById(id)).filter(Boolean);
+    const banner = document.createElement("div");
+    banner.id = "settingsBanner";
+    banner.setAttribute("role", "status");
+    form.insertAdjacentElement("beforebegin", banner);
+
+    function attempt() {
+        buttons.forEach(button => button.disabled = true);
+        banner.className = "";
+        banner.textContent = "Loading settings…";
+
+        load().then(() => {
+            settingsLoaded = true;
+            buttons.forEach(button => button.disabled = false);
+            banner.remove();
+        }).catch(error => {
+            console.error("Error loading settings:", error);
+            banner.className = "failed";
+            banner.textContent = "Could not load the settings. Saving is disabled so that they are not overwritten.";
+            const retryButton = document.createElement("button");
+            retryButton.type = "button";
+            retryButton.textContent = "Retry";
+            retryButton.addEventListener("click", attempt);
+            banner.appendChild(retryButton);
+        });
+    }
+    attempt();
 }
 
 /**

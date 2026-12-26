@@ -1210,10 +1210,9 @@ button.btn-danger:hover,
   margin-bottom: 12px;
 }
 
-.tab {
+button.tab {
   flex: 1;
-  text-align: center;
-  padding: 8px 12px;
+  padding: 8px 6px;
   border-radius: calc(var(--r-md) - 3px);
   background: transparent;
   color: var(--text-2);
@@ -1223,10 +1222,15 @@ button.btn-danger:hover,
   border: none;
   transition: background var(--duration) var(--ease),
               color var(--duration) var(--ease);
-  display: inline-block;
 }
-.tab:hover { color: var(--text-1); }
-.tab.active {
+button.tab:hover { background: transparent; box-shadow: none; color: var(--text-1); }
+button.tab.enabled::before {
+  content: "";
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--good);
+}
+button.tab.active {
   background: var(--surface);
   color: var(--text-1);
   box-shadow: var(--shadow-sm);
@@ -1484,6 +1488,31 @@ input.error {
   font-size: 0.82rem;
   margin: -4px 0 8px;
 }
+
+/* ================================================================
+   SETTINGS LOADING BANNER (preferences and low power pages)
+   ================================================================ */
+#settingsBanner {
+  padding: 10px 16px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  background: var(--accent-light);
+  color: var(--text-1);
+  font-size: 0.9rem;
+}
+#settingsBanner.failed { background: #c0392b; color: #fff; }
+#settingsBanner button {
+  margin-left: 8px;
+  padding: 3px 10px;
+  border: none;
+  border-radius: 4px;
+  background: #fff;
+  color: #c0392b;
+  font-weight: bold;
+  cursor: pointer;
+}
+#savePreferencesButton:disabled,
+#backupButton:disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
 
 /* ================================================================
    UTILITY
