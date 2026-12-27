@@ -81,6 +81,7 @@ void printSensorsDetected() {
 }
 
 static bool firstSensorReadingReceived = false;
+static uint32_t sensorBootstrapStartMs = 0;
 
 // Call it on every new reading, also on the ones that do not come through the sensors library
 void noteSensorReading() {
@@ -563,6 +564,8 @@ void initSensors() {
     // Once the sensor is registered and its model is known. initSensors() runs on cold boot
     // or when another sensor is selected; deep sleep wakes keep the setting stored in it.
     applyAutoSelfCalibration();
+    firstSensorReadingReceived = false;
+    sensorBootstrapStartMs = millis();
     lastSensorReadingSec = (uint32_t)getReliableUptimeSeconds();  // Time to give the first reading
 #ifdef SUPPORT_PARTICLES_UART
     initParticlesUART();
@@ -695,16 +698,16 @@ void sensorsLoop() {
         }
         sensorsLoopLowPower();
     } else if (!buzzerBeeping) {  // Avoid affecting beep sound (also continuous reads while a calibration paused deep sleep)
-        const int sampleTime = sensors.getSampleTime();
-        if (!firstSensorReadingReceived && sampleTime > 1 && (interactiveMode || deepSleepData.lowPowerMode == HIGH_PERFORMANCE) &&
-            esp_reset_reason() != ESP_RST_DEEPSLEEP && sensors.getSensorsRegisteredCount() > 0) {
+        const uint32_t nowMs = millis();
+        if (!firstSensorReadingReceived && measurementInterval > 1 && nowMs - sensorBootstrapStartMs < 30000 &&
+            (interactiveMode || deepSleepData.lowPowerMode == HIGH_PERFORMANCE) && esp_reset_reason() != ESP_RST_DEEPSLEEP &&
+            (sensors.isSensorRegistered(SENSORS::SSCD30) || sensors.isSensorRegistered(SENSORS::SSCD4X))) {
             // Change only the library's polling timer; setSampleTime() also reprograms the SCD30.
-            const uint32_t nowMs = millis();
             if (nowMs - lastBootstrapPollMs <= 1000) return;
             lastBootstrapPollMs = nowMs;
             sensors.sample_time = 1;
             sensors.loop();
-            sensors.sample_time = sampleTime;
+            sensors.sample_time = measurementInterval;
             return;
         }
         // if (millis() - lastDotPrintTime >= 100) {
