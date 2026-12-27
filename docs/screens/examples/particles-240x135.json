@@ -13,8 +13,8 @@
     { "type": "text", "source": "pm25", "text": "PM", "x": 207, "y": 60, "color": "auto" },
     { "type": "text", "source": "pm25", "text": "2.5", "x": 208, "y": 81, "color": "auto" },
     { "type": "value", "source": "temperature", "x": 1, "y": 110, "icon": true, "units": true },
-    { "type": "value", "source": "co2", "x": 86, "y": 110, "units": true },
-    { "type": "value", "source": "humidity", "x": 180, "y": 110, "icon": true, "units": true },
+    { "type": "value", "source": "co2", "x": 170, "y": 110, "align": "right", "units": true },
+    { "type": "value", "source": "humidity", "x": 240, "y": 110, "align": "right", "icon": true, "units": true },
     { "type": "battery", "x": 206, "y": 2 },
     { "type": "batteryVoltage", "x": 148, "y": 2 },
     { "type": "icons", "x": 0, "y": 0 }
