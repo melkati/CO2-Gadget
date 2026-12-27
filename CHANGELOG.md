@@ -23,6 +23,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Changed
 - **`esp32dev_ST7789_240x320`: no `.local` address**: mDNS is off on this board to free 26 KB of flash, which the new sensors need. Open its web page with the IP address. (`platformio.ini`)
 - **Screenshots only on boards where they come out right**: the new build flag `SUPPORT_SCREENSHOT` enables the `/screenshot` page and its endpoints. It is on for the TTGO T-Display boards and off for the T-Display-S3, whose captures had garbage and wrong colours, and for `esp32dev_ST7789_240x320`, not tested yet. Boards without it save some flash. (`platformio.ini`, `CO2_Gadget_TFT.h`, `CO2_Gadget_WIFI.h`)
+- The 20-pixel font of the TFT displays had 75 of its 170 characters twice. Without the copies, the firmware takes 14 KB less flash and the text looks the same. (`FontNotoSansBold20.h`)
 
 ### Fixed
 - **Web: wrong times in the charts**: every point counts as one minute, but it took until the first reading after that minute, so the oldest points of a 24-hour chart could be about two hours off, or more with a measurement interval over 60 s. Now every point lasts exactly one minute. (`CO2_Gadget_CircularBufferManager.h`, `webserver/charts.js`)
