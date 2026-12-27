@@ -1102,12 +1102,19 @@ void fillLiveSensorData(JsonDocument &doc) {
     if (hasPM10()) addParticles("pm10", pm10);
 }
 
+#ifdef SUPPORT_TFT
+void addShownMeasurements(JsonDocument &doc);  // CO2_Gadget_Measurements.h, included after this file
+#endif
+
 // Everything status.html refreshes every 5 s, in one response: one connection per tab and
 // period instead of eight (/readCO2, /readTemperature, /readHumidity, /readBatteryVoltage,
 // /getFreeHeap, /getMinFreeHeap, /getCaptivePortalStatusAsJson and /pingServer).
 String getLiveDataAsJson() {
     JsonDocument doc;
     fillLiveSensorData(doc);
+#ifdef SUPPORT_TFT
+    addShownMeasurements(doc);
+#endif
     doc["batteryVoltage"] = batteryVoltage;
     doc["freeHeap"] = ESP.getFreeHeap();
     doc["minFreeHeap"] = ESP.getMinFreeHeap();
