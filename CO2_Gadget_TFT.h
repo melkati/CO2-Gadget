@@ -998,7 +998,7 @@ int32_t getSecondaryWidth(uint8_t measurement) {
         case MEASUREMENT_TEMPERATURE:
             return 84;
         case MEASUREMENT_HUMIDITY:
-            return 60;
+            return (hum < 99.5f) ? 60 : 70;  // "100%" needs more
         case MEASUREMENT_PM25:
             return 72;
         default:
@@ -1329,7 +1329,10 @@ void drawScreen(uint8_t screenId, TFT_eSprite *canvas, bool forceRedraw) {
         // Clear the display when the screen or its measurements change, or the old values would remain
         static ShownMeasurements lastShown;
         static uint8_t lastScreen = SCREEN_NONE;
-        if ((lastScreen != screenId) || (memcmp(&lastShown, &shown, sizeof(shown)) != 0)) forceRedraw = true;
+        static int32_t lastHumidityWidth = 0;  // It moves the values
+        const int32_t humidityWidth = getSecondaryWidth(MEASUREMENT_HUMIDITY);
+        if ((lastScreen != screenId) || (lastHumidityWidth != humidityWidth) || (memcmp(&lastShown, &shown, sizeof(shown)) != 0)) forceRedraw = true;
+        lastHumidityWidth = humidityWidth;
         lastShown = shown;
         lastScreen = screenId;
     }
@@ -1363,7 +1366,8 @@ void drawScreen(uint8_t screenId, TFT_eSprite *canvas, bool forceRedraw) {
                 break;
             case ITEM_SECONDARY_CENTER: {
                 int32_t space = rightStart - leftEnd - getSecondaryWidth(shown.secondary[1]);
-                if (space >= 0) showSecondaryValue(canvas, shown.secondary[1], leftEnd + space / 2, item.y);  // Only if it fits
+                // Only if it fits. The widths have some pixels to spare: enough for 100% of humidity in 240 pixels
+                if (space >= -7) showSecondaryValue(canvas, shown.secondary[1], leftEnd + (space >> 1), item.y);
                 break;
             }
             case ITEM_SECONDARY_RIGHT:
