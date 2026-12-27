@@ -222,6 +222,25 @@ enum Measurement : uint8_t {
 // In RTC memory: timer wakes do not load the preferences
 RTC_DATA_ATTR uint8_t displayMainValue = MEASUREMENT_AUTO;
 RTC_DATA_ATTR uint8_t displaySecondaryValues[DISPLAY_SECONDARY_VALUES] = {MEASUREMENT_AUTO, MEASUREMENT_AUTO, MEASUREMENT_AUTO};  // Left, center, right
+
+// Built-in screens of the display. Stored in the preferences: do not change the numbers
+enum DisplayScreen : uint8_t {
+    SCREEN_MAIN = 0,
+    SCREEN_CLIMATE = 1,
+    SCREEN_PARTICLES = 2,
+    SCREEN_SUMMARY = 3,
+    SCREEN_NONE = 255
+};
+#define DISPLAY_SCREENS 4
+enum ScreenUse : uint8_t {
+    SCREEN_ON_DEMAND = 0,  // Shown with the buttons
+    SCREEN_DISABLED = 1
+};
+RTC_DATA_ATTR uint8_t displayNormalScreen = SCREEN_MAIN;             // The one that stays on the display
+RTC_DATA_ATTR uint8_t displayScreenUse[DISPLAY_SCREENS] = {SCREEN_ON_DEMAND, SCREEN_ON_DEMAND, SCREEN_ON_DEMAND, SCREEN_ON_DEMAND};  // The main screen is always on demand
+uint8_t requestedScreen = SCREEN_NONE;                               // Chosen with the buttons, until displayReturnTime
+uint32_t requestedScreenMillis = 0;
+uint16_t displayReturnTime = 30;                                     // Seconds to go back to the normal screen (0 = never)
 bool debugSensors = false;
 bool inMenu = false;
 volatile bool shouldWakeUpDisplay = false;
@@ -267,6 +286,7 @@ uint32_t actualDisplayBrightness = 0;  // To know if it's on or off
 bool wakeDisplayOnCO2Alert = true;            // Wake display when CO2 rises above the warning threshold (issue #80)
 uint16_t timeToDisplayOff = 0;                // Time in seconds to turn off the display to save power.
 volatile uint64_t lastTimeButtonPressed = 0;  // Last time stamp button up was pressed
+uint32_t displayWokenMillis = 0;              // Last time the display was turned on by a button or an alert
 
 // Variables for color and output ranges
 uint16_t co2OrangeRange = 700;
@@ -740,7 +760,7 @@ void wakeUpDisplay() {
         // publishMQTTLogData("Display woken up. Setting display brightness to " + String(DisplayBrightness));
         // Serial.println("-->[MAIN] Display woken up. Setting display brightness to " + String(DisplayBrightness));
 #endif
-        lastTimeButtonPressed = millis();
+        lastTimeButtonPressed = displayWokenMillis = millis();
     }
     return;
 }

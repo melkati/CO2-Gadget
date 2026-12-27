@@ -1634,6 +1634,12 @@ TOGGLE(displayMainValue, displayMainValueMenu, "Main value: ", doNothing, noEven
   ,VALUE("Temp", MEASUREMENT_TEMPERATURE, doNothing, enterEvent)
   ,VALUE("Humidity", MEASUREMENT_HUMIDITY, doNothing, enterEvent)
   ,VALUE("PM2.5", MEASUREMENT_PM25, doNothing, enterEvent));
+
+TOGGLE(displayNormalScreen, displayNormalScreenMenu, "Screen: ", doNothing, noEvent, wrapStyle
+  ,VALUE("Main", SCREEN_MAIN, doNothing, enterEvent)
+  ,VALUE("Climate", SCREEN_CLIMATE, doNothing, enterEvent)
+  ,VALUE("Particles", SCREEN_PARTICLES, doNothing, enterEvent)
+  ,VALUE("Summary", SCREEN_SUMMARY, doNothing, enterEvent));
 #endif
 
 MENU(displayConfigMenu, "Display Config", doNothing, noEvent, wrapStyle
@@ -1647,6 +1653,7 @@ MENU(displayConfigMenu, "Display Config", doNothing, noEvent, wrapStyle
   ,SUBMENU(activeDisplayOffMenuOnBattery)
   ,SUBMENU(activeDisplayReverse)
 #ifdef SUPPORT_TFT
+  ,SUBMENU(displayNormalScreenMenu)
   ,SUBMENU(displayMainValueMenu)
 #endif
   ,SUBMENU(activeDisplayShowTemperature)
@@ -2439,6 +2446,7 @@ result idle(menuOut &o, idleEvent e) {
             Serial.println("-->[MENU] Event idleEnd");
 #endif
             setInMenu(true);
+            requestedScreen = SCREEN_NONE;  // The menu closes to the normal screen
             //   displayNotification("Enter menu", notifyInfo);
             //   delay(1000);
             loadTempArraysWithActualValues();

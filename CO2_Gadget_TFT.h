@@ -91,7 +91,8 @@ enum ScreenItemType : uint8_t {
     ITEM_SECONDARY_RIGHT,  // x, y: top right corner
     ITEM_BATTERY_ICON,     // x, y: top left corner
     ITEM_BATTERY_VOLTAGE,  // x, y: top left corner
-    ITEM_STATUS_ICONS      // x, y: top left corner of the strip
+    ITEM_STATUS_ICONS,     // x, y: top left corner of the strip
+    ITEM_SUMMARY           // y: top. All the measurements, in two columns down to the bottom of the screen
 };
 
 struct ScreenItem {
@@ -137,7 +138,14 @@ const ScreenItem mainScreenItems[] = {
     {ITEM_BATTERY_VOLTAGE, SCREEN_W - 92, 2},
     {ITEM_STATUS_ICONS, 0, 0}};
 
+const ScreenItem summaryScreenItems[] = {
+    {ITEM_SUMMARY, 1, 27},
+    {ITEM_BATTERY_ICON, SCREEN_W - 34, 2},
+    {ITEM_BATTERY_VOLTAGE, SCREEN_W - 92, 2},
+    {ITEM_STATUS_ICONS, 0, 0}};
+
 const ScreenTemplate mainScreen = {mainScreenItems, sizeof(mainScreenItems) / sizeof(mainScreenItems[0])};
+const ScreenTemplate summaryScreen = {summaryScreenItems, sizeof(summaryScreenItems) / sizeof(summaryScreenItems[0])};
 
 #ifdef SUPPORT_SCREENSHOT
 // Save display content as BMP file in SPIFFS (/screenshot.bmp)
@@ -1095,17 +1103,51 @@ void showMainUnits(TFT_eSprite *canvas, uint8_t measurement, int32_t posX, int32
     drawCanvasText(canvas, SMALL_FONT, text, color, posX, posY - 4);  // Same baseline as "ppm"
 }
 
+void showSummary(TFT_eSprite *canvas, int32_t posX, int32_t posY, bool forceRedraw) {
+    static uint32_t lastDrawn = 0;
+    if (!forceRedraw && (millis() - lastDrawn < 1000)) return;  // Many texts: do not slow down every loop
+    if (canvas == nullptr) lastDrawn = millis();
+
+    const int32_t rowHeight = (SCREEN_H - posY) / 4;
+    int32_t rowY = posY;
+    for (uint8_t measurement : {MEASUREMENT_CO2, MEASUREMENT_TEMPERATURE, MEASUREMENT_HUMIDITY}) {
+        if (!isMeasurementAvailable(measurement)) continue;
+        showSecondaryValue(canvas, measurement, posX, rowY);
+        rowY += rowHeight;
+    }
+
+    if (!isScreenAvailable(SCREEN_PARTICLES)) return;
+    const struct {
+        const char *name;
+        bool available;
+        uint16_t value;
+    } particles[] = {{"PM1 ", hasPM1(), pm1}, {"PM2.5 ", true, pm25}, {"PM4 ", hasPM4(), pm4}, {"PM10 ", hasPM10(), pm10}};
+    const bool valid = areParticlesValid();
+    rowY = posY;
+    for (const auto &size : particles) {
+        if (!size.available) continue;
+        // The limits of the colors are only for PM2.5
+        const uint16_t color = (valid && (size.name[2] == '2')) ? getPM25Color(pm25) : TFT_WHITE;
+        const int32_t endX = drawCanvasText(canvas, SMALL_FONT, size.name + (valid ? String(size.value) : String("--")), color, SCREEN_W / 2 + 8, rowY);
+        clearCanvas(canvas, endX, rowY, SCREEN_W - endX, 20);  // Remains of a longer text
+        rowY += rowHeight;
+    }
+}
+
 // Draws a screen on the display, or on a sprite of the same size when canvas is not null
-void drawScreen(const ScreenTemplate &screen, TFT_eSprite *canvas, bool forceRedraw) {
-    ShownMeasurements shown = getShownMeasurements();
+void drawScreen(uint8_t screenId, TFT_eSprite *canvas, bool forceRedraw) {
+    const ScreenTemplate &screen = (screenId == SCREEN_SUMMARY) ? summaryScreen : mainScreen;
+    ShownMeasurements shown = getScreenMeasurements(screenId);
     int32_t leftEnd = 0, rightStart = SCREEN_W;
     if (canvas != nullptr) {
         forceRedraw = true;
     } else {
-        // Clear the display when other measurements are shown, or their old values would remain
+        // Clear the display when the screen or its measurements change, or the old values would remain
         static ShownMeasurements lastShown;
-        if (memcmp(&lastShown, &shown, sizeof(shown)) != 0) forceRedraw = true;
+        static uint8_t lastScreen = SCREEN_NONE;
+        if ((lastScreen != screenId) || (memcmp(&lastShown, &shown, sizeof(shown)) != 0)) forceRedraw = true;
         lastShown = shown;
+        lastScreen = screenId;
     }
     if (forceRedraw) clearCanvas(canvas, 0, 0, SCREEN_W, SCREEN_H);  // Remove previous remains in the screen
 
@@ -1143,6 +1185,9 @@ void drawScreen(const ScreenTemplate &screen, TFT_eSprite *canvas, bool forceRed
                 break;
             case ITEM_STATUS_ICONS:
                 drawStatusIconStrip(canvas, item.x, item.y);
+                break;
+            case ITEM_SUMMARY:
+                showSummary(canvas, item.x, item.y, forceRedraw);
                 break;
         }
     }
@@ -1184,6 +1229,7 @@ void displayShowValues(bool forceRedraw = false) {
         if (forceRedraw) redrawDisplayOnNextLoop = true;
         return;
     }
+    if (endRequestedScreen()) forceRedraw = true;
     if (showCalibrationNotice(forceRedraw)) return;
     if (forceRedraw) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);
@@ -1203,7 +1249,7 @@ void displayShowValues(bool forceRedraw = false) {
     if (forceRedraw) {
         Serial.println("-->[TFT ] Displaying values. Force Redraw: " + String(forceRedraw ? "true" : "false"));
     }
-    drawScreen(mainScreen, nullptr, forceRedraw);
+    drawScreen(getCurrentScreen(), nullptr, forceRedraw);
     forceRedraw = false;
     shouldRedrawDisplay = false;
 

@@ -44,6 +44,46 @@ struct ShownMeasurements {
     uint8_t secondary[DISPLAY_SECONDARY_VALUES];  // Left, center and right
 };
 
+bool isScreenAvailable(uint8_t screen) {
+    switch (screen) {
+        case SCREEN_CLIMATE:
+            return hasClimate();
+        case SCREEN_PARTICLES:
+            return hasParticleSensor() && (deepSleepData.lowPowerMode == HIGH_PERFORMANCE);  // Not measured in low power mode
+        default:
+            return screen < DISPLAY_SCREENS;
+    }
+}
+
+uint8_t getNormalScreen() {
+    return isScreenAvailable(displayNormalScreen) ? displayNormalScreen : (uint8_t)SCREEN_MAIN;
+}
+
+uint8_t getCurrentScreen() {
+    return isScreenAvailable(requestedScreen) ? requestedScreen : getNormalScreen();
+}
+
+// Goes to the next (1) or previous (-1) screen, skipping the disabled ones and those without their sensor
+void changeScreen(int8_t step) {
+    const uint8_t normal = getNormalScreen();
+    const uint8_t current = getCurrentScreen();
+    uint8_t screen = current;
+    do {
+        screen = (screen + DISPLAY_SCREENS + step) % DISPLAY_SCREENS;
+    } while ((screen != current) && (screen != normal) && (!isScreenAvailable(screen) || (displayScreenUse[screen] == SCREEN_DISABLED)));
+    if (screen == current) return;
+    requestedScreen = (screen == normal) ? (uint8_t)SCREEN_NONE : screen;
+    requestedScreenMillis = millis();
+    shouldRedrawDisplay = true;
+}
+
+// Returns true when it is time to go back to the normal screen
+bool endRequestedScreen() {
+    if ((requestedScreen == SCREEN_NONE) || (displayReturnTime == 0) || (millis() - requestedScreenMillis < displayReturnTime * 1000UL)) return false;
+    requestedScreen = SCREEN_NONE;
+    return true;
+}
+
 // Applies the "Auto" settings. With them, and without a particle sensor, the result is CO2 as main
 // value, temperature on the left and humidity on the right.
 ShownMeasurements getShownMeasurements() {
@@ -70,6 +110,25 @@ ShownMeasurements getShownMeasurements() {
             if ((choice == MEASUREMENT_TEMPERATURE && !displayShowTemperature) || (choice == MEASUREMENT_HUMIDITY && !displayShowHumidity)) choice = MEASUREMENT_NONE;
         }
         shown.secondary[i] = isMeasurementAvailable(choice) ? choice : (uint8_t)MEASUREMENT_NONE;
+    }
+    return shown;
+}
+
+// The main screen shows the values chosen by the user, the others always the same ones
+ShownMeasurements getScreenMeasurements(uint8_t screen) {
+    ShownMeasurements shown;
+    switch (screen) {
+        case SCREEN_CLIMATE:
+            shown = {MEASUREMENT_TEMPERATURE, {MEASUREMENT_CO2, MEASUREMENT_NONE, MEASUREMENT_HUMIDITY}};
+            break;
+        case SCREEN_PARTICLES:
+            shown = {MEASUREMENT_PM25, {MEASUREMENT_TEMPERATURE, MEASUREMENT_CO2, MEASUREMENT_HUMIDITY}};
+            break;
+        default:
+            return getShownMeasurements();
+    }
+    for (uint8_t &secondary : shown.secondary) {
+        if (!isMeasurementAvailable(secondary)) secondary = MEASUREMENT_NONE;
     }
     return shown;
 }
