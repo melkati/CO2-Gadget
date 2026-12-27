@@ -210,7 +210,8 @@ waiting; if its value is not valid, it is ignored.
 With long measurement or sleep intervals the limit is longer. Stable means a spread of 30 ppm at most (or 5 %)
 and a drift of 10 ppm at most (or 2 %), whichever is greater. The readings are kept across deep sleep cycles.
 They are discarded when the sensor starts or is calibrated, when readings are missing, and when the altitude,
-the pressure (more than 5 mbar) or the measurement interval changes.
+the temperature offset, the automatic self-calibration, the pressure (more than 5 mbar) or the measurement
+interval changes.
 
 ### Calibration over MQTT
 

@@ -73,6 +73,7 @@ loop()
   ├── improvLoop()                # Improv WiFi serial configuration
   ├── wifiClientLoop()            # WiFi maintenance, watchdog, captive portal
   ├── mqttClientLoop()            # Non-blocking MQTT connect + 1-entity/cycle HA Discovery
+  ├── applyChangedSettingsToSensors() # Send a changed altitude, temperature offset or self-calibration
   ├── sensorsLoop()               # CanAirIO sensor polling
   ├── deepSleepLoop()             # (when deepSleepEnabled) Enter deep sleep when due
   ├── sensorDataLoop()            # Restart a silent SCD4x; discard the last reading if there are no new ones
