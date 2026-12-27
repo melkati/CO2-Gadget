@@ -1847,8 +1847,8 @@ void initWebServer() {
     server.on("/restart", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (request != nullptr) {
             request->send(200, "text/plain", "ESP32 restart initiated");
-            delay(100);
-            ESP.restart();
+            // The reply is sent after this handler returns, so restart when the connection closes
+            request->onDisconnect([]() { ESP.restart(); });
         } else {
             Serial.println("---> [WiFi] Error: request is null");
         }
