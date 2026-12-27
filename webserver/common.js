@@ -145,6 +145,58 @@ function fetchWithTimeout(url, options, timeoutMs, busyRetries) {
         .catch(function(error) { clearTimeout(timeoutId); throw error; });
 }
 
+let popupTimer;
+
+/**
+ * Shows a message at the bottom of the page. A new message replaces the previous one.
+ * @param {string} text - The message.
+ * @param {number} [durationMs=5000] - Time on screen. With 0 it stays until the next message.
+ */
+function showPopup(text, durationMs = 5000) {
+    const popup = document.getElementById("popup");
+    clearTimeout(popupTimer);
+    popup.textContent = text;
+    popup.style.display = "block";
+    if (durationMs) popupTimer = setTimeout(hidePopup, durationMs);
+}
+
+function hidePopup() {
+    clearTimeout(popupTimer);
+    document.getElementById("popup").style.display = "none";
+}
+
+/**
+ * Sends settings to the device as JSON.
+ * @returns {Promise} Rejects if the device does not answer or answers with an error.
+ */
+function postSettings(url, data) {
+    return fetchWithTimeout(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    }, 10000).then(response => {
+        if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+    });
+}
+
+/**
+ * Tells the user how saving the settings ends.
+ * @param {Promise} saving - The requests that save them.
+ * @returns {Promise<boolean>} True if they were saved.
+ */
+function showSavingResult(saving) {
+    showPopup("Saving…", 0);
+    return saving.then(() => {
+        showPopup("Settings saved.");
+        return true;
+    }).catch(error => {
+        console.error("Error saving the settings:", error);
+        hidePopup();
+        alert("The device did not confirm that the settings were saved. Check the connection and try again.");
+        return false;
+    });
+}
+
 /**
  * Restarts the ESP32 device after user confirmation.
  */
@@ -152,15 +204,21 @@ function restartESP32() {
     const isConfirmed = confirm("Are you sure you want to restart the ESP32?");
     if (isConfirmed) {
         if (preferencesDebug) console.log("Restarting ESP32...");
+        showPopup("Restarting…", 0);
         fetchWithTimeout('/restart', { method: 'GET', headers: { 'Content-Type': 'text/plain' } }, 5000)
             .then(response => {
                 if (response.ok) {
                     console.log('ESP32 restart initiated');
+                    showPopup("The device is restarting. Reload the page in a few seconds.", 10000);
                 } else {
                     throw new Error(`HTTP error! Status: ${response.status}`);
                 }
             })
-            .catch(error => console.error('Error restarting ESP32:', error));
+            .catch(error => {
+                console.error('Error restarting ESP32:', error);
+                hidePopup();
+                alert("The device did not confirm the restart. Check the connection and try again.");
+            });
     }
 }
 

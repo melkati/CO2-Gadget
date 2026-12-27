@@ -128,7 +128,7 @@ Content-Type: application/json
 
 {"MeasurementInterval": 30, "CO2OrangeRange": 800, "CO2RedRange": 1200}
 ```
-Returns `200 OK` on success.
+Returns `200 OK` when the JSON has been received, before the values are applied and stored: it does not say whether each value is valid.
 
 On TFT displays, `dispMain`, `dispLeft`, `dispCenter` and `dispRight` choose the values on the screen: `0` automatic, `1` CO₂, `2` temperature, `3` humidity, `4` PM2.5, `5` none (not for `dispMain`).
 
