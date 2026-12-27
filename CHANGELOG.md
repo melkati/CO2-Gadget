@@ -21,6 +21,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 - **`esp32dev_ST7789_240x320`: no `.local` address**: mDNS is off on this board to free 26 KB of flash, which the new sensors need. Open its web page with the IP address. (`platformio.ini`)
+- **Firmware built without C++ exceptions** (#366): it takes 138 to 148 KB less flash, depending on the board, with the same RAM. The TTGO T-Display boards go from 14 KB free to 161 KB. Code or libraries with `try`, `catch` or `throw` no longer compile; [Build Configuration](docs/build-configuration.md#c-exceptions) says how to enable them again. (`platformio.ini`)
 - **Screenshots only on boards where they come out right**: the new build flag `SUPPORT_SCREENSHOT` enables the `/screenshot` page and its endpoints. It is on for the TTGO T-Display boards and off for the T-Display-S3, whose captures had garbage and wrong colours, and for `esp32dev_ST7789_240x320`, not tested yet. Boards without it save some flash. (`platformio.ini`, `CO2_Gadget_TFT.h`, `CO2_Gadget_WIFI.h`)
 
 ### Fixed
