@@ -238,6 +238,12 @@ enum ScreenUse : uint8_t {
 };
 RTC_DATA_ATTR uint8_t displayNormalScreen = SCREEN_MAIN;             // The one that stays on the display
 RTC_DATA_ATTR uint8_t displayScreenUse[DISPLAY_SCREENS] = {SCREEN_ON_DEMAND, SCREEN_ON_DEMAND, SCREEN_ON_DEMAND, SCREEN_ON_DEMAND};  // The main screen is always on demand
+RTC_DATA_ATTR bool displayCarousel = false;                          // Change the screen from time to time
+RTC_DATA_ATTR uint16_t carouselSeconds[DISPLAY_SCREENS] = {10, 10, 10, 10};  // Time of each screen in the carousel (0 = not in it)
+RTC_DATA_ATTR bool carouselStayOnCO2 = true;                         // Do not leave the CO2 while it is above the red threshold
+RTC_DATA_ATTR uint8_t carouselScreen = SCREEN_MAIN;
+RTC_DATA_ATTR bool carouselHeld = false;                             // Staying on the CO2
+uint32_t carouselMillis = 0;                                         // When the current screen of the carousel started
 uint8_t requestedScreen = SCREEN_NONE;                               // Chosen with the buttons, until displayReturnTime
 uint32_t requestedScreenMillis = 0;
 uint16_t displayReturnTime = 30;                                     // Seconds to go back to the normal screen (0 = never)
@@ -289,8 +295,9 @@ volatile uint64_t lastTimeButtonPressed = 0;  // Last time stamp button up was p
 uint32_t displayWokenMillis = 0;              // Last time the display was turned on by a button or an alert
 
 // Variables for color and output ranges
-uint16_t co2OrangeRange = 700;
-uint16_t co2RedRange = 1000;
+// In RTC memory: timer wakes do not load the preferences
+RTC_DATA_ATTR uint16_t co2OrangeRange = 700;
+RTC_DATA_ATTR uint16_t co2RedRange = 1000;
 
 // Variables for Improv-Serial
 bool waitingForImprov = true;

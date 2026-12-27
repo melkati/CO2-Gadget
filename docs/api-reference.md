@@ -134,6 +134,8 @@ On TFT displays, `dispMain`, `dispLeft`, `dispCenter` and `dispRight` choose the
 
 Also on TFT displays, `dispScreen` is the screen that stays on the display: `0` main, `1` climate, `2` particles, `3` summary. `scrClimate`, `scrParticles` and `scrSummary` say if the buttons can show each of the others: `0` yes, `1` disabled. `dispReturn` is the time in seconds to go back to the normal screen (0 to 3600, `0` = never).
 
+`dispCarousel` (`0` or `1`) turns on the carousel of the TFT display. `secMain`, `secClimate`, `secParticles` and `secSummary` are the seconds of each screen in it (0 to 3600, `0` = not in the carousel); a disabled screen is never in it. With `carouselCO2` (`0` or `1`), the display stays on the CO₂ while it is above the red threshold (`co2RedRange`).
+
 BTHome sensor selection is accepted as a partial JSON object `{"bthomeSensors": {"co2": true, "pm25": false}}` — only changed keys are applied.
 
 ### Save Thresholds (POST)

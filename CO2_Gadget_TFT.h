@@ -1230,7 +1230,11 @@ void displayShowValues(bool forceRedraw = false) {
         return;
     }
     if (endRequestedScreen()) forceRedraw = true;
-    if (showCalibrationNotice(forceRedraw)) return;
+    if (showCalibrationNotice(forceRedraw)) {
+        carouselMillis = millis();
+        return;
+    }
+    if (updateCarousel()) forceRedraw = true;
     if (forceRedraw) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);
     } else {
