@@ -1262,9 +1262,6 @@ struct DrawnArea {
 void drawFileItem(TFT_eSprite *canvas, uint8_t index, bool forceRedraw) {
     const ScreenItem &item = screenFile->items[index];
     ScreenItemState &state = screenFile->state[index];
-    const bool hidden = isItemHidden(item);
-    if (canvas == nullptr) state.hidden = hidden;
-    if (hidden) return;
     const uint16_t color = getItemColor(item);
     if (item.type >= ITEM_LINE) {
         if (forceRedraw) drawShape(canvas ? *canvas : tft, item, color);
@@ -1346,7 +1343,12 @@ void drawScreen(uint8_t screenId, TFT_eSprite *canvas, bool forceRedraw) {
     for (uint8_t i = 0; i < screen.itemCount; i++) {
         const ScreenItem &item = screen.items[i];
 #ifdef SUPPORT_SCREEN_FILES
-        if (screenFile != nullptr) canvasBackground = getItemBackground(i);
+        if (screenFile != nullptr) {
+            const bool hidden = isItemHidden(item);
+            if (canvas == nullptr) screenFile->state[i].hidden = hidden;
+            if (hidden) continue;
+            canvasBackground = getItemBackground(i);
+        }
 #endif
         switch (item.type) {
             case ITEM_MAIN_VALUE:
