@@ -171,7 +171,7 @@ const char *parseScreenFile(String &json, int width, int height, ScreenFile &fil
     reader.text("license", 64, false);
     reader.name("display", "tft\0", -1);
     JsonVariantConst size = reader.object["size"];
-    if ((size.size() != 2) || (size[0].as<int>() != width) || (size[1].as<int>() != height)) reader.fail("size");
+    if ((size.size() != 2) || !size[0].is<int>() || !size[1].is<int>() || (size[0] != width) || (size[1] != height)) reader.fail("size");
     bool isAuto;
     file.screen.background = reader.color("background", 1, isAuto);
     if (isAuto) reader.fail("background");

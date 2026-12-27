@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://raw.githubusercontent.com/melkati/CO2-Gadget/development/docs/screens/screen-v1.schema.json",
   "title": "CO2 Gadget screen, format 1",
-  "description": "One screen for one display size. See docs/screens.md. The firmware also checks that the items are inside the display, and that all the texts together take less than 256 bytes, with one more byte for each text. In text and label, ° counts as two characters.",
+  "description": "One screen for one display size. See docs/screens.md. The firmware also checks that the items are inside the display, and that all the texts together take up to 256 bytes, with one more byte for each text. In text and label, ° counts as two characters.",
   "type": "object",
   "required": ["format", "id", "name", "display", "size", "items"],
   "properties": {
