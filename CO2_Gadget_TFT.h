@@ -82,29 +82,7 @@ uint16_t displayHeight;
 TFT_eSPI tft = TFT_eSPI(TFT_WIDTH, TFT_HEIGHT);  // Invoke library, pins defined in platformio.ini
 TFT_eSprite spr = TFT_eSprite(&tft);             // Sprite object "spr" with pointer to "tft" object
 
-// A screen is a list of items. Each item says what to draw and where
-enum ScreenItemType : uint8_t {
-    ITEM_MAIN_VALUE,       // x, y: right end and bottom of the digits
-    ITEM_MAIN_UNITS,       // x, y: top left corner
-    ITEM_SECONDARY_LEFT,   // x, y: top left corner
-    ITEM_SECONDARY_CENTER,  // y: top. Centered in the space between left and right
-    ITEM_SECONDARY_RIGHT,  // x, y: top right corner
-    ITEM_BATTERY_ICON,     // x, y: top left corner
-    ITEM_BATTERY_VOLTAGE,  // x, y: top left corner
-    ITEM_STATUS_ICONS,     // x, y: top left corner of the strip
-    ITEM_SUMMARY           // y: top. All the measurements, in two columns down to the bottom of the screen
-};
-
-struct ScreenItem {
-    ScreenItemType type;
-    int16_t x;
-    int16_t y;
-};
-
-struct ScreenTemplate {
-    const ScreenItem *items;
-    uint8_t itemCount;
-};
+#include "CO2_Gadget_ScreenFile.h"
 
 // Displays are used in landscape
 #define SCREEN_W TFT_HEIGHT
@@ -144,8 +122,8 @@ const ScreenItem summaryScreenItems[] = {
     {ITEM_BATTERY_VOLTAGE, SCREEN_W - 92, 2},
     {ITEM_STATUS_ICONS, 0, 0}};
 
-const ScreenTemplate mainScreen = {mainScreenItems, sizeof(mainScreenItems) / sizeof(mainScreenItems[0])};
-const ScreenTemplate summaryScreen = {summaryScreenItems, sizeof(summaryScreenItems) / sizeof(summaryScreenItems[0])};
+const ScreenTemplate mainScreen = {mainScreenItems, sizeof(mainScreenItems) / sizeof(mainScreenItems[0]), TFT_BLACK};
+const ScreenTemplate summaryScreen = {summaryScreenItems, sizeof(summaryScreenItems) / sizeof(summaryScreenItems[0]), TFT_BLACK};
 
 #ifdef SUPPORT_SCREENSHOT
 // Save display content as BMP file in SPIFFS (/screenshot.bmp)
@@ -682,6 +660,9 @@ uint16_t getBatteryColor(float batteryVoltage) {
     return color;
 }
 
+// Background of what is being drawn: the one of the screen or, in a screen file, of the rectangle below
+uint16_t canvasBackground = TFT_BLACK;
+
 // Everything is drawn in the small sprite "spr" and then copied with this function to its place:
 // the display, or a sprite with the whole screen when canvas is not null.
 void pushToCanvas(TFT_eSprite *canvas, int32_t posX, int32_t posY) {
@@ -696,31 +677,36 @@ void pushToCanvas(TFT_eSprite *canvas, int32_t posX, int32_t posY) {
 void clearCanvas(TFT_eSprite *canvas, int32_t posX, int32_t posY, int32_t width, int32_t height) {
     if ((width <= 0) || (height <= 0)) return;
     if (canvas == nullptr) {
-        tft.fillRect(posX, posY, width, height, TFT_BLACK);
+        tft.fillRect(posX, posY, width, height, canvasBackground);
     } else {
-        canvas->fillRect(posX, posY, width, height, TFT_BLACK);
+        canvas->fillRect(posX, posY, width, height, canvasBackground);
     }
 }
 
-// Returns the position where the text ends
-int32_t drawCanvasText(TFT_eSprite *canvas, const uint8_t *font, const String &text, uint16_t color, int32_t posX, int32_t posY) {
+// align: posX is the left end (0), the center (1) or the right end (2)
+// Returns the position where the text ends, and in posX where it starts
+int32_t drawCanvasText(TFT_eSprite *canvas, const uint8_t *font, const String &text, uint16_t color, int32_t &posX, int32_t posY, uint8_t align) {
     spr.loadFont(font);
     // The first letter is drawn without its left margin
     uint16_t glyph = 0;
-    if (spr.getUnicodeIndex(text[0], &glyph)) {
-        clearCanvas(canvas, posX, posY, spr.gdX[glyph], spr.fontHeight());
-        posX += spr.gdX[glyph];
-    }
-    int32_t width = spr.textWidth(text);
+    const int32_t margin = spr.getUnicodeIndex(text[0], &glyph) ? spr.gdX[glyph] : 0;
+    const int32_t width = spr.textWidth(text);
+    posX -= (margin + width) * align / 2;
+    clearCanvas(canvas, posX, posY, margin, spr.fontHeight());
+    posX += margin;
     if (spr.createSprite(width, spr.fontHeight()) != nullptr) {
-        spr.fillSprite(TFT_BLACK);
-        spr.setTextColor(color, TFT_BLACK);
+        spr.fillSprite(canvasBackground);
+        spr.setTextColor(color, canvasBackground);
         spr.setCursor(0, 0);
         spr.printToSprite(text);
         pushToCanvas(canvas, posX, posY);
     }
     spr.unloadFont();
     return posX + width;
+}
+
+int32_t drawCanvasText(TFT_eSprite *canvas, const uint8_t *font, const String &text, uint16_t color, int32_t posX, int32_t posY) {
+    return drawCanvasText(canvas, font, text, color, posX, posY, 0);
 }
 
 void showBatteryVoltage(TFT_eSprite *canvas, int32_t posX, int32_t posY) {
@@ -751,7 +737,7 @@ void showBatteryIcon(TFT_eSprite *canvas, int32_t posX, int32_t posY) {
 
     // publishMQTTLogData("-->[TFT ] Battery Level: " + String(batteryLevel) + "%   Battery voltage: " + String(batteryVoltageNow) + "V  External power: " + String(workingOnExternalPower));
 
-    spr.fillSprite(TFT_BLACK);
+    spr.fillSprite(canvasBackground);
 
     if (workingOnExternalPower) {
         spr.drawRoundRect(12, 0, 16 + 4, 16 + 4, 2, ICON_BORDER_USB);
@@ -917,7 +903,7 @@ void drawStatusIconStrip(TFT_eSprite *canvas, int32_t posX, int32_t posY) {
         // falling back to the flickering clear-and-redraw path.
         return;
     }
-    spr.fillSprite(TFT_BLACK);
+    spr.fillSprite(canvasBackground);
     int32_t iconX = 2;
     showBLEIconOn(spr, iconX, 2);
 #ifdef SUPPORT_BTHOME_BLE
@@ -1042,8 +1028,37 @@ void showSecondaryValue(TFT_eSprite *canvas, uint8_t measurement, int32_t posX, 
     clearCanvas(canvas, posX, posY, rightEnd - posX, 20);  // Remains of a longer text
 }
 
-// Draws the value with the big font, which only has digits and the point. Each character has its own
-// sprite to use little RAM.
+int32_t getBigWidth(char character) {
+    if (character == '.') return spr.textWidth(".");
+    const int32_t digitWidth = spr.textWidth("0");
+    return (character == '-') ? digitWidth / 2 : digitWidth;
+}
+
+// Draws with the big font, already loaded in the sprite, which only has digits and the point. Each
+// character has its own sprite to use little RAM. posX is the right end, and returns the left one.
+bool drawBigText(TFT_eSprite *canvas, const String &text, uint16_t color, int32_t &posX, int32_t top, int32_t height) {
+    for (int i = text.length() - 1; i >= 0; i--) {
+        char character[2] = {text[i], 0};
+        const int32_t width = getBigWidth(text[i]);
+        posX -= width;
+        if (spr.createSprite(width, height) == nullptr) return false;
+        spr.fillSprite(canvasBackground);
+        if (text[i] == '-') {
+            spr.fillRect(width / 8, height * 2 / 3, width * 3 / 4, height / 12, color);
+        } else {
+            spr.setTextColor(color, canvasBackground);
+            spr.setTextDatum(TR_DATUM);
+            if (text[i] == '.') {
+                spr.drawString(character, width, 0);
+            } else {
+                spr.drawNumber(text[i] - '0', width, 0);  // Aligns all the digits as if they had the same width
+            }
+        }
+        pushToCanvas(canvas, posX, top);
+    }
+    return true;
+}
+
 void showMainValue(TFT_eSprite *canvas, uint8_t measurement, int32_t posX, int32_t posY, bool forceRedraw) {
     static String shownText;
     static uint16_t shownColor;
@@ -1054,35 +1069,10 @@ void showMainValue(TFT_eSprite *canvas, uint8_t measurement, int32_t posX, int32
     if (!forceRedraw && (text == shownText) && (color == shownColor)) return;
 
     spr.loadFont(BIG_FONT);
-    int32_t digitWidth = spr.textWidth("0");
     int32_t height = spr.fontHeight() - BIG_FONT_BELOW_BASELINE;
     int32_t top = max((int32_t)0, posY - height);
-    int32_t left = max((int32_t)0, posX - digitWidth * 4);  // Four digits
-    bool complete = true;
-    for (int i = text.length() - 1; i >= 0; i--) {
-        char character[2] = {text[i], 0};
-        int32_t width = digitWidth;
-        if (text[i] == '.') width = spr.textWidth(character);
-        if (text[i] == '-') width = digitWidth / 2;
-        posX -= width;
-        if (spr.createSprite(width, height) == nullptr) {
-            complete = false;
-            break;
-        }
-        spr.fillSprite(TFT_BLACK);
-        if (text[i] == '-') {
-            spr.fillRect(width / 8, height * 2 / 3, width * 3 / 4, height / 12, color);
-        } else {
-            spr.setTextColor(color, TFT_BLACK);
-            spr.setTextDatum(TR_DATUM);
-            if (text[i] == '.') {
-                spr.drawString(character, width, 0);
-            } else {
-                spr.drawNumber(text[i] - '0', width, 0);  // Aligns all the digits as if they had the same width
-            }
-        }
-        pushToCanvas(canvas, posX, top);
-    }
+    int32_t left = max((int32_t)0, posX - getBigWidth('0') * 4);  // Four digits
+    const bool complete = drawBigText(canvas, text, color, posX, top, height);
     spr.unloadFont();
     if (complete) clearCanvas(canvas, left, top, posX - left, height);  // Remains of a longer value
     if (canvas == nullptr) {
@@ -1134,9 +1124,157 @@ void showSummary(TFT_eSprite *canvas, int32_t posX, int32_t posY, bool forceRedr
     }
 }
 
+// TFT_eSPI::loadFont() does not check its malloc() results, so drawing while the heap is nearly
+// exhausted (e.g. during a burst of web requests) panics with StoreProhibited. Skip the update and
+// let a later loop draw it.
+#ifndef TFT_MIN_FREE_HEAP
+#define TFT_MIN_FREE_HEAP 16000
+#endif
+
+#ifdef SUPPORT_SCREEN_FILES
+ScreenFile *screenFile = nullptr;            // The one of screenFileOwner, or null to use the built-in screen
+uint8_t screenFileOwner = SCREEN_NONE;       // Screen whose file was looked for the last time
+const char *const screenFileNames[DISPLAY_SCREENS] = {"main", "climate", "particles", "summary"};
+
+// Reads the file that replaces a built-in screen, when there is one. Only one is in memory at a time
+void loadScreenFile(uint8_t screenId) {
+    if (screenId == screenFileOwner) return;
+    free(screenFile);
+    screenFile = nullptr;
+    screenFileOwner = screenId;
+    if (deepSleepData.lowPowerMode != HIGH_PERFORMANCE) return;  // No files in low power mode
+    if (!SPIFFS.begin()) return;
+    const String path = String("/screens/") + screenFileNames[screenId] + ".json";
+    if (!SPIFFS.exists(path)) return;
+
+    const char *error = "file size";
+    int wrongItem = -1;
+    File file = SPIFFS.open(path);
+    const size_t size = file ? file.size() : 0;
+    if ((size > 0) && (size <= SCREEN_FILE_MAX_SIZE)) {
+        error = "memory";
+        // The JSON in memory needs several times its size
+        if (ESP.getFreeHeap() > TFT_MIN_FREE_HEAP + sizeof(ScreenFile) + size * 6) screenFile = (ScreenFile *)calloc(1, sizeof(ScreenFile));
+        if (screenFile != nullptr) {
+            String json;
+            json.reserve(size);
+            while (file.available()) json += (char)file.read();  // readString() waits one second at the end
+            error = parseScreenFile(json, SCREEN_W, SCREEN_H, *screenFile, wrongItem);
+        }
+    }
+    file.close();
+    if (error == nullptr) {
+        Serial.printf("-->[TFT ] Screen file %s: %d items\n", path.c_str(), screenFile->screen.itemCount);
+        return;
+    }
+    Serial.printf("-->[TFT ] Screen file %s not used. Wrong: %s", path.c_str(), error);
+    Serial.println((wrongItem >= 0) ? " in item " + String(wrongItem + 1) : String());
+    free(screenFile);
+    screenFile = nullptr;
+}
+
+uint16_t getItemColor(const ScreenItem &item) {
+    return item.autoColor ? getMeasurementColor(item.source) : item.color;
+}
+
+String getItemText(const ScreenItem &item) {
+    if (item.type == ITEM_TEXT) return screenFile->texts + item.x2;
+    if (item.type == ITEM_VALUE) {
+        const String text = isMeasurementAvailable(item.source) ? getMeasurementText(item.source) : String();
+        return text.length() ? text : String("--");
+    }
+    switch (item.source) {
+        case MEASUREMENT_CO2:
+            return "ppm";
+        case MEASUREMENT_TEMPERATURE:
+            return showFahrenheit ? "°F" : "°C";
+        case MEASUREMENT_HUMIDITY:
+            return "%";
+        default:
+            return "ug/m3";
+    }
+}
+
+// A text goes on the last filled rectangle that contains its x, y
+uint16_t getItemBackground(uint8_t index) {
+    const ScreenItem &item = screenFile->items[index];
+    while (index-- > 0) {
+        const ScreenItem &below = screenFile->items[index];
+        if ((below.type == ITEM_RECT) && below.fill && (item.x >= below.x) && (item.x <= below.x2 + 1) && (item.y >= below.y) && (item.y <= below.y2)) return getItemColor(below);
+    }
+    return screenFile->screen.background;
+}
+
+// Lines and rectangles with the color of a measurement: if it changes, everything on them must be drawn again
+bool mustRedrawShapes() {
+    for (uint8_t i = 0; i < screenFile->screen.itemCount; i++) {
+        const ScreenItem &item = screenFile->items[i];
+        if ((item.type >= ITEM_LINE) && item.autoColor && (screenFile->state[i].color != getItemColor(item))) return true;
+    }
+    return false;
+}
+
+void drawShape(TFT_eSPI &target, const ScreenItem &item, uint16_t color) {
+    const int32_t width = item.x2 - item.x + 1, height = item.y2 - item.y + 1;
+    if (item.type == ITEM_LINE) {
+        target.drawLine(item.x, item.y, item.x2, item.y2, color);
+    } else if (item.fill) {
+        target.fillRect(item.x, item.y, width, height, color);
+    } else {
+        target.drawRect(item.x, item.y, width, height, color);
+    }
+}
+
+void drawFileItem(TFT_eSprite *canvas, uint8_t index, bool forceRedraw) {
+    const ScreenItem &item = screenFile->items[index];
+    ScreenItemState &state = screenFile->state[index];
+    const uint16_t color = getItemColor(item);
+    if (item.type >= ITEM_LINE) {
+        if (forceRedraw) drawShape(canvas ? *canvas : tft, item, color);
+        if (canvas == nullptr) state.color = color;
+        return;
+    }
+
+    const String text = getItemText(item);
+    if (!forceRedraw && (color == state.color) && (strncmp(text.c_str(), state.shown, sizeof(state.shown) - 1) == 0)) return;
+    // The big and mini fonts only have some characters. Other texts use the small one
+    const char *characters = (item.font == FONT_ROLE_BIG) ? "0123456789.-" : (item.font == FONT_ROLE_MINI) ? "mp" : "";
+    const bool hasCharacters = strspn(text.c_str(), characters) == text.length();
+    int32_t left = item.x, right, height = 21;  // Small font
+    bool complete = true;
+    if (hasCharacters && (item.font == FONT_ROLE_BIG)) {
+        spr.loadFont(BIG_FONT);
+        height = spr.fontHeight() - BIG_FONT_BELOW_BASELINE;
+        int32_t width = 0;
+        for (char character : text) width += getBigWidth(character);
+        right = left = item.x + width - width * item.align / 2;
+        complete = drawBigText(canvas, text, color, left, item.y, height);
+        spr.unloadFont();
+    } else {
+        right = drawCanvasText(canvas, hasCharacters ? MINI_FONT : SMALL_FONT, text, color, left, item.y, item.align);
+    }
+    if (canvas != nullptr) return;
+    if (!forceRedraw) {  // Remains of a longer text
+        clearCanvas(canvas, state.left, item.y, left - state.left, height);
+        clearCanvas(canvas, right, item.y, state.right - right, height);
+    }
+    state.left = left;
+    state.right = right;
+    state.color = color;
+    strlcpy(state.shown, complete ? text.c_str() : "", sizeof(state.shown));
+}
+#endif  // SUPPORT_SCREEN_FILES
+
 // Draws a screen on the display, or on a sprite of the same size when canvas is not null
 void drawScreen(uint8_t screenId, TFT_eSprite *canvas, bool forceRedraw) {
+#ifdef SUPPORT_SCREEN_FILES
+    loadScreenFile(screenId);
+    if ((screenFile != nullptr) && (canvas == nullptr) && mustRedrawShapes()) forceRedraw = true;
+    const ScreenTemplate &screen = (screenFile != nullptr) ? screenFile->screen : (screenId == SCREEN_SUMMARY) ? summaryScreen : mainScreen;
+#else
     const ScreenTemplate &screen = (screenId == SCREEN_SUMMARY) ? summaryScreen : mainScreen;
+#endif
+    canvasBackground = screen.background;
     ShownMeasurements shown = getScreenMeasurements(screenId);
     int32_t leftEnd = 0, rightStart = SCREEN_W;
     if (canvas != nullptr) {
@@ -1159,6 +1297,9 @@ void drawScreen(uint8_t screenId, TFT_eSprite *canvas, bool forceRedraw) {
 
     for (uint8_t i = 0; i < screen.itemCount; i++) {
         const ScreenItem &item = screen.items[i];
+#ifdef SUPPORT_SCREEN_FILES
+        if (screenFile != nullptr) canvasBackground = getItemBackground(i);
+#endif
         switch (item.type) {
             case ITEM_MAIN_VALUE:
                 showMainValue(canvas, shown.main, item.x, item.y, forceRedraw);
@@ -1189,16 +1330,14 @@ void drawScreen(uint8_t screenId, TFT_eSprite *canvas, bool forceRedraw) {
             case ITEM_SUMMARY:
                 showSummary(canvas, item.x, item.y, forceRedraw);
                 break;
+#ifdef SUPPORT_SCREEN_FILES
+            default:
+                drawFileItem(canvas, i, forceRedraw);
+                break;
+#endif
         }
     }
 }
-
-// TFT_eSPI::loadFont() does not check its malloc() results, so drawing while the heap is nearly
-// exhausted (e.g. during a burst of web requests) panics with StoreProhibited. Skip the update and
-// let a later loop draw it.
-#ifndef TFT_MIN_FREE_HEAP
-#define TFT_MIN_FREE_HEAP 16000
-#endif
 
 // Takes over the screen during a calibration. Sets forceRedraw when the readings must come back.
 bool showCalibrationNotice(bool &forceRedraw) {
