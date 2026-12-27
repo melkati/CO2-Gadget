@@ -174,4 +174,6 @@ There are four built-in screens (`DisplayScreen`): main, climate, particles and 
 
 `CO2_Gadget_Measurements.h` decides which measurements are shown: a main value and up to three secondary ones (left, center and right), chosen by the user or automatic. It does not depend on the display type. OLED and e-ink displays do not use it yet.
 
+Three notices take over the values screen on all the displays: no sensor data, calibration, and waiting for the first reading, in that order of priority. `getCalibrationNotice()` in `CO2_Gadget.ino` returns their text and each driver draws it in `showCalibrationNotice()`. E-ink displays get texts without a running time, not to refresh every second.
+
 `GxEPD2Out.h` provides an ArduinoMenu-compatible output driver for e-ink displays with partial refresh support.
