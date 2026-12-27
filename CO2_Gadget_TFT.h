@@ -1159,7 +1159,7 @@ void loadScreenFile(uint8_t screenId) {
     if ((size > 0) && (size <= SCREEN_FILE_MAX_SIZE)) {
         error = "memory";
         // The JSON in memory needs several times its size
-        if (ESP.getFreeHeap() > TFT_MIN_FREE_HEAP + sizeof(ScreenFile) + size * 6) screenFile = (ScreenFile *)calloc(1, sizeof(ScreenFile));
+        if (ESP.getFreeHeap() > TFT_MIN_FREE_HEAP + sizeof(ScreenFile) + size * 3) screenFile = (ScreenFile *)calloc(1, sizeof(ScreenFile));
         if (screenFile != nullptr) {
             String json;
             json.reserve(size);
