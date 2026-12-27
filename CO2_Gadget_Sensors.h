@@ -80,8 +80,11 @@ void printSensorsDetected() {
     }
 }
 
+static bool firstSensorReadingReceived = false;
+
 // Call it on every new reading, also on the ones that do not come through the sensors library
 void noteSensorReading() {
+    firstSensorReadingReceived = true;
     lastSensorReadingSec = (uint32_t)getReliableUptimeSeconds();
     sensorMissedReadings = 0;
     if (!sensorDataLost) return;
@@ -670,6 +673,7 @@ void sensorsLoop() {
     static unsigned long lastDotPrintTime = 0;
     static unsigned long sensorWarmupStart = 0;
     static bool sensorWarmupDone = false;
+    static uint32_t lastBootstrapPollMs = 0;
     if (isDownloadingBLE) return;
 #ifdef SUPPORT_PARTICLES_UART
     particlesUARTLoop();
@@ -691,6 +695,18 @@ void sensorsLoop() {
         }
         sensorsLoopLowPower();
     } else if (!buzzerBeeping) {  // Avoid affecting beep sound (also continuous reads while a calibration paused deep sleep)
+        const int sampleTime = sensors.getSampleTime();
+        if (!firstSensorReadingReceived && sampleTime > 1 && (interactiveMode || deepSleepData.lowPowerMode == HIGH_PERFORMANCE) &&
+            esp_reset_reason() != ESP_RST_DEEPSLEEP && sensors.getSensorsRegisteredCount() > 0) {
+            // Change only the library's polling timer; setSampleTime() also reprograms the SCD30.
+            const uint32_t nowMs = millis();
+            if (nowMs - lastBootstrapPollMs <= 1000) return;
+            lastBootstrapPollMs = nowMs;
+            sensors.sample_time = 1;
+            sensors.loop();
+            sensors.sample_time = sampleTime;
+            return;
+        }
         // if (millis() - lastDotPrintTime >= 100) {
         //     Serial.print("[+] ");        // Print a + every loop to show that the device is alive
         //     lastDotPrintTime = millis();
