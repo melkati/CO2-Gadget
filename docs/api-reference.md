@@ -128,7 +128,7 @@ Content-Type: application/json
 
 {"MeasurementInterval": 30, "CO2OrangeRange": 800, "CO2RedRange": 1200}
 ```
-Returns `200 OK` on success.
+Returns `200 OK` on success, `400` if the body is not valid JSON and `500` if the preferences are not saved: the storage cannot be opened, or `bthomeBindKey` is not a valid key.
 
 On TFT displays, `dispMain`, `dispLeft`, `dispCenter` and `dispRight` choose the values on the screen: `0` automatic, `1` CO₂, `2` temperature, `3` humidity, `4` PM2.5, `5` none (not for `dispMain`).
 

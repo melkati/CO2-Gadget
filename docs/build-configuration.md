@@ -77,7 +77,7 @@ All available environments are listed under `[platformio]` → `default_envs` in
 | `esp32dev` | ESP32 | None | ✅ |
 | `esp32dev_OLED` | ESP32 | OLED 128×64 (SSH1106) | ✅ |
 | `esp32dev_ST7789_240x320` | ESP32 | TFT 240×320 (ST7789) | ✅ |
-| `TTGO_TDISPLAY` | ESP32 | TFT 240×135 (ST7789) | ✅ ⚠️ Flash tight (93.1%) |
+| `TTGO_TDISPLAY` | ESP32 | TFT 240×135 (ST7789) | ✅ ⚠️ Flash tight (90.5%) |
 | `TTGO_TDISPLAY_SANDWICH` | ESP32 | TFT 240×135 (ST7789) | ✅ |
 | `TDISPLAY_S3` | ESP32-S3 | TFT 320×170 (ST7789) | ✅ |
 | `ttgo-t5-EINKBOARDGDEM0213B74` | ESP32 | E-Ink 2.13″ (GDEM0213B74) | ✅ |
@@ -92,6 +92,18 @@ All available environments are listed under `[platformio]` → `default_envs` in
 ```bash
 pio run -e TTGO_TDISPLAY --target upload
 ```
+
+---
+
+## C++ Exceptions
+
+All the environments are built without C++ exceptions, which frees 138 to 148 KB of flash, depending on the board. Two options in `platformio.ini` do it: `-fexceptions` in `build_unflags` (section `[env]`) removes the default of the Arduino framework, and `-fno-exceptions` in `build_flags` (section `[compiler]`) turns them off.
+
+- `try`, `catch` and `throw` do not compile, in the firmware or in a library. Check the returned value of each function instead: for example, `preferences.begin()` returns `false` if it fails.
+- An environment that sets its own `build_unflags` must include `${env.build_unflags}`, so that the defaults of the framework do not come back.
+- Running out of memory in `new` restarts the device, as it did before.
+
+To use a library that needs exceptions, delete the line with `-fno-exceptions`: the compiler enables them by default.
 
 ---
 
@@ -116,7 +128,7 @@ pio run -e TTGO_TDISPLAY --target upload
 ## Known Limitations
 
 ### TTGO_TDISPLAY Flash Usage
-With BLE enabled: **93.1%** flash used (1.65 MB / 1.77 MB app partition), only ~120 KB headroom. Any significant feature addition may overflow. Consider:
+With BLE enabled: **90.5%** flash used (1.60 MB / 1.77 MB app partition), about 160 KB headroom. Any significant feature addition may overflow. Consider:
 - Disabling BLE on TTGO_TDISPLAY builds if not needed
 - Using a custom partition table with a larger app partition
 
