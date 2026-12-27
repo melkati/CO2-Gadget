@@ -13,6 +13,7 @@ Usage:
     python server.py [--port 8080]
 """
 import argparse
+import json
 import os
 import random
 import re
@@ -46,6 +47,7 @@ _DEFINE_TO_FEATURE = {
     "SUPPORT_OTA":             "OTA",
     "SUPPORT_LOW_POWER":       "LowPower",
     "SUPPORT_CIRCULAR_BUFFER": "CircularBuffer",
+    "SUPPORT_SCREEN_FILES":    "ScreenFiles",
 }
 
 _DEFAULT_FEATURES: dict = {v: False for v in _DEFINE_TO_FEATURE.values()}
@@ -576,6 +578,7 @@ _EMU_INJECT = r"""
     OTA:            'SUPPORT_OTA',
     LowPower:       'SUPPORT_LOW_POWER',
     CircularBuffer: 'SUPPORT_CIRCULAR_BUFFER',
+    ScreenFiles:    'SUPPORT_SCREEN_FILES',
   };
 
   const LABELS = {
@@ -589,6 +592,7 @@ _EMU_INJECT = r"""
     OTA:            'OTA Updates',
     LowPower:       'Low Power / Deep Sleep',
     CircularBuffer: 'Charts (Circular Buffer)',
+    ScreenFiles:    'Screens in JSON files (TFT)',
   };
 
   const fab    = document.getElementById('__emu_fab');
@@ -1061,6 +1065,107 @@ def api_cp_status():
     })
 
 
+# ── Screens in JSON files ─────────────────────────────────────────────────────
+# Same answers as CO2_Gadget_ScreenUpload.h, on a 240x135 display. Only the main
+# properties of the files are checked: the reference is CO2_Gadget_ScreenFile.h.
+
+SCREEN_SIZE = [240, 135]
+SCREEN_MAX_SIZE = 4096
+SCREEN_TYPES = ("icons", "battery", "batteryVoltage", "value", "units", "text", "line", "rect")
+SCREEN_SOURCES = ("co2", "temperature", "humidity", "pm25", "pm1", "pm4", "pm10")
+screen_files: dict = {"main": None, "climate": None, "particles": None, "summary": None}
+
+
+def _screen_result(code: int, error: str = "", item: int = 0):
+    result: dict = {"ok": not error}
+    if error:
+        result["error"] = error
+    if item:
+        result["item"] = item
+    return jsonify(result), code
+
+
+def _from_other_site() -> bool:
+    origin = request.headers.get("Origin")
+    return origin is not None and origin.split("://")[-1].lower() != request.host.lower()
+
+
+def _check_screen(body: bytes):
+    """Returns the wrong property and the number of its item, or None."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return "JSON", 0
+    if not isinstance(data, dict) or data.get("format") != 1:
+        return "format", 0
+    for key in ("id", "name"):
+        if not isinstance(data.get(key), str) or not data[key]:
+            return key, 0
+    if data.get("display") != "tft":
+        return "display", 0
+    if data.get("size") != SCREEN_SIZE:
+        return "size", 0
+    items = data.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 32:
+        return "items", 0
+    for number, item in enumerate(items, 1):
+        if item.get("type") not in SCREEN_TYPES:
+            return "type", number
+        if item["type"] in ("value", "units") and item.get("source") not in SCREEN_SOURCES:
+            return "source", number
+    return None
+
+
+@app.route("/api/screens")
+def api_screens():
+    used = sum(len(body) for body in screen_files.values() if body)
+    return jsonify({
+        "display": "tft", "size": SCREEN_SIZE, "maxSize": SCREEN_MAX_SIZE,
+        "available": 150000 - used, "lowPower": _emu_low_power_enabled(),
+        "screens": [{"screen": name, "bytes": len(body or b"")} for name, body in screen_files.items()],
+    })
+
+
+@app.route("/api/screens/file")
+def api_screens_file():
+    name = request.args.get("screen")
+    if name not in screen_files:
+        return _screen_result(400, "screen")
+    if screen_files[name] is None:
+        return _screen_result(404, "screen")
+    return Response(screen_files[name], mimetype="application/json")
+
+
+@app.route("/api/screens/upload", methods=["POST"])
+def api_screens_upload():
+    name = request.args.get("screen")
+    if _from_other_site():
+        return _screen_result(403, "origin")
+    if name not in screen_files:
+        return _screen_result(400, "screen")
+    body = request.get_data()
+    if len(body) > SCREEN_MAX_SIZE:
+        return _screen_result(413, "file size")
+    if not body:
+        return _screen_result(400, "file size")
+    wrong = _check_screen(body)
+    if wrong:
+        return _screen_result(400, *wrong)
+    screen_files[name] = body
+    return _screen_result(200)
+
+
+@app.route("/api/screens/delete", methods=["POST"])
+def api_screens_delete():
+    name = request.args.get("screen")
+    if _from_other_site():
+        return _screen_result(403, "origin")
+    if name not in screen_files:
+        return _screen_result(400, "screen")
+    screen_files[name] = None
+    return _screen_result(200)
+
+
 # ── Emulator control API ──────────────────────────────────────────────────────
 
 @app.route("/emu/state")
@@ -1131,7 +1236,9 @@ def serve_js_bundle(filename: str) -> Response:
     """
     src_name = _JS_ALIAS.get(filename, filename)
     parts = []
-    for name in _JS_COMMON_FILES + [src_name]:
+    # screens.html takes the common files from ota.js
+    common = [] if src_name == "screens.js" else _JS_COMMON_FILES
+    for name in common + [src_name]:
         path = os.path.join(WEBSERVER_DIR, name)
         try:
             with open(path, encoding="utf-8") as f:

@@ -733,6 +733,9 @@ bool getCalibrationNotice(String &line1, String &line2, String &line3, bool coun
 #if defined SUPPORT_TFT
 #include "CO2_Gadget_Measurements.h"
 #include "CO2_Gadget_TFT.h"
+#ifdef SUPPORT_SCREEN_FILES
+#include "CO2_Gadget_ScreenUpload.h"
+#endif
 #endif
 
 // CO2_Gadget_Buzzer.h and CO2_Gadget_Neopixel.h are included via CO2_Gadget_Outputs.h above

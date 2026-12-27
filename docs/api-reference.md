@@ -270,6 +270,39 @@ Answer of `/circularBufferData`:
 
 ---
 
+## Screens in JSON files (TFT boards built with `SUPPORT_SCREEN_FILES`)
+
+The format of the files is in [Screens in JSON files](screens.md). `screen` is the built-in screen that the file replaces: `main`, `climate`, `particles` or `summary`. Other names are rejected.
+
+| Endpoint | Description |
+|---|---|
+| `GET /api/screens` | JSON: `display`, `size` (width and height), `maxSize` (bytes of a file), `available` (free bytes for files), `lowPower` (`true`: the files are not used) and `screens`, with the `bytes` of each file, or 0 for the built-in screen |
+| `GET /api/screens/file?screen=main` | The installed file, or 404 |
+| `POST /api/screens/upload?screen=main` | Checks the file, which is the body of the request, and installs it. The display shows it at once |
+| `POST /api/screens/delete?screen=main` | Deletes the file: the built-in screen is shown again |
+
+```bash
+curl -H "Content-Type: application/json" --data-binary @my-screen.json "http://<device-ip>/api/screens/upload?screen=main"
+```
+
+The answer is `{"ok":true}`, or for example `{"ok":false,"error":"color","item":3}`: the property with the wrong value and the number of its item, if it is in one. The other errors are:
+
+| Code | `error` | Meaning |
+|---|---|---|
+| 400 | `JSON` | The file is not valid JSON |
+| 400 | `file size` | There is no body, or it was sent as a form |
+| 400 | `screen` | Unknown name of screen |
+| 403 | `origin` | The request comes from a page of another site |
+| 413 | `file size` | More than `maxSize` bytes. Nothing is stored |
+| 503 | `memory`, `busy` | Not enough free memory, or another upload is in progress. Try again |
+| 507 | `space`, `write` | Not enough free space, or what was stored is not what was sent |
+
+A file is stored with another name, read back and checked before it replaces the old one, so an error or a power cut leaves the old file or the new one, never part of one.
+
+**Other sites:** the web interface has no password. Uploads and deletions are rejected when the `Origin` header, which browsers add, is not the address of the device. Requests without it, such as those of `curl`, are accepted. Behind a proxy, keep the original `Host` header.
+
+---
+
 ## Operational Commands (GET)
 
 | Endpoint | Description |
@@ -292,6 +325,7 @@ These are HTML pages served from SPIFFS (gzipped, with iOS fallback):
 | `/calibration.html` | Live CO₂ readings and FRC calibration form |
 | `/charts.html` | Historical data with interactive Highcharts graphs and CSV/JSON/PNG/SVG export |
 | `/low_power.html` | Deep sleep threshold configuration (4-tab interface) |
+| `/screens.html` | Install, download and delete [screens in JSON files](screens.md) (linked from Preferences). Only on TFT boards built with `SUPPORT_SCREEN_FILES` |
 | `/ota.html` | OTA firmware upload (linked from Preferences → Maintenance). `/update` and `/ota/*` answer `403` while OTA is off (device menu: WIFI Config → OTA Enable) |
 
 All pages support dark/light mode (auto-detected + manual toggle, persisted in `localStorage`).
@@ -308,7 +342,8 @@ All pages support dark/light mode (auto-detected + manual toggle, persisted in `
 | `/calibration.js` | `application/javascript` | CO₂ calibration page |
 | `/charts.js` | `application/javascript` | Historical charts with Highcharts |
 | `/low_power.js` | `application/javascript` | Deep sleep threshold config |
-| `/ota.js` | `application/javascript` | OTA firmware upload |
+| `/ota.js` | `application/javascript` | OTA firmware upload, and the shared code of `/screens.html` |
+| `/screens.js` | `application/javascript` | Screens page. It has no copy of the shared code, to save space |
 | `/style.css` | `text/css` | Apple-inspired design system |
 | `/favicon.ico` | `image/png` | Browser tab icon |
 

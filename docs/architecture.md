@@ -27,6 +27,7 @@ CO2_Gadget_MQTT.h                     # MQTT client + Home Assistant Discovery
 CO2_Gadget_ESP-NOW.h                  # ESP-NOW communication
 CO2_Gadget_Measurements.h             # Which measurements the display shows
 CO2_Gadget_TFT.h                      # TFT display driver (TFT_eSPI)
+CO2_Gadget_ScreenUpload.h             # Web API to install screens in JSON files
 CO2_Gadget_OLED.h                     # OLED display driver (U8g2)
 CO2_Gadget_EINK.h                     # E-Ink display driver (GxEPD2)
 CO2_Gadget_CircularBufferManager.h    # Rolling data buffer for web charts
@@ -172,7 +173,7 @@ On TFT displays, the values screen is a list of items (`ScreenItem`, in `CO2_Gad
 
 There are four built-in screens (`DisplayScreen`): main, climate, particles and summary. The first three share the layout and only differ in their measurements (`getScreenMeasurements()`); the summary has its own (`summaryScreenItems`). `getCurrentScreen()` returns the normal screen (`displayNormalScreen`, in RTC memory because timer wakes do not load the preferences) or the one requested with the buttons (`requestedScreen`), until `displayReturnTime`. A screen whose sensor is missing is skipped; the particles one also in low power mode.
 
-With `SUPPORT_SCREEN_FILES`, a JSON file in the filesystem can replace each built-in screen ([format](screens.md)). `loadScreenFile()` reads it when the screen changes and `parseScreenFile()` validates it and turns it into the same list of items, without pointers inside. Without a valid file, or in low power mode, the built-in screen is used.
+With `SUPPORT_SCREEN_FILES`, a JSON file in the filesystem can replace each built-in screen ([format](screens.md)). `loadScreenFile()` reads it when the screen changes and `parseScreenFile()` validates it and turns it into the same list of items, without pointers inside. Without a valid file, or in low power mode, the built-in screen is used. `CO2_Gadget_ScreenUpload.h` has the web API that installs the files: it runs in the task of the web server, and tells the display with `screenFilesChanged`.
 
 With the carousel on (`displayCarousel`), `getNormalScreen()` returns its current screen, and `updateCarousel()`, called from `displayShowValues()`, changes it when its time ends. Timer wakes draw the display only once, so there it changes on each draw. Its state is in RTC memory.
 

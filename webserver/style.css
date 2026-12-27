@@ -441,6 +441,23 @@ h4 { font-size: 0.95rem; }
   fill: currentColor;
 }
 
+.pref-screens { border-color: var(--border-strong); background: var(--surface); }
+.pref-screens .pref-maintenance-btn, .pref-screens .pref-maintenance-btn:hover { background: var(--accent); }
+
+/* Screens in JSON files (screens.html) */
+.screen-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.screen-row:last-child { border-bottom: none; }
+.screen-row > div { flex: 1; min-width: 160px; }
+.screen-row span { display: block; font-size: 0.85rem; color: var(--text-2); overflow-wrap: anywhere; }
+.screen-note { font-size: 0.85rem; color: var(--text-2); }
+.screen-note a { color: var(--accent); }
+.ota-note { padding: 0 20px; }
+#dropZone { padding: 16px; text-align: center; border: 2px dashed var(--border-strong); border-radius: var(--r-md); }
+#dropZone.over { border-color: var(--accent); background: var(--accent-light); }
+@media (max-width: 600px) { .screen-row > div { flex-basis: 100%; } }
+#screenMessage { min-height: 1.4em; overflow-wrap: anywhere; }
+#screenMessage.failed { color: var(--bad); }
+
 /* Responsive nav */
 @media (max-width: 600px) {
   .navbar a span { display: none; }

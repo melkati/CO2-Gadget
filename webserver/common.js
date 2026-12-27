@@ -101,6 +101,7 @@ var previousData = {
  * @property {boolean} SUPPORT_OTA - Whether OTA updates are supported.
  * @property {boolean} SUPPORT_LOW_POWER - Whether low power mode is supported.
  * @property {boolean} SUPPORT_CIRCULAR_BUFFER - Whether circular buffer (charts) is supported.
+ * @property {boolean} SUPPORT_SCREEN_FILES - Whether screens can be installed from JSON files.
  */
 var features = {
     SUPPORT_BLE: false,
@@ -112,7 +113,8 @@ var features = {
     SUPPORT_MQTT_DISCOVERY: false,
     SUPPORT_OTA: false,
     SUPPORT_LOW_POWER: false,
-    SUPPORT_CIRCULAR_BUFFER: false
+    SUPPORT_CIRCULAR_BUFFER: false,
+    SUPPORT_SCREEN_FILES: false
 };
 var featuresLoaded = false;
 
@@ -326,6 +328,7 @@ function handleFeaturesData(data) {
     features.SUPPORT_OTA = data.OTA !== undefined ? data.OTA : false;
     features.SUPPORT_LOW_POWER = data.LowPower !== undefined ? data.LowPower : false;
     features.SUPPORT_CIRCULAR_BUFFER = data.CircularBuffer !== undefined ? data.CircularBuffer : false;
+    features.SUPPORT_SCREEN_FILES = data.ScreenFiles !== undefined ? data.ScreenFiles : false;
     featuresLoaded = true;
 
     if (captivePortalDebug) console.log('Mapped Features:', features);
@@ -518,6 +521,8 @@ function initNavBar() {
             console.error('Element with ID "chartsLink" not found.')
         }
     }
+
+    document.querySelectorAll(".needs-screens").forEach(element => element.classList.toggle("hidden", !features.SUPPORT_SCREEN_FILES));
 
     const lowPowerIcon = document.getElementById("lightingIcon");
     if (lowPowerIcon && featuresLoaded) lowPowerIcon.classList.toggle("hidden", !features.SUPPORT_LOW_POWER);

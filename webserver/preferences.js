@@ -762,11 +762,36 @@ function savePreferences() {
 }
 
 /**
- * Backs up preferences by saving them to a JSON file.
+ * Reads the screens installed from JSON files, one at a time.
+ * @returns {Promise<Object>} The content of each file, by the name of the screen that it replaces.
  */
-function backupPreferences() {
+async function readInstalledScreens() {
+    const screens = {};
+    if (!features.SUPPORT_SCREEN_FILES) return screens;
+    const read = async url => {
+        const response = await fetchWithTimeout(url, {}, 8000);
+        if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+        return response.json();
+    };
+    for (const { screen, bytes } of (await read('/api/screens')).screens) {
+        if (bytes) screens[screen] = await read(`/api/screens/file?screen=${screen}`);
+    }
+    return screens;
+}
+
+/**
+ * Backs up preferences by saving them to a JSON file, with the installed screens.
+ */
+async function backupPreferences() {
     if (!settingsLoaded) return;
     const preferencesData = collectPreferencesData();
+    try {
+        const screens = await readInstalledScreens();
+        if (Object.keys(screens).length) preferencesData.screens = screens;
+    } catch (error) {
+        console.error('Error reading the installed screens:', error);
+        if (!confirm('Could not read the installed screens. Save the backup without them?')) return;
+    }
     const jsonData = JSON.stringify(preferencesData);
     const blob = new Blob([jsonData], { type: 'application/json' });
     const a = document.createElement('a');
@@ -781,12 +806,45 @@ function backupPreferences() {
 }
 
 /**
+ * Installs the screens of a backup. The device checks each one.
+ * @param {Object} screens - The content of each file, by the name of the screen that it replaces.
+ */
+async function restoreScreens(screens) {
+    const names = Object.keys(screens || {});
+    if (!names.length) return;
+    if (!features.SUPPORT_SCREEN_FILES) {
+        alert('This device does not support the screens of the backup. They are not restored.');
+        return;
+    }
+    if (!confirm(`The backup has screens (${names.join(', ')}). Install them now?`)) return;
+    const results = [];
+    for (const name of names) {
+        let result;
+        try {
+            const response = await fetchWithTimeout(`/api/screens/upload?screen=${encodeURIComponent(name)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(screens[name])
+            }, 15000);
+            result = await response.json();
+        } catch (error) {
+            console.error('Error installing a screen:', error);
+            result = { error: 'no answer' };
+        }
+        const place = result.item ? ` in item ${result.item}` : '';
+        results.push(`${name}: ${result.ok ? 'installed' : `not installed (${result.error}${place})`}`);
+    }
+    alert(`Screens:\n${results.join('\n')}\n\nThe rest of the preferences are in the form: press Save to keep them.`);
+}
+
+/**
  * Restores preferences from the provided JSON data.
  * @param {string} preferencesData - The JSON string containing preferences data.
  */
 function restorePreferencesFromData(preferencesData) {
     const preferences = JSON.parse(preferencesData);
     populateFormWithPreferences(preferences);
+    restoreScreens(preferences.screens);
 }
 
 /**
