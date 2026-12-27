@@ -15,6 +15,12 @@ bool isMeasurementAvailable(uint8_t measurement) {
             return hasClimate();
         case MEASUREMENT_PM25:
             return hasParticleSensor();
+        case MEASUREMENT_PM1:
+            return hasPM1();
+        case MEASUREMENT_PM4:
+            return hasPM4();
+        case MEASUREMENT_PM10:
+            return hasPM10();
         default:
             return false;
     }
@@ -34,6 +40,12 @@ String getMeasurementText(uint8_t measurement) {
             return noClimate ? String() : String((int)lroundf(hum));  // String(hum, 0) adds a space before a single digit
         case MEASUREMENT_PM25:
             return areParticlesValid() ? String(pm25) : String();
+        case MEASUREMENT_PM1:
+            return areParticlesValid() ? String(pm1) : String();
+        case MEASUREMENT_PM4:
+            return areParticlesValid() ? String(pm4) : String();
+        case MEASUREMENT_PM10:
+            return areParticlesValid() ? String(pm10) : String();
         default:
             return String();
     }

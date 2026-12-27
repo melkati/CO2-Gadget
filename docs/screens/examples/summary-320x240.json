@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "id": "summary",
+  "name": "Summary",
+  "description": "All the measurements, in two columns",
+  "author": "CO2 Gadget",
+  "license": "GPL-3.0-or-later",
+  "display": "tft",
+  "size": [320, 240],
+  "background": "black",
+  "items": [
+    { "type": "value", "source": "co2", "x": 1, "y": 27, "units": true },
+    { "type": "value", "source": "temperature", "x": 1, "y": 80, "icon": true, "units": true },
+    { "type": "value", "source": "humidity", "x": 1, "y": 133, "icon": true, "units": true },
+    { "type": "value", "source": "pm1", "x": 168, "y": 27, "label": "PM1 " },
+    { "type": "value", "source": "pm25", "x": 168, "y": 80, "label": "PM2.5 " },
+    { "type": "value", "source": "pm4", "x": 168, "y": 133, "label": "PM4 " },
+    { "type": "value", "source": "pm10", "x": 168, "y": 186, "label": "PM10 " },
+    { "type": "battery", "x": 286, "y": 2 },
+    { "type": "batteryVoltage", "x": 228, "y": 2 },
+    { "type": "icons", "x": 0, "y": 0 }
+  ]
+}

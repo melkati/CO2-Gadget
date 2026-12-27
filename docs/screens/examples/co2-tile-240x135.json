@@ -2,6 +2,7 @@
   "format": 1,
   "id": "co2-tile",
   "name": "CO2 on a coloured tile",
+  "description": "The colour of the tile is the one of the CO2 level",
   "author": "CO2 Gadget",
   "license": "GPL-3.0-or-later",
   "display": "tft",
@@ -10,12 +11,10 @@
   "items": [
     { "type": "icons", "x": 0, "y": 0 },
     { "type": "battery", "x": 206, "y": 2 },
-    { "type": "rect", "x": 0, "y": 26, "w": 240, "h": 81, "fill": true, "source": "co2", "color": "auto" },
-    { "type": "value", "source": "co2", "x": 203, "y": 30, "font": "big", "align": "right", "color": "black" },
-    { "type": "units", "source": "co2", "x": 204, "y": 86, "font": "mini", "color": "black" },
-    { "type": "value", "source": "temperature", "x": 60, "y": 112, "align": "right" },
-    { "type": "units", "source": "temperature", "x": 64, "y": 112 },
-    { "type": "value", "source": "humidity", "x": 180, "y": 112, "align": "right" },
-    { "type": "units", "source": "humidity", "x": 184, "y": 112 }
+    { "type": "rect", "source": "co2", "x": 4, "y": 26, "width": 232, "height": 81, "radius": 8, "fill": true, "color": "auto" },
+    { "type": "value", "source": "co2", "x": 201, "y": 30, "font": "big", "align": "right", "color": "black" },
+    { "type": "units", "source": "co2", "x": 202, "y": 86, "font": "mini", "color": "black" },
+    { "type": "value", "source": "temperature", "x": 60, "y": 112, "icon": true, "units": true, "align": "center" },
+    { "type": "value", "source": "humidity", "x": 180, "y": 112, "icon": true, "units": true, "align": "center" }
   ]
 }

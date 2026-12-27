@@ -35,7 +35,7 @@ struct ScreenItem {
     ScreenItemType type;
     int16_t x;
     int16_t y;
-    int16_t x2;  // Position of the text in ScreenTemplate::texts for ITEM_TEXT
+    int16_t x2;  // Position in ScreenTemplate::texts of the text of ITEM_TEXT or the label of ITEM_VALUE
     int16_t y2;
     uint16_t color;         // RGB565, not used with autoColor
     uint8_t source;         // Measurement, or MEASUREMENT_NONE
@@ -43,13 +43,16 @@ struct ScreenItem {
     uint8_t align : 2;      // 0 left, 1 center, 2 right
     uint8_t autoColor : 1;  // Color of the thresholds of the source
     uint8_t fill : 1;
+    uint8_t units : 1;  // ITEM_VALUE: with its units
+    uint8_t icon : 1;   // ITEM_VALUE: with its icon
+    uint8_t radius;     // ITEM_RECT: of the corners
 };
 
 struct ScreenTemplate {
     const ScreenItem *items;
     uint8_t itemCount;
     uint16_t background;
-    const char *texts;  // Texts of ITEM_TEXT, one after the other
+    const char *texts;  // Texts and labels of the items, one after the other
 };
 
 #ifdef SUPPORT_SCREEN_FILES
@@ -58,14 +61,15 @@ struct ScreenTemplate {
 #define SCREEN_FILE_MAX_SIZE 4096  // Bytes
 #define SCREEN_FILE_MAX_ITEMS 32
 #define SCREEN_FILE_MAX_TEXT 32     // Characters of each text
-#define SCREEN_FILE_TEXTS_SIZE 256  // Bytes of all the texts
+#define SCREEN_FILE_TEXTS_SIZE 257  // Bytes of all the texts, and an empty one
 
 // What is on the display now for each item, to draw only the changes
 struct ScreenItemState {
     int16_t left;
     int16_t right;
     uint16_t color;
-    char shown[8];
+    bool hidden;    // The device does not have its measurement
+    uint32_t text;  // Checksum
 };
 
 struct ScreenFile {
@@ -76,12 +80,13 @@ struct ScreenFile {
 };
 
 // Lists of names. The position of each one is its number in the firmware
-const char screenItemNames[] = "icons\0battery\0voltage\0value\0units\0text\0line\0rect\0";  // From ITEM_STATUS_ICONS
-const char screenSourceNames[] = "co2\0temperature\0humidity\0pm25\0";                       // From MEASUREMENT_CO2
+const char screenItemNames[] = "icons\0battery\0batteryVoltage\0value\0units\0text\0line\0rect\0";  // From ITEM_STATUS_ICONS
+const char screenSourceNames[] = "co2\0temperature\0humidity\0pm25\0pm1\0pm4\0pm10\0";
+const uint8_t screenSources[] = {MEASUREMENT_CO2, MEASUREMENT_TEMPERATURE, MEASUREMENT_HUMIDITY, MEASUREMENT_PM25, MEASUREMENT_PM1, MEASUREMENT_PM4, MEASUREMENT_PM10, MEASUREMENT_NONE};
 const char screenFontNames[] = "small\0big\0mini\0";
 const char screenAlignNames[] = "left\0center\0right\0";
-const char screenColorNames[] = "auto\0black\0white\0gray\0red\0orange\0yellow\0green\0cyan\0blue\0";
-const uint16_t screenColors[] = {0, 0x0000, 0xFFFF, 0xD69A, 0xF800, 0xFDA0, 0xFFE0, 0x07E0, 0x07FF, 0x001F};
+const char screenColorNames[] = "auto\0black\0white\0lightgrey\0darkgrey\0red\0orange\0yellow\0green\0cyan\0skyblue\0blue\0magenta\0";  // As in TFT_eSPI
+const uint16_t screenColors[] = {0, 0x0000, 0xFFFF, 0xD69A, 0x7BEF, 0xF800, 0xFDA0, 0xFFE0, 0x07E0, 0x07FF, 0x867D, 0x001F, 0xF81F};
 
 int findScreenName(const char *name, const char *names) {
     if (name == nullptr) return -1;
@@ -121,6 +126,12 @@ struct ScreenReader {
         const size_t length = result ? strlen(result) : 0;
         if ((length > maxLength) || (compulsory && (length == 0)) || (!result && !value.isNull())) fail(key);
         return error ? "" : result;
+    }
+
+    bool flag(const char *key) {
+        JsonVariantConst value = object[key];
+        if (!value.isNull() && !value.is<bool>()) fail(key);
+        return value.as<bool>();
     }
 
     // A name of screenColorNames or #RRGGBB, as RGB565
@@ -165,7 +176,8 @@ const char *parseScreenFile(String &json, int width, int height, ScreenFile &fil
     if ((items.size() == 0) || (items.size() > SCREEN_FILE_MAX_ITEMS)) reader.fail("items");
     if (reader.error) return reader.error;
 
-    size_t textsUsed = 0;
+    file.texts[0] = 0;  // For the values without label
+    size_t textsUsed = 1;
     for (JsonObjectConst object : items) {
         ScreenItem &item = file.items[++wrongItem];
         reader.object = object;
@@ -174,36 +186,51 @@ const char *parseScreenFile(String &json, int width, int height, ScreenFile &fil
         item.x = reader.number("x", 0, width);
         item.y = reader.number("y", 0, height - 1);
         const bool isMeasurement = (item.type == ITEM_VALUE) || (item.type == ITEM_UNITS);
-        item.source = MEASUREMENT_CO2 + reader.name("source", screenSourceNames, isMeasurement ? -1 : MEASUREMENT_NONE - MEASUREMENT_CO2);
+        item.source = screenSources[reader.name("source", screenSourceNames, isMeasurement ? -1 : (int)sizeof(screenSources) - 1)];
         item.font = reader.name("font", screenFontNames, FONT_ROLE_SMALL);
         item.align = reader.name("align", screenAlignNames, 0);
         item.color = reader.color("color", isMeasurement ? 0 : 2, isAuto);
         item.autoColor = isAuto;
         if (isAuto && (item.source == MEASUREMENT_NONE)) reader.fail("color");
-        if (item.type == ITEM_TEXT) {
-            const char *text = reader.text("text", SCREEN_FILE_MAX_TEXT, true);
-            if (textsUsed + strlen(text) >= sizeof(file.texts)) reader.fail("text");
+        const char *key = (item.type == ITEM_TEXT) ? "text" : "label";
+        const char *text = nullptr;
+        if ((item.type == ITEM_TEXT) || (item.type == ITEM_VALUE)) text = reader.text(key, SCREEN_FILE_MAX_TEXT, item.type == ITEM_TEXT);
+        if (text != nullptr) {
+            if (textsUsed + strlen(text) >= sizeof(file.texts)) reader.fail(key);
             // The only characters of the small font
             for (const char *c = text; *c; c++) {
                 if ((c[0] == '\xC2') && (c[1] == '\xB0')) {
                     c++;
                 } else if ((*c < ' ') || (*c > '~')) {
-                    reader.fail("text");
+                    reader.fail(key);
                 }
             }
             if (reader.error) return reader.error;
             item.x2 = textsUsed;
             strcpy(file.texts + textsUsed, text);
             textsUsed += strlen(text) + 1;
+        }
+        if (item.type == ITEM_VALUE) {
+            item.units = reader.flag("units");
+            item.icon = reader.flag("icon");
+            if (item.icon && (item.source != MEASUREMENT_TEMPERATURE) && (item.source != MEASUREMENT_HUMIDITY)) reader.fail("icon");
         } else if (item.type == ITEM_LINE) {
             item.x2 = reader.number("x2", 0, width - 1);
             item.y2 = reader.number("y2", 0, height - 1);
         } else if (item.type == ITEM_RECT) {
-            item.x2 = item.x + reader.number("w", 1, width - item.x) - 1;
-            item.y2 = item.y + reader.number("h", 1, height - item.y) - 1;
-            item.fill = object["fill"].as<bool>();
-            if (!object["fill"].isNull() && !object["fill"].is<bool>()) reader.fail("fill");
+            const int itemWidth = reader.number("width", 1, width - item.x);
+            const int itemHeight = reader.number("height", 1, height - item.y);
+            item.x2 = item.x + itemWidth - 1;
+            item.y2 = item.y + itemHeight - 1;
+            item.fill = reader.flag("fill");
+            if (!object["radius"].isNull()) item.radius = reader.number("radius", 0, min(itemWidth, itemHeight) / 2);
         }
+        // The big and mini fonts only have some characters
+        const bool isBig = (item.font == FONT_ROLE_BIG);
+        if ((item.font != FONT_ROLE_SMALL) &&
+            !((item.type == ITEM_VALUE) && isBig && !text && !item.units && !item.icon) &&
+            !((item.type == ITEM_UNITS) && !isBig && (item.source == MEASUREMENT_CO2)) &&
+            !((item.type == ITEM_TEXT) && text && (text[strspn(text, isBig ? "0123456789.-" : "mp")] == 0))) reader.fail("font");
         if (reader.error) return reader.error;
     }
     file.screen.items = file.items;

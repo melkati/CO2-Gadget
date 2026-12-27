@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "main",
+  "name": "Main",
+  "description": "CO2 with temperature, PM2.5 and humidity, as the main screen without changes in the preferences",
+  "author": "CO2 Gadget",
+  "license": "GPL-3.0-or-later",
+  "display": "tft",
+  "size": [320, 170],
+  "background": "black",
+  "items": [
+    { "type": "value", "source": "co2", "x": 287, "y": 36, "font": "big", "align": "right" },
+    { "type": "units", "source": "co2", "x": 287, "y": 120, "font": "mini" },
+    { "type": "value", "source": "temperature", "x": 1, "y": 145, "icon": true, "units": true },
+    { "type": "value", "source": "pm25", "x": 136, "y": 145, "label": "PM " },
+    { "type": "value", "source": "humidity", "x": 260, "y": 145, "icon": true, "units": true },
+    { "type": "battery", "x": 286, "y": 2 },
+    { "type": "batteryVoltage", "x": 228, "y": 2 },
+    { "type": "icons", "x": 0, "y": 0 }
+  ]
+}

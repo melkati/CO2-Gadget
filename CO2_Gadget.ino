@@ -216,7 +216,11 @@ enum Measurement : uint8_t {
     MEASUREMENT_TEMPERATURE = 2,
     MEASUREMENT_HUMIDITY = 3,
     MEASUREMENT_PM25 = 4,
-    MEASUREMENT_NONE = 5
+    MEASUREMENT_NONE = 5,
+    // Only for the summary and the screen files: they cannot be chosen in the preferences
+    MEASUREMENT_PM1 = 6,
+    MEASUREMENT_PM4 = 7,
+    MEASUREMENT_PM10 = 8
 };
 #define DISPLAY_SECONDARY_VALUES 3
 // In RTC memory: timer wakes do not load the preferences

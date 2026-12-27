@@ -15,6 +15,7 @@
 
 #include <SPI.h>
 #include <TFT_eSPI.h>
+#include <esp_rom_crc.h>
 #include <esp_task_wdt.h>
 
 // https://tchapi.github.io/Adafruit-GFX-Font-Customiser/
@@ -684,7 +685,7 @@ void clearCanvas(TFT_eSprite *canvas, int32_t posX, int32_t posY, int32_t width,
 }
 
 // align: posX is the left end (0), the center (1) or the right end (2)
-// Returns the position where the text ends, and in posX where it starts
+// Returns the position where the text ends, and in posX where it starts, with its left margin
 int32_t drawCanvasText(TFT_eSprite *canvas, const uint8_t *font, const String &text, uint16_t color, int32_t &posX, int32_t posY, uint8_t align) {
     spr.loadFont(font);
     // The first letter is drawn without its left margin
@@ -693,16 +694,15 @@ int32_t drawCanvasText(TFT_eSprite *canvas, const uint8_t *font, const String &t
     const int32_t width = spr.textWidth(text);
     posX -= (margin + width) * align / 2;
     clearCanvas(canvas, posX, posY, margin, spr.fontHeight());
-    posX += margin;
     if (spr.createSprite(width, spr.fontHeight()) != nullptr) {
         spr.fillSprite(canvasBackground);
         spr.setTextColor(color, canvasBackground);
         spr.setCursor(0, 0);
         spr.printToSprite(text);
-        pushToCanvas(canvas, posX, posY);
+        pushToCanvas(canvas, posX + margin, posY);
     }
     spr.unloadFont();
-    return posX + width;
+    return posX + margin + width;
 }
 
 int32_t drawCanvasText(TFT_eSprite *canvas, const uint8_t *font, const String &text, uint16_t color, int32_t posX, int32_t posY) {
@@ -742,7 +742,7 @@ void showBatteryIcon(TFT_eSprite *canvas, int32_t posX, int32_t posY) {
     if (workingOnExternalPower) {
         spr.drawRoundRect(12, 0, 16 + 4, 16 + 4, 2, ICON_BORDER_USB);
         spr.setSwapBytes(true);
-        spr.drawBitmap(14, 2, iconUSB, 16, 16, TFT_BLACK, ICON_COLOR_USB);
+        spr.drawBitmap(14, 2, iconUSB, 16, 16, canvasBackground, ICON_COLOR_USB);
     } else {
         uint32_t upperLine = 4;
         spr.drawRoundRect(0, upperLine, 32, 14, 2, color);  // Battery outter rectangle
@@ -780,7 +780,7 @@ void showWiFiIconOn(Canvas &canvas, int32_t posX, int32_t posY) {
 
     // If captivePortalActive = true; draw a white circle instead of the WiFi icon. If forceCaptivePortalActive is also true, draw it blue
     if (captivePortalActive) {
-        canvas.drawRect(posX - 2, posY - 2, 16 + 4, 16 + 4, TFT_BLACK);
+        canvas.drawRect(posX - 2, posY - 2, 16 + 4, 16 + 4, canvasBackground);
         if (forceCaptivePortalActive) {
             canvas.fillCircle(posX + 8, posY + 8, 6, TFT_BLUE);
         } else {
@@ -791,27 +791,27 @@ void showWiFiIconOn(Canvas &canvas, int32_t posX, int32_t posY) {
     int16_t rssi = getWiFiRSSIForStatus();
     if (troubledWIFI) {
         canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, TFT_RED);
-        canvas.drawBitmap(posX, posY, iconWiFi, 16, 16, TFT_BLACK, ICON_COLOR_WIFI_HIGH);
+        canvas.drawBitmap(posX, posY, iconWiFi, 16, 16, canvasBackground, ICON_COLOR_WIFI_HIGH);
         return;
     }
     if (!isTimerDeepSleepWake && WiFi.status() != WL_CONNECTED) {
         canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, TFT_ORANGE);
-        canvas.drawBitmap(posX, posY, iconWiFiLow, 16, 16, TFT_BLACK, ICON_COLOR_WIFI_LOW);
+        canvas.drawBitmap(posX, posY, iconWiFiLow, 16, 16, canvasBackground, ICON_COLOR_WIFI_LOW);
         return;
     }
     canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, ICON_BORDER_WIFI);
     if (deepSleepData.lastWifiRSSIValid) {
         int16_t signalStrength = abs(rssi);
         if (signalStrength < 60)
-            canvas.drawBitmap(posX, posY, iconWiFi, 16, 16, TFT_BLACK, ICON_COLOR_WIFI_HIGH);
+            canvas.drawBitmap(posX, posY, iconWiFi, 16, 16, canvasBackground, ICON_COLOR_WIFI_HIGH);
         else if (signalStrength < 70)
-            canvas.drawBitmap(posX, posY, iconWiFiMed, 16, 16, TFT_BLACK, ICON_COLOR_WIFI_MED_HIGH);
+            canvas.drawBitmap(posX, posY, iconWiFiMed, 16, 16, canvasBackground, ICON_COLOR_WIFI_MED_HIGH);
         else if (signalStrength < 80)
-            canvas.drawBitmap(posX, posY, iconWiFiMed, 16, 16, TFT_BLACK, ICON_COLOR_WIFI_MED);
+            canvas.drawBitmap(posX, posY, iconWiFiMed, 16, 16, canvasBackground, ICON_COLOR_WIFI_MED);
         else
-            canvas.drawBitmap(posX, posY, iconWiFiLow, 16, 16, TFT_BLACK, ICON_COLOR_WIFI_LOW);
+            canvas.drawBitmap(posX, posY, iconWiFiLow, 16, 16, canvasBackground, ICON_COLOR_WIFI_LOW);
     } else {
-        canvas.drawBitmap(posX, posY, iconWiFiLow, 16, 16, TFT_BLACK, ICON_COLOR_WIFI_LOW);
+        canvas.drawBitmap(posX, posY, iconWiFiLow, 16, 16, canvasBackground, ICON_COLOR_WIFI_LOW);
     }
 }
 
@@ -827,7 +827,7 @@ void showBLEIconOn(Canvas &canvas, int32_t posX, int32_t posY) {
     if (!bleStatusActive) return;
 
     canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, ICON_BORDER_BLE);
-    canvas.drawBitmap(posX, posY, iconBLE, 16, 16, TFT_BLACK, ICON_COLOR_BLE);
+    canvas.drawBitmap(posX, posY, iconBLE, 16, 16, canvasBackground, ICON_COLOR_BLE);
 }
 
 template <typename Canvas>
@@ -843,7 +843,7 @@ void showBTHomeIconOn(Canvas &canvas, int32_t posX, int32_t posY) {
     if (!bthomeStatusActive) return;
 
     canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, ICON_BORDER_BTHOME);
-    canvas.drawBitmap(posX, posY, iconBTHome, 16, 16, TFT_BLACK, ICON_COLOR_BTHOME);
+    canvas.drawBitmap(posX, posY, iconBTHome, 16, 16, canvasBackground, ICON_COLOR_BTHOME);
 #endif
 }
 
@@ -860,11 +860,11 @@ void showMQTTIconOn(Canvas &canvas, int32_t posX, int32_t posY) {
 
     if (troubledMQTT) {
         canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, TFT_RED);
-        canvas.drawBitmap(posX, posY, iconMQTT, 16, 16, TFT_BLACK, ICON_COLOR_MQTT);
+        canvas.drawBitmap(posX, posY, iconMQTT, 16, 16, canvasBackground, ICON_COLOR_MQTT);
         return;
     }
     canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, ICON_BORDER_MQTT);
-    canvas.drawBitmap(posX, posY, iconMQTT, 16, 16, TFT_BLACK, ICON_COLOR_MQTT);
+    canvas.drawBitmap(posX, posY, iconMQTT, 16, 16, canvasBackground, ICON_COLOR_MQTT);
 }
 
 template <typename Canvas>
@@ -881,11 +881,11 @@ void showEspNowIconOn(Canvas &canvas, int32_t posX, int32_t posY) {
 
     if (troubledESPNOW) {
         canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, TFT_RED);
-        canvas.drawBitmap(posX, posY, iconEspNow, 16, 16, TFT_BLACK, ICON_COLOR_ESPNOW);
+        canvas.drawBitmap(posX, posY, iconEspNow, 16, 16, canvasBackground, ICON_COLOR_ESPNOW);
         return;
     }
     canvas.drawRoundRect(posX - 2, posY - 2, 16 + 4, 16 + 4, 2, ICON_BORDER_ESPNOW);
-    canvas.drawBitmap(posX, posY, iconEspNow, 16, 16, TFT_BLACK, ICON_COLOR_ESPNOW);
+    canvas.drawBitmap(posX, posY, iconEspNow, 16, 16, canvasBackground, ICON_COLOR_ESPNOW);
 #endif
 }
 
@@ -971,8 +971,22 @@ uint16_t getMeasurementColor(uint8_t measurement) {
         case MEASUREMENT_PM25:
             return areParticlesValid() ? getPM25Color(pm25) : TFT_WHITE;
         default:
-            return TFT_WHITE;
+            return TFT_WHITE;  // There are no limits for the other particle sizes
     }
+}
+
+const int32_t MEASUREMENT_ICON_WIDTH = 18;  // With the space before the text
+const int32_t SMALL_FONT_HEIGHT = 21;
+
+// Only the temperature and the humidity have an icon
+void drawMeasurementIcon(TFT_eSprite *canvas, uint8_t measurement, int32_t posX, int32_t posY) {
+    const uint16_t *icon = (measurement == MEASUREMENT_TEMPERATURE) ? iconTemperature : iconHumidity;
+    if (spr.createSprite(MEASUREMENT_ICON_WIDTH, SMALL_FONT_HEIGHT) == nullptr) return;  // As high as its text
+    spr.fillSprite(canvasBackground);
+    for (int32_t i = 0; i < 256; i++) {
+        if (icon[i]) spr.drawPixel(i % 16, i / 16, icon[i]);
+    }
+    pushToCanvas(canvas, posX, posY);
 }
 
 // Width kept for a secondary value, with its icon and the longest text
@@ -993,7 +1007,7 @@ int32_t getSecondaryWidth(uint8_t measurement) {
 
 void showSecondaryValue(TFT_eSprite *canvas, uint8_t measurement, int32_t posX, int32_t posY) {
     String text;
-    const uint16_t *icon = nullptr;
+    bool hasIcon = false;
     const int32_t rightEnd = posX + getSecondaryWidth(measurement);
     switch (measurement) {
         case MEASUREMENT_CO2:
@@ -1003,11 +1017,11 @@ void showSecondaryValue(TFT_eSprite *canvas, uint8_t measurement, int32_t posX, 
             break;
         case MEASUREMENT_TEMPERATURE:
             text = showFahrenheit ? String(tempFahrenheit, 1) + "°F" : String(temp, 1) + "°C";
-            icon = iconTemperature;
+            hasIcon = true;
             break;
         case MEASUREMENT_HUMIDITY:
             text = String(hum, 0) + "%";
-            icon = iconHumidity;
+            hasIcon = true;
             break;
         case MEASUREMENT_PM25:
             text = getMeasurementText(measurement);
@@ -1016,13 +1030,9 @@ void showSecondaryValue(TFT_eSprite *canvas, uint8_t measurement, int32_t posX, 
         default:
             return;
     }
-    if (icon != nullptr) {
-        if (spr.createSprite(16, 16) != nullptr) {
-            spr.setSwapBytes(true);
-            spr.pushImage(0, 0, 16, 16, icon);
-            pushToCanvas(canvas, posX, posY);
-        }
-        posX += 18;
+    if (hasIcon) {
+        drawMeasurementIcon(canvas, measurement, posX, posY);
+        posX += MEASUREMENT_ICON_WIDTH;
     }
     posX = drawCanvasText(canvas, SMALL_FONT, text, getMeasurementColor(measurement), posX, posY);
     clearCanvas(canvas, posX, posY, rightEnd - posX, 20);  // Remains of a longer text
@@ -1114,16 +1124,13 @@ void showSummary(TFT_eSprite *canvas, int32_t posX, int32_t posY, bool forceRedr
     if (!isScreenAvailable(SCREEN_PARTICLES)) return;
     const struct {
         const char *name;
-        bool available;
-        uint16_t value;
-    } particles[] = {{"PM1 ", hasPM1(), pm1}, {"PM2.5 ", true, pm25}, {"PM4 ", hasPM4(), pm4}, {"PM10 ", hasPM10(), pm10}};
-    const bool valid = areParticlesValid();
+        uint8_t measurement;
+    } particles[] = {{"PM1 ", MEASUREMENT_PM1}, {"PM2.5 ", MEASUREMENT_PM25}, {"PM4 ", MEASUREMENT_PM4}, {"PM10 ", MEASUREMENT_PM10}};
     rowY = posY;
     for (const auto &size : particles) {
-        if (!size.available) continue;
-        // The limits of the colors are only for PM2.5
-        const uint16_t color = (valid && (size.name[2] == '2')) ? getPM25Color(pm25) : TFT_WHITE;
-        const int32_t endX = drawCanvasText(canvas, SMALL_FONT, size.name + (valid ? String(size.value) : String("--")), color, SCREEN_W / 2 + 8, rowY);
+        if (!isMeasurementAvailable(size.measurement)) continue;
+        const String text = getMeasurementText(size.measurement);
+        const int32_t endX = drawCanvasText(canvas, SMALL_FONT, size.name + (text.length() ? text : String("--")), getMeasurementColor(size.measurement), SCREEN_W / 2 + 8, rowY);
         clearCanvas(canvas, endX, rowY, SCREEN_W - endX, 20);  // Remains of a longer text
         rowY += rowHeight;
     }
@@ -1182,13 +1189,13 @@ uint16_t getItemColor(const ScreenItem &item) {
     return item.autoColor ? getMeasurementColor(item.source) : item.color;
 }
 
-String getItemText(const ScreenItem &item) {
-    if (item.type == ITEM_TEXT) return screenFile->texts + item.x2;
-    if (item.type == ITEM_VALUE) {
-        const String text = isMeasurementAvailable(item.source) ? getMeasurementText(item.source) : String();
-        return text.length() ? text : String("--");
-    }
-    switch (item.source) {
+// An item of a measurement that the device does not have is not drawn
+bool isItemHidden(const ScreenItem &item) {
+    return (item.source != MEASUREMENT_NONE) && !isMeasurementAvailable(item.source);
+}
+
+const char *getUnitsText(uint8_t measurement) {
+    switch (measurement) {
         case MEASUREMENT_CO2:
             return "ppm";
         case MEASUREMENT_TEMPERATURE:
@@ -1200,21 +1207,35 @@ String getItemText(const ScreenItem &item) {
     }
 }
 
+String getItemText(const ScreenItem &item) {
+    if (item.type == ITEM_UNITS) return getUnitsText(item.source);
+    String text = screenFile->texts + item.x2;
+    if (item.type == ITEM_VALUE) {
+        const String value = getMeasurementText(item.source);
+        text += value.length() ? value.c_str() : "--";
+        if (item.units) text += getUnitsText(item.source);
+    }
+    return text;
+}
+
 // A text goes on the last filled rectangle that contains its x, y
 uint16_t getItemBackground(uint8_t index) {
     const ScreenItem &item = screenFile->items[index];
     while (index-- > 0) {
         const ScreenItem &below = screenFile->items[index];
-        if ((below.type == ITEM_RECT) && below.fill && (item.x >= below.x) && (item.x <= below.x2 + 1) && (item.y >= below.y) && (item.y <= below.y2)) return getItemColor(below);
+        if ((below.type == ITEM_RECT) && below.fill && !isItemHidden(below) && (item.x >= below.x) && (item.x <= below.x2 + 1) && (item.y >= below.y) && (item.y <= below.y2)) return getItemColor(below);
     }
     return screenFile->screen.background;
 }
 
-// Lines and rectangles with the color of a measurement: if it changes, everything on them must be drawn again
-bool mustRedrawShapes() {
+// Everything must be drawn again if a line or rectangle has the color of a measurement and it changes, and
+// if an item appears or disappears
+bool mustRedrawFile() {
     for (uint8_t i = 0; i < screenFile->screen.itemCount; i++) {
         const ScreenItem &item = screenFile->items[i];
-        if ((item.type >= ITEM_LINE) && item.autoColor && (screenFile->state[i].color != getItemColor(item))) return true;
+        const ScreenItemState &state = screenFile->state[i];
+        if (state.hidden != isItemHidden(item)) return true;
+        if ((item.type >= ITEM_LINE) && item.autoColor && (state.color != getItemColor(item))) return true;
     }
     return false;
 }
@@ -1224,15 +1245,23 @@ void drawShape(TFT_eSPI &target, const ScreenItem &item, uint16_t color) {
     if (item.type == ITEM_LINE) {
         target.drawLine(item.x, item.y, item.x2, item.y2, color);
     } else if (item.fill) {
-        target.fillRect(item.x, item.y, width, height, color);
+        target.fillRoundRect(item.x, item.y, width, height, item.radius, color);
     } else {
-        target.drawRect(item.x, item.y, width, height, color);
+        target.drawRoundRect(item.x, item.y, width, height, item.radius, color);
     }
 }
+
+// Area drawn since the start of an update. The items after it that touch it must be drawn again
+struct DrawnArea {
+    int16_t left, top, right, bottom;
+} drawnArea;
 
 void drawFileItem(TFT_eSprite *canvas, uint8_t index, bool forceRedraw) {
     const ScreenItem &item = screenFile->items[index];
     ScreenItemState &state = screenFile->state[index];
+    const bool hidden = isItemHidden(item);
+    if (canvas == nullptr) state.hidden = hidden;
+    if (hidden) return;
     const uint16_t color = getItemColor(item);
     if (item.type >= ITEM_LINE) {
         if (forceRedraw) drawShape(canvas ? *canvas : tft, item, color);
@@ -1241,13 +1270,12 @@ void drawFileItem(TFT_eSprite *canvas, uint8_t index, bool forceRedraw) {
     }
 
     const String text = getItemText(item);
-    if (!forceRedraw && (color == state.color) && (strncmp(text.c_str(), state.shown, sizeof(state.shown) - 1) == 0)) return;
-    // The big and mini fonts only have some characters. Other texts use the small one
-    const char *characters = (item.font == FONT_ROLE_BIG) ? "0123456789.-" : (item.font == FONT_ROLE_MINI) ? "mp" : "";
-    const bool hasCharacters = strspn(text.c_str(), characters) == text.length();
-    int32_t left = item.x, right, height = 21;  // Small font
+    const uint32_t checksum = esp_rom_crc32_le(0, (const uint8_t *)text.c_str(), text.length());
+    const bool isCovered = (item.y < drawnArea.bottom) && (item.y + SMALL_FONT_HEIGHT > drawnArea.top) && (state.left < drawnArea.right) && (state.right > drawnArea.left);
+    if (!forceRedraw && !isCovered && (color == state.color) && (checksum == state.text)) return;
+    int32_t left = item.x, right, height = SMALL_FONT_HEIGHT;
     bool complete = true;
-    if (hasCharacters && (item.font == FONT_ROLE_BIG)) {
+    if (item.font == FONT_ROLE_BIG) {
         spr.loadFont(BIG_FONT);
         height = spr.fontHeight() - BIG_FONT_BELOW_BASELINE;
         int32_t width = 0;
@@ -1256,17 +1284,26 @@ void drawFileItem(TFT_eSprite *canvas, uint8_t index, bool forceRedraw) {
         complete = drawBigText(canvas, text, color, left, item.y, height);
         spr.unloadFont();
     } else {
-        right = drawCanvasText(canvas, hasCharacters ? MINI_FONT : SMALL_FONT, text, color, left, item.y, item.align);
+        if (item.icon) left += MEASUREMENT_ICON_WIDTH * (2 - item.align) / 2;
+        right = drawCanvasText(canvas, (item.font == FONT_ROLE_MINI) ? MINI_FONT : SMALL_FONT, text, color, left, item.y, item.align);
+        if (item.icon) {
+            left -= MEASUREMENT_ICON_WIDTH;
+            drawMeasurementIcon(canvas, item.source, left, item.y);
+        }
     }
     if (canvas != nullptr) return;
     if (!forceRedraw) {  // Remains of a longer text
         clearCanvas(canvas, state.left, item.y, left - state.left, height);
         clearCanvas(canvas, right, item.y, state.right - right, height);
+        drawnArea.left = min((int32_t)drawnArea.left, min(left, (int32_t)state.left));
+        drawnArea.right = max((int32_t)drawnArea.right, max(right, (int32_t)state.right));
+        drawnArea.top = min(drawnArea.top, item.y);
+        drawnArea.bottom = max((int32_t)drawnArea.bottom, item.y + height);
     }
     state.left = left;
     state.right = right;
     state.color = color;
-    strlcpy(state.shown, complete ? text.c_str() : "", sizeof(state.shown));
+    state.text = complete ? checksum : ~checksum;  // Draw it again next time if something is missing
 }
 #endif  // SUPPORT_SCREEN_FILES
 
@@ -1274,7 +1311,8 @@ void drawFileItem(TFT_eSprite *canvas, uint8_t index, bool forceRedraw) {
 void drawScreen(uint8_t screenId, TFT_eSprite *canvas, bool forceRedraw) {
 #ifdef SUPPORT_SCREEN_FILES
     loadScreenFile(screenId);
-    if ((screenFile != nullptr) && (canvas == nullptr) && mustRedrawShapes()) forceRedraw = true;
+    if ((screenFile != nullptr) && (canvas == nullptr) && mustRedrawFile()) forceRedraw = true;
+    drawnArea = {SCREEN_W, SCREEN_H, 0, 0};
     const ScreenTemplate &screen = (screenFile != nullptr) ? screenFile->screen : (screenId == SCREEN_SUMMARY) ? summaryScreen : mainScreen;
 #else
     const ScreenTemplate &screen = (screenId == SCREEN_SUMMARY) ? summaryScreen : mainScreen;

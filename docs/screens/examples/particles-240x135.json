@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "particles",
+  "name": "Particles",
+  "description": "PM2.5, with temperature, CO2 and humidity. Needs a particle sensor",
+  "author": "CO2 Gadget",
+  "license": "GPL-3.0-or-later",
+  "display": "tft",
+  "size": [240, 135],
+  "background": "black",
+  "items": [
+    { "type": "value", "source": "pm25", "x": 208, "y": 29, "font": "big", "align": "right" },
+    { "type": "text", "source": "pm25", "text": "PM", "x": 207, "y": 60, "color": "auto" },
+    { "type": "text", "source": "pm25", "text": "2.5", "x": 208, "y": 81, "color": "auto" },
+    { "type": "value", "source": "temperature", "x": 1, "y": 110, "icon": true, "units": true },
+    { "type": "value", "source": "co2", "x": 86, "y": 110, "units": true },
+    { "type": "value", "source": "humidity", "x": 180, "y": 110, "icon": true, "units": true },
+    { "type": "battery", "x": 206, "y": 2 },
+    { "type": "batteryVoltage", "x": 148, "y": 2 },
+    { "type": "icons", "x": 0, "y": 0 }
+  ]
+}
