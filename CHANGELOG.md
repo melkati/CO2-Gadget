@@ -23,6 +23,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Thresholds: PM2.5 counts too** (#170): when the thresholds of the display, MQTT or Bluetooth (BTHome) hold back an update, a change of 5 µg/m³ in PM2.5 also lets it through. (`CO2_Gadget_Sensors.h`, `CO2_Gadget_TFT.h`, `CO2_Gadget_MQTT.h`, `CO2_Gadget_BLE.h`)
 
 ### Changed
+- **TFT displays: white without a reading** (#335): until the first reading, or when the sensor stops, the measurements had the colour of a value of 0: green for the CO₂, as if the air were good. Now they are white. (`CO2_Gadget_Measurements.h`, `CO2_Gadget_TFT.h`)
 - **TFT displays: "PM 2.5" next to the big PM2.5 value** (#335): it only said "PM", which could also be PM1, PM4 or PM10. Now it says "PM" and, below, "2.5". (`CO2_Gadget_TFT.h`)
 - **`esp32dev_ST7789_240x320`: no `.local` address**: mDNS is off on this board to free 26 KB of flash, which the new sensors need. Open its web page with the IP address. (`platformio.ini`)
 - **Firmware built without C++ exceptions** (#366): it takes 138 to 148 KB less flash, depending on the board, with the same RAM. The TTGO T-Display boards go from 14 KB free to 161 KB. Code or libraries with `try`, `catch` or `throw` no longer compile; [Build Configuration](docs/build-configuration.md#c-exceptions) says how to enable them again. (`platformio.ini`)

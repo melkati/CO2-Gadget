@@ -26,26 +26,39 @@ bool isMeasurementAvailable(uint8_t measurement) {
     }
 }
 
-// Value without units, or an empty string when there is no reading yet
-String getMeasurementText(uint8_t measurement) {
-    bool noClimate = (temp == 0) && (hum == 0);
+// False until the first reading (start, warm-up), and when the sensor stopped giving them
+bool hasReading(uint8_t measurement) {
     switch (measurement) {
         case MEASUREMENT_CO2:
-            return ((co2 == 0) || (co2 > 9999)) ? String() : String(co2);
+            return co2 != 0;
+        case MEASUREMENT_TEMPERATURE:
+        case MEASUREMENT_HUMIDITY:
+            return (temp != 0) || (hum != 0);
+        default:
+            return areParticlesValid();
+    }
+}
+
+// Value without units, or an empty string when there is no reading or it does not fit
+String getMeasurementText(uint8_t measurement) {
+    if (!hasReading(measurement)) return String();
+    switch (measurement) {
+        case MEASUREMENT_CO2:
+            return (co2 > 9999) ? String() : String(co2);
         case MEASUREMENT_TEMPERATURE: {
             float value = showFahrenheit ? tempFahrenheit : temp;
-            return noClimate ? String() : String(value, (fabsf(value) < 99.95f) ? 1 : 0);
+            return String(value, (fabsf(value) < 99.95f) ? 1 : 0);
         }
         case MEASUREMENT_HUMIDITY:
-            return noClimate ? String() : String((int)lroundf(hum));  // String(hum, 0) adds a space before a single digit
+            return String((int)lroundf(hum));  // String(hum, 0) adds a space before a single digit
         case MEASUREMENT_PM25:
-            return areParticlesValid() ? String(pm25) : String();
+            return String(pm25);
         case MEASUREMENT_PM1:
-            return areParticlesValid() ? String(pm1) : String();
+            return String(pm1);
         case MEASUREMENT_PM4:
-            return areParticlesValid() ? String(pm4) : String();
+            return String(pm4);
         case MEASUREMENT_PM10:
-            return areParticlesValid() ? String(pm10) : String();
+            return String(pm10);
         default:
             return String();
     }

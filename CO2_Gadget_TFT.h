@@ -961,6 +961,7 @@ uint16_t getPM25Color(uint16_t value) {
 }
 
 uint16_t getMeasurementColor(uint8_t measurement) {
+    if (!hasReading(measurement)) return TFT_WHITE;
     switch (measurement) {
         case MEASUREMENT_CO2:
             return getCO2Color(co2);
@@ -969,7 +970,7 @@ uint16_t getMeasurementColor(uint8_t measurement) {
         case MEASUREMENT_HUMIDITY:
             return getHumidityColor(hum);
         case MEASUREMENT_PM25:
-            return areParticlesValid() ? getPM25Color(pm25) : TFT_WHITE;
+            return getPM25Color(pm25);
         default:
             return TFT_WHITE;  // There are no limits for the other particle sizes
     }
