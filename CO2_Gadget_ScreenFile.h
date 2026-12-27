@@ -63,6 +63,8 @@ struct ScreenTemplate {
 #define SCREEN_FILE_MAX_TEXT 32     // Characters of each text
 #define SCREEN_FILE_TEXTS_SIZE 257  // Bytes of all the texts, and an empty one
 
+const char screenFileNoMemory[] = "memory";  // The only error that can go away by itself
+
 // What is on the display now for each item, to draw only the changes
 struct ScreenItemState {
     int16_t left;
@@ -155,7 +157,8 @@ struct ScreenReader {
 const char *parseScreenFile(String &json, int width, int height, ScreenFile &file, int &wrongItem) {
     wrongItem = -1;
     JsonDocument doc;
-    if (deserializeJson(doc, json, DeserializationOption::NestingLimit(3))) return "JSON";
+    const DeserializationError jsonError = deserializeJson(doc, json, DeserializationOption::NestingLimit(3));
+    if (jsonError) return (jsonError == DeserializationError::NoMemory) ? screenFileNoMemory : "JSON";
 
     ScreenReader reader;
     reader.object = doc.as<JsonObjectConst>();

@@ -1146,11 +1146,13 @@ void showSummary(TFT_eSprite *canvas, int32_t posX, int32_t posY, bool forceRedr
 #ifdef SUPPORT_SCREEN_FILES
 ScreenFile *screenFile = nullptr;            // The one of screenFileOwner, or null to use the built-in screen
 uint8_t screenFileOwner = SCREEN_NONE;       // Screen whose file was looked for the last time
+uint32_t screenFileRetryMillis = 0;          // When there was not enough memory to read it, or 0
 const char *const screenFileNames[DISPLAY_SCREENS] = {"main", "climate", "particles", "summary"};
 
 // Reads the file that replaces a built-in screen, when there is one. Only one is in memory at a time
 void loadScreenFile(uint8_t screenId) {
-    if (screenId == screenFileOwner) return;
+    if ((screenId == screenFileOwner) && ((screenFileRetryMillis == 0) || (millis() - screenFileRetryMillis < 10000))) return;
+    screenFileRetryMillis = 0;
     free(screenFile);
     screenFile = nullptr;
     screenFileOwner = screenId;
@@ -1164,7 +1166,7 @@ void loadScreenFile(uint8_t screenId) {
     File file = SPIFFS.open(path);
     const size_t size = file ? file.size() : 0;
     if ((size > 0) && (size <= SCREEN_FILE_MAX_SIZE)) {
-        error = "memory";
+        error = screenFileNoMemory;
         // The JSON in memory needs several times its size
         if (ESP.getFreeHeap() > TFT_MIN_FREE_HEAP + sizeof(ScreenFile) + size * 3) screenFile = (ScreenFile *)calloc(1, sizeof(ScreenFile));
         if (screenFile != nullptr) {
@@ -1179,6 +1181,7 @@ void loadScreenFile(uint8_t screenId) {
         Serial.printf("-->[TFT ] Screen file %s: %d items\n", path.c_str(), screenFile->screen.itemCount);
         return;
     }
+    if (error == screenFileNoMemory) screenFileRetryMillis = millis() | 1;
     Serial.printf("-->[TFT ] Screen file %s not used. Wrong: %s", path.c_str(), error);
     Serial.println((wrongItem >= 0) ? " in item " + String(wrongItem + 1) : String());
     free(screenFile);
@@ -1310,7 +1313,9 @@ void drawFileItem(TFT_eSprite *canvas, uint8_t index, bool forceRedraw) {
 // Draws a screen on the display, or on a sprite of the same size when canvas is not null
 void drawScreen(uint8_t screenId, TFT_eSprite *canvas, bool forceRedraw) {
 #ifdef SUPPORT_SCREEN_FILES
+    const bool hadFile = (screenFile != nullptr);
     loadScreenFile(screenId);
+    if (hadFile != (screenFile != nullptr)) forceRedraw = true;
     if ((screenFile != nullptr) && (canvas == nullptr) && mustRedrawFile()) forceRedraw = true;
     drawnArea = {SCREEN_W, SCREEN_H, 0, 0};
     const ScreenTemplate &screen = (screenFile != nullptr) ? screenFile->screen : (screenId == SCREEN_SUMMARY) ? summaryScreen : mainScreen;
