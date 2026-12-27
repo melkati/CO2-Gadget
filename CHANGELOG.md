@@ -22,6 +22,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - **Thresholds: PM2.5 counts too** (#170): when the thresholds of the display, MQTT or Bluetooth (BTHome) hold back an update, a change of 5 µg/m³ in PM2.5 also lets it through. (`CO2_Gadget_Sensors.h`, `CO2_Gadget_TFT.h`, `CO2_Gadget_MQTT.h`, `CO2_Gadget_BLE.h`)
 
 ### Changed
+- **TFT displays: "PM 2.5" next to the big PM2.5 value** (#335): it only said "PM", which could also be PM1, PM4 or PM10. Now it says "PM" and, below, "2.5". (`CO2_Gadget_TFT.h`)
 - **`esp32dev_ST7789_240x320`: no `.local` address**: mDNS is off on this board to free 26 KB of flash, which the new sensors need. Open its web page with the IP address. (`platformio.ini`)
 - **Screenshots only on boards where they come out right**: the new build flag `SUPPORT_SCREENSHOT` enables the `/screenshot` page and its endpoints. It is on for the TTGO T-Display boards and off for the T-Display-S3, whose captures had garbage and wrong colours, and for `esp32dev_ST7789_240x320`, not tested yet. Boards without it save some flash. (`platformio.ini`, `CO2_Gadget_TFT.h`, `CO2_Gadget_WIFI.h`)
 

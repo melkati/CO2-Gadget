@@ -1087,10 +1087,15 @@ void showMainUnits(TFT_eSprite *canvas, uint8_t measurement, int32_t posX, int32
         drawCanvasText(canvas, MINI_FONT, "ppm", color, posX, posY);
         return;
     }
-    const char *text = "PM";
+    posY -= 4;  // Same baseline as "ppm"
+    const char *text = "2.5";
+    if (measurement == MEASUREMENT_PM25) {  // µg/m³ does not fit: "PM" and, below, "2.5"
+        drawCanvasText(canvas, SMALL_FONT, "PM", color, posX, posY - 21);
+        posX++;  // "P" has one pixel of margin and "2" has none
+    }
     if (measurement == MEASUREMENT_TEMPERATURE) text = showFahrenheit ? "°F" : "°C";
     if (measurement == MEASUREMENT_HUMIDITY) text = "%";
-    drawCanvasText(canvas, SMALL_FONT, text, color, posX, posY - 4);  // Same baseline as "ppm"
+    drawCanvasText(canvas, SMALL_FONT, text, color, posX, posY);
 }
 
 void showSummary(TFT_eSprite *canvas, int32_t posX, int32_t posY, bool forceRedraw) {
