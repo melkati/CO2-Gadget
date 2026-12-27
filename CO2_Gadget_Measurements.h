@@ -114,6 +114,22 @@ ShownMeasurements getShownMeasurements() {
     return shown;
 }
 
+// For the web: the values chosen for the main screen, by their names in the live data and with the main
+// one first. Left out with the default settings, so that the web uses its own default layout.
+void addShownMeasurements(JsonDocument &doc) {
+    bool isDefault = (displayMainValue == MEASUREMENT_AUTO) && displayShowTemperature && displayShowHumidity;
+    for (uint8_t choice : displaySecondaryValues) isDefault = isDefault && (choice == MEASUREMENT_AUTO);
+    if (isDefault) return;
+
+    static const char *const names[] = {"", "co2", "temp", "hum", "pm25"};  // In the order of Measurement
+    const ShownMeasurements shown = getShownMeasurements();
+    JsonArray values = doc["shown"].to<JsonArray>();
+    values.add(names[shown.main]);
+    for (uint8_t secondary : shown.secondary) {
+        if (secondary != MEASUREMENT_NONE) values.add(names[secondary]);
+    }
+}
+
 // The main screen shows the values chosen by the user, the others always the same ones
 ShownMeasurements getScreenMeasurements(uint8_t screen) {
     ShownMeasurements shown;
