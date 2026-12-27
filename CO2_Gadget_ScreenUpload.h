@@ -127,7 +127,7 @@ void uploadScreenFile(AsyncWebServerRequest *request) {
     }
     if (error == nullptr) screenFilesChanged = true;
     Serial.printf("-->[WEBS] Screen file for %s: %s\n", screenFileNames[screenId], error ? error : "installed");
-    sendScreenResult(request, code, error, wrongItem);
+    sendScreenResult(request, code, error, error ? wrongItem : -1);
 }
 
 void initScreenUpload() {
