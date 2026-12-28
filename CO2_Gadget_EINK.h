@@ -1025,12 +1025,6 @@ void drawEinkMainScreen() {
     showEspNowIcon(elementPosition.espNowIconX, elementPosition.espNowIconY, drawAllElements);
 }
 
-// The current screen. The main one only shows the CO2: without its sensor, the particles
-uint8_t getEinkScreen() {
-    const uint8_t screen = getCurrentScreen();
-    return ((screen == SCREEN_MAIN) && !isMeasurementAvailable(MEASUREMENT_CO2) && isScreenAvailable(SCREEN_PARTICLES)) ? (uint8_t)SCREEN_PARTICLES : screen;
-}
-
 // The carousel and the changes in the settings use a full refresh, that leaves no remains of the previous screen. The
 // buttons use a partial one, that is faster and does not flash
 void displayShowValues(bool forceRedraw = false) {
@@ -1050,7 +1044,7 @@ void displayShowValues(bool forceRedraw = false) {
         return;
     }
     if (updateCarousel()) forceRedraw = true;
-    const uint8_t screen = getEinkScreen();
+    const uint8_t screen = getMonoScreen();
     const bool isNewScreen = (screen != shownScreen);
     if (forceRedraw || isNewScreen) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);

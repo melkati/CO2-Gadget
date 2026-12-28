@@ -12,12 +12,12 @@
     "description": { "type": "string", "maxLength": 200, "description": "For people: the firmware does not read it" },
     "author": { "type": "string", "maxLength": 64 },
     "license": { "type": "string", "maxLength": 64, "description": "SPDX identifier, for example CC-BY-4.0" },
-    "display": { "enum": ["tft", "eink"], "description": "Color displays, or black and white e-ink displays" },
+    "display": { "enum": ["tft", "eink", "oled"], "description": "Color displays, or e-ink and OLED displays of one color" },
     "size": {
       "description": "Width and height, in landscape",
-      "enum": [[240, 135], [320, 170], [320, 240], [200, 200], [212, 104], [250, 122], [296, 128]]
+      "enum": [[240, 135], [320, 170], [320, 240], [200, 200], [212, 104], [250, 122], [296, 128], [128, 64]]
     },
-    "background": { "$ref": "#/definitions/fixedColor", "description": "By default, black on tft and white on eink" },
+    "background": { "$ref": "#/definitions/fixedColor", "description": "By default, black on tft and oled, and white on eink" },
     "items": {
       "description": "Drawn in this order",
       "type": "array",
@@ -37,7 +37,7 @@
           "font": { "enum": ["big", "small", "mini"], "default": "small" },
           "align": { "enum": ["left", "center", "right"], "default": "left" },
           "color": {
-            "description": "auto: on tft, the color of the thresholds of source; on eink, the opposite of what is below. By default, auto, but white on tft for the items that are not value or units",
+            "description": "auto: on tft, the color of the thresholds of source; on eink and oled, the opposite of what is below. By default, auto, but white on tft for the items that are not value or units",
             "anyOf": [{ "const": "auto" }, { "$ref": "#/definitions/fixedColor" }]
           },
           "text": { "type": "string", "pattern": "^[ -~°]{1,32}$" },
@@ -76,10 +76,13 @@
       }
     }
   },
-  "if": { "properties": { "display": { "const": "eink" } } },
+  "allOf": [
+    { "if": { "properties": { "display": { "const": "eink" } } }, "then": { "properties": { "size": { "enum": [[200, 200], [212, 104], [250, 122], [296, 128]] } } } },
+    { "if": { "properties": { "display": { "const": "oled" } } }, "then": { "properties": { "size": { "const": [128, 64] } } } }
+  ],
+  "if": { "properties": { "display": { "enum": ["eink", "oled"] } } },
   "then": {
     "properties": {
-      "size": { "enum": [[200, 200], [212, 104], [250, 122], [296, 128]] },
       "background": { "enum": ["black", "white"] },
       "items": { "items": { "properties": { "color": { "enum": ["auto", "black", "white"] } } } }
     }

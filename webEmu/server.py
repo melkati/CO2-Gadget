@@ -1079,7 +1079,7 @@ def api_cp_status():
 # are checked: the reference is CO2_Gadget_ScreenFile.h.
 
 # Size, usual seconds in the carousel and the least ones, by the option --display
-SCREEN_DISPLAYS = {"tft": ([240, 135], 10, 1), "eink": ([296, 128], 300, 180)}
+SCREEN_DISPLAYS = {"tft": ([240, 135], 10, 1), "eink": ([296, 128], 300, 180), "oled": ([128, 64], 10, 1)}
 screen_display = "tft"
 SCREEN_MAX_SIZE = 4096
 SCREEN_TYPES = ("icons", "battery", "batteryVoltage", "value", "units", "text", "line", "rect")

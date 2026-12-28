@@ -167,6 +167,12 @@ void drawMonoScreen(const ScreenTemplate &screen) {
     }
 }
 
+// The current screen. The main one only shows the CO2: without its sensor, the particles
+uint8_t getMonoScreen() {
+    const uint8_t screen = getCurrentScreen();
+    return ((screen == SCREEN_MAIN) && !isMeasurementAvailable(MEASUREMENT_CO2) && isScreenAvailable(SCREEN_PARTICLES)) ? (uint8_t)SCREEN_PARTICLES : screen;
+}
+
 // Any screen but the main one, which each display draws in its own way. Returns false if there is nothing to draw
 bool drawMonoScreen(uint8_t screenId) {
 #ifdef SUPPORT_SCREEN_FILES
