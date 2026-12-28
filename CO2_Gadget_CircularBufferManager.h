@@ -267,32 +267,4 @@ String getBufferData(int start, int end, const std::vector<uint16_t>& buffer) {
     return data;
 }
 
-/**
- * @brief Returns the current buffer configuration as a JSON string
- * @return JSON string of buffer configuration
- */
-String getBufferConfig() {
-    String config = "{";
-    config += "\"sensorSampleInterval\":" + String(sensorSampleInterval) + ",";
-    config += "\"movingAverageInterval\":" + String(movingAverageInterval) + ",";
-    config += "\"longTermBufferCapacity\":" + String(longTermBufferCapacity);
-    config += "}";
-    return config;
-}
-
-/**
- * @brief Updates the buffer configuration
- * @param sensorSampleInterval New sample interval in seconds
- * @param movingAverageInterval New moving average interval in seconds
- * @param longTermBufferCapacity New capacity of the long-term buffer
- * @return JSON string of updated buffer configuration
- */
-String updateBufferConfig(uint16_t newSensorSampleInterval, uint16_t newMovingAverageInterval, uint16_t newLongTermBufferCapacity) {
-    sensorSampleInterval = newSensorSampleInterval;
-    movingAverageInterval = newMovingAverageInterval;
-    longTermBufferCapacity = newLongTermBufferCapacity;
-    samplesPerInterval = movingAverageInterval / sensorSampleInterval;
-    return getBufferConfig();
-}
-
 #endif  // CO2_Gadget_CircularBufferManager_h

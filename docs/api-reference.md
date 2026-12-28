@@ -42,8 +42,8 @@ out `co2`; the other endpoints keep sending `0`.
 | `/pingServer` | Plain text: `Server is running` |
 
 ### Concurrency & Heap Protection
-- Concurrent requests are capped at `WEB_MAX_REQUESTS_IN_FLIGHT` (default `3`), and static `.gz` assets are serialized one at a time.
-- When free heap drops below `WEB_MIN_FREE_HEAP`, the server responds with `503 Busy` and `Retry-After: 1` (retried automatically by the web UI).
+- Concurrent requests are capped at `WEB_MAX_REQUESTS_IN_FLIGHT` (default `3`), and static `.gz` assets are serialized one at a time, waiting until there is enough free heap.
+- When free heap is below `WEB_MIN_FREE_HEAP` (default `16000` bytes), or below `WEB_MIN_FREE_HEAP_SHARED` (default `26000`) while another response is being sent, the server responds with `503 Busy` and `Retry-After: 1` (retried automatically by the web UI).
 
 ### `/status` example response:
 ```json
@@ -239,8 +239,6 @@ the broker, so "Send Data via MQTT on Wakeup" and "Connect to WiFi Every (Cycles
 | Endpoint | Description |
 |---|---|
 | `GET /circularBufferData` | History, one value per interval. Without parameters: CO₂. Optional: `measurement=pm25`, and `start` and `end` (indexes) for only a part of it |
-| `GET /getCircularBufferConfig` | Returns JSON: `sensorSampleInterval`, `movingAverageInterval` (seconds) and `longTermBufferCapacity` (values) |
-| `POST /updateCircularBufferConfig` | Changes those three values until the next restart. Form parameters, with the same names |
 
 Answer of `/circularBufferData`:
 
