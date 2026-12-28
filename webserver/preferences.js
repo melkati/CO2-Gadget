@@ -717,20 +717,6 @@ function collectPreferencesData() {
 }
 
 /**
- * Shows a popup message indicating that preferences are being saved.
- */
-function showSavingPopup() {
-    const popup = document.getElementById("popup");
-    popup.style.display = "block";
-    console.log("Show popup");
-
-    setTimeout(() => {
-        popup.style.display = "none";
-        console.log("Hide popup");
-    }, 2000);
-}
-
-/**
  * Saves preferences to the server.
  */
 function savePreferences() {
@@ -739,27 +725,13 @@ function savePreferences() {
         return;
     }
     const preferencesData = collectPreferencesData();
-    showSavingPopup();
     if (preferencesDebug) console.log("Sending preferences to server:", preferencesData);
 
-    fetch('/savePreferences', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(preferencesData)
-    })
-        .then(response => {
-            if (response.ok) {
-                console.log("Preferences updated successfully!");
-                if (preferencesData.bthomeBindKey) {
-                    setBTHomeKeyStatus('Bind key saved. Update Home Assistant if this key changed.');
-                }
-            } else {
-                alert("Error updating preferences. Please try again.");
-            }
-        })
-        .catch(error => console.error('Error saving preferences:', error));
+    showSavingResult(postSettings('/savePreferences', preferencesData)).then(saved => {
+        if (saved && preferencesData.bthomeBindKey) {
+            setBTHomeKeyStatus('Bind key saved. Update Home Assistant if this key changed.');
+        }
+    });
 }
 
 /**
@@ -808,7 +780,15 @@ function handleFileSelection(event) {
         reader.readAsText(file, 'UTF-8');
         reader.onload = (evt) => {
             const preferencesData = evt.target.result;
-            restorePreferencesFromData(preferencesData);
+            try {
+                restorePreferencesFromData(preferencesData);
+            } catch (error) {
+                console.error("Error restoring the backup:", error);
+                hidePopup();
+                alert("This file is not a valid backup of the preferences.");
+                return;
+            }
+            showPopup("Backup loaded in the form. Press Save to keep it.", 10000);
         };
         reader.onerror = (evt) => {
             console.error("Error reading file:", evt.target.error);
@@ -933,16 +913,6 @@ function handlePasswordFields() {
     } else {
         inputField.setAttribute('readonly', 'readonly');
     }
-}
-
-function showPopup(text) {
-    const popup = document.getElementById("popup");
-    popup.textContent = text;
-    popup.style.display = "block";
-    setTimeout(() => {
-        popup.style.display = "none";
-        popup.textContent = "";  // showSavingPopup() uses the same element
-    }, 5000);
 }
 
 function calibrateSensor(calibrationValue) {
