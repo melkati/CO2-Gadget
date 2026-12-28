@@ -47,6 +47,7 @@ This repository is primarily aimed at **developers and advanced users**. If you'
 ### 🖥️ Display Support
 - **TFT color displays** — ST7789 (135×240, 240×240, 320×170), ST7735
 - **Several screens on TFT displays** — main, climate, particles and summary, changed with a short press of the buttons or automatically (carousel)
+- **Your own screens on TFT displays** (work in progress) — a JSON file can replace each built-in screen, without changing the firmware. For now it must be in the filesystem image ([format and examples](docs/screens.md))
 - **OLED displays** — SSH1106, SSD1306 (128×64 I2C)
 - **E-Ink displays** — DEPG0213BN (2.13″), GDEM0213B74 (2.13″), GDEW0213M21 (2.13″), GDEM029T94 (2.9″), GDEH0154D67 (1.54″), GDEM029C90 (2.9″)
 - **Fully functional without display** — all features accessible via web UI, serial, BLE, or MQTT
@@ -362,6 +363,7 @@ CO2-Gadget/
 ├── CO2_Gadget_MQTT.h           # MQTT client + Home Assistant Discovery
 ├── CO2_Gadget_ESP-NOW.h        # ESP-NOW communication
 ├── CO2_Gadget_TFT.h            # TFT display driver (TFT_eSPI)
+├── CO2_Gadget_ScreenFile.h     # Reader of the screens in JSON files (TFT)
 ├── CO2_Gadget_OLED.h           # OLED display driver (U8g2)
 ├── CO2_Gadget_EINK.h           # E-Ink display driver (GxEPD2)
 ├── CO2_Gadget_CircularBufferManager.h  # Rolling data buffer for web charts

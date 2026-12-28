@@ -1,0 +1,96 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/melkati/CO2-Gadget/development/docs/screens/screen-v1.schema.json",
+  "title": "CO2 Gadget screen, format 1",
+  "description": "One screen for one display size. See docs/screens.md. The firmware also checks that the items are inside the display, and that all the texts together take up to 256 bytes, with one more byte for each text. In text and label, ° counts as two characters.",
+  "type": "object",
+  "required": ["format", "id", "name", "display", "size", "items"],
+  "properties": {
+    "format": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9-]{1,16}$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 32 },
+    "description": { "type": "string", "maxLength": 200, "description": "For people: the firmware does not read it" },
+    "author": { "type": "string", "maxLength": 64 },
+    "license": { "type": "string", "maxLength": 64, "description": "SPDX identifier, for example CC-BY-4.0" },
+    "display": { "enum": ["tft"] },
+    "size": {
+      "description": "Width and height, in landscape",
+      "enum": [[240, 135], [320, 170], [320, 240]]
+    },
+    "background": { "$ref": "#/definitions/fixedColor", "default": "black" },
+    "items": {
+      "description": "Drawn in this order",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "required": ["type", "x", "y"],
+        "properties": {
+          "type": { "enum": ["value", "units", "text", "line", "rect", "icons", "battery", "batteryVoltage"] },
+          "x": { "type": "integer", "minimum": 0, "maximum": 320, "description": "Left end, center or right end of the text, as align says. Left side of the other items" },
+          "y": { "type": "integer", "minimum": 0, "maximum": 239, "description": "Top, in all the fonts" },
+          "source": {
+            "description": "If the device does not have this measurement, the item is not drawn",
+            "enum": ["co2", "temperature", "humidity", "pm1", "pm25", "pm4", "pm10"]
+          },
+          "font": { "enum": ["big", "small", "mini"], "default": "small" },
+          "align": { "enum": ["left", "center", "right"], "default": "left" },
+          "color": {
+            "description": "auto: the color of the thresholds of source. By default, auto for value and units and white for the others",
+            "anyOf": [{ "const": "auto" }, { "$ref": "#/definitions/fixedColor" }]
+          },
+          "text": { "type": "string", "pattern": "^[ -~°]{1,32}$" },
+          "label": { "type": "string", "pattern": "^[ -~°]{0,32}$", "description": "Text before the value, in value" },
+          "units": { "type": "boolean", "default": false, "description": "Units after the value, in value" },
+          "icon": { "type": "boolean", "default": false, "description": "Icon before the value, in value. Only for temperature and humidity" },
+          "x2": { "type": "integer", "minimum": 0, "maximum": 319 },
+          "y2": { "type": "integer", "minimum": 0, "maximum": 239 },
+          "width": { "type": "integer", "minimum": 1, "maximum": 320 },
+          "height": { "type": "integer", "minimum": 1, "maximum": 240 },
+          "radius": { "type": "integer", "minimum": 0, "maximum": 120, "default": 0, "description": "Of the corners. Up to half of the shortest side" },
+          "fill": { "type": "boolean", "default": false }
+        },
+        "allOf": [
+          { "if": { "properties": { "type": { "enum": ["value", "units"] } } }, "then": { "required": ["source"] } },
+          { "if": { "properties": { "type": { "const": "text" } } }, "then": { "required": ["text"] } },
+          { "if": { "properties": { "type": { "const": "line" } } }, "then": { "required": ["x2", "y2"] } },
+          { "if": { "properties": { "type": { "const": "rect" } } }, "then": { "required": ["width", "height"] } },
+          { "if": { "required": ["color"], "properties": { "color": { "const": "auto" } } }, "then": { "required": ["source"] } },
+          {
+            "if": { "required": ["icon"], "properties": { "type": { "const": "value" }, "icon": { "const": true } } },
+            "then": { "properties": { "source": { "enum": ["temperature", "humidity"] } } }
+          },
+          {
+            "if": { "required": ["font"], "properties": { "font": { "const": "big" } } },
+            "then": {
+              "properties": {
+                "type": { "enum": ["value", "text"] },
+                "text": { "pattern": "^[0-9.-]*$" },
+                "units": { "const": false },
+                "icon": { "const": false }
+              },
+              "not": { "required": ["label"], "properties": { "type": { "const": "value" } } }
+            }
+          },
+          {
+            "if": { "required": ["font"], "properties": { "font": { "const": "mini" } } },
+            "then": {
+              "properties": { "type": { "enum": ["units", "text"] }, "text": { "pattern": "^[mp]*$" } },
+              "if": { "properties": { "type": { "const": "units" } } },
+              "then": { "properties": { "source": { "const": "co2" } } }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "fixedColor": {
+      "anyOf": [
+        { "enum": ["black", "white", "lightgrey", "darkgrey", "red", "orange", "yellow", "green", "cyan", "skyblue", "blue", "magenta"] },
+        { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+      ]
+    }
+  }
+}

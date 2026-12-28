@@ -169,9 +169,11 @@ Three independent display drivers, selected at compile time via feature flags:
 | `CO2_Gadget_OLED.h` | U8g2 | esp32dev_OLED |
 | `CO2_Gadget_EINK.h` | GxEPD2 | All ttgo-t5/ttgo-t7 e-ink variants |
 
-On TFT displays, the values screen is a list of items (`ScreenItem`: what to draw and where) that `drawScreen()` draws on the display or, with the `canvas` parameter, on a sprite of the size of the screen. To move something, change `mainScreenItems` in `CO2_Gadget_TFT.h`.
+On TFT displays, the values screen is a list of items (`ScreenItem`, in `CO2_Gadget_ScreenFile.h`: what to draw and where) that `drawScreen()` draws on the display or, with the `canvas` parameter, on a sprite of the size of the screen. To move something, change `mainScreenItems` in `CO2_Gadget_TFT.h`.
 
 There are four built-in screens (`DisplayScreen`): main, climate, particles and summary. The first three share the layout and only differ in their measurements (`getScreenMeasurements()`); the summary has its own (`summaryScreenItems`). `getCurrentScreen()` returns the normal screen (`displayNormalScreen`, in RTC memory because timer wakes do not load the preferences) or the one requested with the buttons (`requestedScreen`), until `displayReturnTime`. A screen whose sensor is missing is skipped; the particles one also in low power mode.
+
+With `SUPPORT_SCREEN_FILES`, a JSON file in the filesystem can replace each built-in screen ([format](screens.md)). `loadScreenFile()` reads it when the screen changes and `parseScreenFile()` validates it and turns it into the same list of items, without pointers inside. Without a valid file, or in low power mode, the built-in screen is used.
 
 With the carousel on (`displayCarousel`), `getNormalScreen()` returns its current screen, and `updateCarousel()`, called from `displayShowValues()`, changes it when its time ends. Timer wakes draw the display only once, so there it changes on each draw. Its state is in RTC memory.
 

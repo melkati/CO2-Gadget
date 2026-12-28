@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "room",
+  "name": "Living room",
+  "description": "Temperature of a room, with its name",
+  "author": "CO2 Gadget",
+  "license": "GPL-3.0-or-later",
+  "display": "tft",
+  "size": [240, 135],
+  "background": "#101830",
+  "items": [
+    { "type": "text", "text": "Living room", "x": 120, "y": 3, "align": "center", "color": "cyan" },
+    { "type": "line", "x": 0, "y": 26, "x2": 239, "y2": 26, "color": "darkgrey" },
+    { "type": "value", "source": "temperature", "x": 195, "y": 30, "font": "big", "align": "right", "color": "white" },
+    { "type": "units", "source": "temperature", "x": 200, "y": 32, "color": "white" },
+    { "type": "rect", "source": "co2", "x": 4, "y": 108, "width": 112, "height": 26, "radius": 5, "color": "auto" },
+    { "type": "value", "source": "co2", "x": 60, "y": 111, "units": true, "align": "center" },
+    { "type": "rect", "source": "humidity", "x": 124, "y": 108, "width": 112, "height": 26, "radius": 5, "color": "auto" },
+    { "type": "value", "source": "humidity", "x": 180, "y": 111, "icon": true, "units": true, "align": "center" }
+  ]
+}
