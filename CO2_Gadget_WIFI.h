@@ -1609,6 +1609,15 @@ void initWebServer() {
 
     server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (request != nullptr) {
+            static const char *const knownParams[] = {"MeasurementInterval", "CalibrateCO2", "ToggleDisplayReverse", "setDisplayBrightness", "showTemp", "showHumidity", "showBattery", "displayShowBatteryVoltage", "SetVRef"};
+            bool hasKnownParam = false;
+            for (const char *name : knownParams) {
+                if (request->hasParam(name)) hasKnownParam = true;
+            }
+            if (!hasKnownParam) {
+                request->send(400, "text/plain", "Error. No known parameter received");
+                return;
+            }
             String inputString;
             // <CO2-GADGET_IP>/settings?MeasurementInterval=100
             if (request->hasParam("MeasurementInterval")) {
@@ -1616,9 +1625,19 @@ void initWebServer() {
                 if (checkStringIsNumerical(inputString)) {
                     // Serial.printf("-->[WEBS] Received /settings command MeasurementInterval with parameter %s\n", inputString);
                     Serial.println("-->[WEBS] Received /settings command MeasurementInterval with parameter " + inputString);
-                    measurementInterval = inputString.toInt();
-                    applyMeasurementIntervalToSensors();
-                    request->send(200, "text/plain", "OK. Setting MeasurementInterval to " + inputString + "s, changes applied immediately.");
+                    const long seconds = inputString.toInt();
+                    if (seconds != limitMeasurementInterval(seconds)) {
+                        const IntervalRange range = getMeasurementIntervalRange();
+                        request->send(400, "text/plain", "Error. MeasurementInterval must be between " + String(range.minSeconds) + " and " + String(range.maxSeconds) + " for this sensor");
+                    } else {
+                        measurementInterval = seconds;
+                        applyMeasurementIntervalToSensors();
+                        if (saveMeasurementInterval()) {
+                            request->send(200, "text/plain", "OK. MeasurementInterval set to " + String(measurementInterval) + "s and saved");
+                        } else {
+                            request->send(500, "text/plain", "Error. MeasurementInterval applied but not saved");
+                        }
+                    }
                 } else {
                     request->send(400, "text/plain", "Error. MeasurementInterval must have a number as parameter.");
                 }
@@ -1657,22 +1676,39 @@ void initWebServer() {
             // <CO2-GADGET_IP>/settings?setDisplayBrightness
             if (request->hasParam("setDisplayBrightness")) {
 #if defined(SUPPORT_OLED) || defined(SUPPORT_TFT)
+#ifdef LILYGO_T_DISPLAY_S3
+                const long maxBrightness = 16;
+#else
+                const long maxBrightness = 255;
+#endif
                 inputString = request->getParam("setDisplayBrightness")->value();
-                Serial.println("-->[WEBS] Set display brightness");
-                DisplayBrightness = inputString.toInt();
-                setDisplayBrightness(DisplayBrightness);
-                if (inMenu) isMenuDirty = true;
+                const long brightness = inputString.toInt();
+                if (checkStringIsNumerical(inputString) && brightness >= 1 && brightness <= maxBrightness) {
+                    Serial.println("-->[WEBS] Set display brightness");
+                    DisplayBrightness = brightness;
+                    setDisplayBrightness(DisplayBrightness);
+                    if (inMenu) isMenuDirty = true;
+                    request->send(200, "text/plain", "OK. Set Display brightness");
+                } else {
+                    request->send(400, "text/plain", "Error. setDisplayBrightness must be between 1 and " + String(maxBrightness));
+                }
 #else
                 Serial.println("-->[WEBS] Display brightness not supported");
-#endif
                 request->send(200, "text/plain", "OK. Set Display brightness");
+#endif
             };
             // <CO2-GADGET_IP>/settings?showTemp=${inputShowTemp}&showHumidity=${inputShowHumidity}&showBattery=${inputShowBattery}
             if (request->hasParam("showTemp") || request->hasParam("showHumidity") || request->hasParam("showBattery")) {
-                displayShowTemperature = (request->getParam("showTemp")->value() == "true" || request->getParam("showTemp")->value() == "1");
-                displayShowHumidity = (request->getParam("showHumidity")->value() == "true" || request->getParam("showHumidity")->value() == "1");
-                displayShowBattery = (request->getParam("showBattery")->value() == "true" || request->getParam("showBattery")->value() == "1");
-                Serial.println("-->[WEBS] showTemp(" + request->getParam("showTemp")->value() + ") - showHumidity(" + request->getParam("showHumidity")->value() + ") - showBAttery(" + request->getParam("showBattery")->value() + ") in display");
+                // Change only the parameters sent: getParam() returns nullptr for the others
+                auto updateIfSent = [request](const char *name, volatile bool &setting) {
+                    if (!request->hasParam(name)) return;
+                    const String &value = request->getParam(name)->value();
+                    setting = (value == "true" || value == "1");
+                };
+                updateIfSent("showTemp", displayShowTemperature);
+                updateIfSent("showHumidity", displayShowHumidity);
+                updateIfSent("showBattery", displayShowBattery);
+                Serial.printf("-->[WEBS] showTemp(%d) - showHumidity(%d) - showBattery(%d) in display\n", displayShowTemperature, displayShowHumidity, displayShowBattery);
                 if (!inMenu) {
 #ifdef DEBUG_CAPTIVE_PORTAL
                     Serial.println("-->[WEBS] Set shouldRedrawDisplay to true");
@@ -1700,8 +1736,8 @@ void initWebServer() {
                 if (checkStringIsNumerical(inputString)) {
                     // Serial.printf("-->[WEBS] Received /settings command SetVRef with parameter %s\n", inputString);
                     Serial.println("-->[WEBS] Received /settings command SetVRef with parameter: " + inputString);
-                    battery.begin(vRef, voltageDividerRatio, &asigmoidal);
                     vRef = inputString.toFloat();
+                    battery.begin(vRef, voltageDividerRatio, &asigmoidal);
                     request->send(200, "text/plain", "OK. Setting VRef to " + inputString);
                 } else {
                     request->send(400, "text/plain", "Error. VRef must have a number as parameter.");
@@ -1838,7 +1874,8 @@ void initWebServer() {
     server.on("/goLowPower", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (request != nullptr) {
             request->send(200, "text/plain", "Going to low power mode");
-            toDeepSleep();
+            // The reply is sent after this handler returns, so sleep when the connection closes
+            request->onDisconnect([]() { pendingDeepSleep = true; });
         } else {
             Serial.println("---> [WiFi] Error: request is null");
         }
@@ -1847,8 +1884,8 @@ void initWebServer() {
     server.on("/restart", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (request != nullptr) {
             request->send(200, "text/plain", "ESP32 restart initiated");
-            delay(100);
-            ESP.restart();
+            // The reply is sent after this handler returns, so restart when the connection closes
+            request->onDisconnect([]() { ESP.restart(); });
         } else {
             Serial.println("---> [WiFi] Error: request is null");
         }
@@ -1879,21 +1916,6 @@ void initWebServer() {
         thresholdsManager.setThresholdsFromJSON(response);
         Serial.print("-->[WiFi] Thresholds saved: ");
         printThresholdsFromNVR();
-    });
-
-    server.on("/setPreferencesValue", HTTP_GET, [](AsyncWebServerRequest *request) {
-        if (request->hasParam("key") && request->hasParam("value")) {
-            String key = request->getParam("key")->value();
-            String value = request->getParam("value")->value();
-            Serial.println("-->[WEBS] Received /setPreferencesValue command with key: " + key + " and value: " + value);
-            if (setPreferenceValue(key, value)) {
-                request->send(200, "text/plain", "OK. Setting " + key + " to " + value);
-            } else {
-                request->send(400, "text/plain", "Error. Invalid parameter or unsupported data type");
-            }
-        } else {
-            request->send(400, "text/plain", "Error. Missing parameters. Use 'key' and 'value'");
-        }
     });
 
     AsyncCallbackJsonWebHandler *savePreferencesHandlerHandler = new AsyncCallbackJsonWebHandler("/savePreferences", [](AsyncWebServerRequest *request, JsonVariant &json) {

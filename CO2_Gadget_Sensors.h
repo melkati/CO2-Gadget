@@ -32,7 +32,7 @@ uint16_t customCalibrationValue = 415;
 bool pendingAmbientPressure = false;
 uint16_t ambientPressureValue = 0;
 RTC_DATA_ATTR uint16_t altitudeMeters = 600;  // In RTC memory: timer wakes do not load the preferences
-bool autoSelfCalibration = false;
+RTC_DATA_ATTR bool autoSelfCalibration = false;  // In RTC memory: timer wakes do not load the preferences
 RTC_DATA_ATTR float tempOffset = 0.0f;         // In RTC memory: timer wakes do not load the preferences
 RTC_DATA_ATTR float tempOffsetLowPower = -1;   // Used in low power mode instead of tempOffset. Negative: not set, use tempOffset
 
@@ -427,6 +427,28 @@ void initSensorsLowPower() {
 
 uint16_t cm1106PeriodSeconds = 0;  // Real measurement period of the CM1106, 0 if unknown
 
+// Measurement intervals, in seconds, accepted for the detected CO2 sensor.
+struct IntervalRange {
+    uint16_t minSeconds;
+    uint16_t maxSeconds;
+};
+
+IntervalRange getMeasurementIntervalRange() {
+    switch (deepSleepData.co2Sensor) {
+        case CO2Sensor_SCD30:       return {2, 1800};  // Limits of the sensor
+        case CO2Sensor_SCD40:
+        case CO2Sensor_SCD41:       return {5, 3600};  // It measures every 5 s
+        case CO2Sensor_CM1106:
+        case CO2Sensor_CM1106SL_NS: return {2, 600};   // Its driver rejects longer periods
+        default:                    return {2, 3600};
+    }
+}
+
+uint16_t limitMeasurementInterval(int32_t seconds) {
+    const IntervalRange range = getMeasurementIntervalRange();
+    return constrain(seconds, (int32_t)range.minSeconds, (int32_t)range.maxSeconds);
+}
+
 /**
  * @brief Apply the current measurementInterval to the active CO2 sensor.
  *
@@ -463,13 +485,21 @@ void applyMeasurementIntervalToSensors() {
     // SCD30 will need setMeasurementInterval() here once implemented (#247)
 }
 
+// Values already set in the sensor. In RTC memory, so a button wake can tell if they changed.
+RTC_DATA_ATTR uint16_t appliedAltitudeMeters = 0;
+RTC_DATA_ATTR float appliedTempOffset = 0;
+RTC_DATA_ATTR bool appliedAutoSelfCalibration = false;
+
 // Apply the automatic self-calibration (ASC for SCD30/SCD4x, ABC for MH-Z19).
 // The SCD41 is the only sensor read with single shots (low power mode), and it counts
 // each shot as 5 minutes: the library needs the real interval to scale the ASC periods.
 // 0 means periodic measurement. See: https://github.com/melkati/CO2-Gadget/issues/250
 void applyAutoSelfCalibration() {
     const bool singleShot = (deepSleepData.lowPowerMode != HIGH_PERFORMANCE) && (deepSleepData.co2Sensor == CO2Sensor_SCD41);
-    sensors.setAutoSelfCalibration(autoSelfCalibration, singleShot ? getValidatedDeepSleepSeconds() : 0);
+    appliedAutoSelfCalibration = autoSelfCalibration;
+    // The library leaves the SCD4x in its 5 s mode: toDeepSleep() has to start the low power one again
+    if (sensors.isSensorRegistered(SENSORS::SSCD4X)) deepSleepData.measurementsStarted = false;
+    sensors.setAutoSelfCalibration(appliedAutoSelfCalibration, singleShot ? getValidatedDeepSleepSeconds() : 0);
 }
 
 // Asleep, the board and the sensor give off much less heat, so low power mode can have its own offset
@@ -477,10 +507,6 @@ float getActiveTempOffset() {
     const bool useLowPower = (deepSleepData.lowPowerMode != HIGH_PERFORMANCE) && (tempOffsetLowPower >= 0);
     return useLowPower ? tempOffsetLowPower : tempOffset;
 }
-
-// Values already set in the sensor. In RTC memory, so a button wake can tell if they changed.
-RTC_DATA_ATTR uint16_t appliedAltitudeMeters = 0;
-RTC_DATA_ATTR float appliedTempOffset = 0;
 
 void initSensors() {
     const int8_t None = -1, AUTO = 0, MHZ19 = 4, CM1106 = 5, SENSEAIRS8 = 6, DEMO = 127;
@@ -561,6 +587,13 @@ void initSensors() {
     printSensorsDetected();
     storeSensorSelectedInRTC();
 
+    // The stored interval may come from another sensor, or from a version that did not check it
+    const uint16_t validInterval = limitMeasurementInterval(measurementInterval);
+    if (validInterval != measurementInterval) {
+        measurementInterval = validInterval;
+        applyMeasurementIntervalToSensors();
+    }
+
     // Once the sensor is registered and its model is known. initSensors() runs on cold boot
     // or when another sensor is selected; deep sleep wakes keep the setting stored in it.
     applyAutoSelfCalibration();
@@ -594,21 +627,23 @@ void restartSilentSCD4x() {
     Serial.println("-->[SENS][WARN] SCD4x without readings. Measurement started again, error: " + String(error));
 }
 
-// Send the altitude and the temperature offset to the sensor after they are changed from the web or
-// the menu, or when the power mode needs another offset. Call it from loop(): the web handlers run
-// in another task and the sensor may be in use.
-void applyOffsetsToSensors() {
+// Send the altitude, the temperature offset and the automatic self-calibration to the sensor after
+// they are changed from the web or the menu, or when the power mode needs another offset. Call it
+// from loop(): the web handlers run in another task and the sensor may be in use.
+void applyChangedSettingsToSensors() {
     const float newTempOffset = getActiveTempOffset();
     const bool altitudeChanged = (altitudeMeters != appliedAltitudeMeters);
     const bool tempOffsetChanged = (newTempOffset != appliedTempOffset);
+    const bool autoSelfCalChanged = (autoSelfCalibration != appliedAutoSelfCalibration);
     // Wait until the menu is closed: the SCD30 stores every value in its non-volatile memory
-    if (inMenu || (!altitudeChanged && !tempOffsetChanged)) return;
+    if (inMenu || (!altitudeChanged && !tempOffsetChanged && !autoSelfCalChanged)) return;
     // A button wake from deep sleep does not initialize the sensors. For the SCD30 that is not
     // needed: the next timer wake sends them without the reset that alters its readings.
     const bool notInitialized = (sensors.getSensorsRegisteredCount() == 0);
     if (notInitialized && (deepSleepData.co2Sensor == CO2Sensor_SCD30)) return;
     if (altitudeChanged) Serial.println("-->[SENS] Applying new altitude: " + String(altitudeMeters) + " m");
     if (tempOffsetChanged) Serial.println("-->[SENS] Applying new temperature offset: " + String(newTempOffset, 1));
+    if (autoSelfCalChanged) Serial.println("-->[SENS] Applying new auto self-calibration: " + String(autoSelfCalibration));
     if (notInitialized) {
         initSensors();
         return;
@@ -621,6 +656,10 @@ void applyOffsetsToSensors() {
     if (tempOffsetChanged) {
         appliedTempOffset = newTempOffset;
         sensors.setTempOffset(appliedTempOffset);
+    }
+    if (autoSelfCalChanged) {
+        delay(50);  // The SCD30 can reject a command while it stores the previous one
+        applyAutoSelfCalibration();
     }
 }
 

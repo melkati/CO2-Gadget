@@ -73,6 +73,7 @@ loop()
   ├── improvLoop()                # Improv WiFi serial configuration
   ├── wifiClientLoop()            # WiFi maintenance, watchdog, captive portal
   ├── mqttClientLoop()            # Non-blocking MQTT connect + 1-entity/cycle HA Discovery
+  ├── applyChangedSettingsToSensors() # Send a changed altitude, temperature offset or self-calibration
   ├── sensorsLoop()               # CanAirIO sensor polling
   ├── deepSleepLoop()             # (when deepSleepEnabled) Enter deep sleep when due
   ├── sensorDataLoop()            # Restart a silent SCD4x; discard the last reading if there are no new ones
@@ -177,5 +178,7 @@ With `SUPPORT_SCREEN_FILES`, a JSON file in the filesystem can replace each buil
 With the carousel on (`displayCarousel`), `getNormalScreen()` returns its current screen, and `updateCarousel()`, called from `displayShowValues()`, changes it when its time ends. Timer wakes draw the display only once, so there it changes on each draw. Its state is in RTC memory.
 
 `CO2_Gadget_Measurements.h` decides which measurements are shown: a main value and up to three secondary ones (left, center and right), chosen by the user or automatic. It does not depend on the display type. OLED and e-ink displays do not use it yet.
+
+Three notices take over the values screen on all the displays: no sensor data, calibration, and waiting for the first reading, in that order of priority. `getCalibrationNotice()` in `CO2_Gadget.ino` returns their text and each driver draws it in `showCalibrationNotice()`. E-ink displays get texts without a running time, not to refresh every second.
 
 `GxEPD2Out.h` provides an ArduinoMenu-compatible output driver for e-ink displays with partial refresh support.

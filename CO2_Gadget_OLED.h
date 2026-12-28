@@ -105,7 +105,7 @@ void initDisplay(bool fastMode = false) {  // fastMode not used in OLED display.
     delay(1000);
 }
 
-// Takes over the screen during a calibration. Sets forceRedraw when the readings must come back.
+// Takes over the screen during a calibration, and without readings. Sets forceRedraw when the readings must come back.
 bool showCalibrationNotice(bool &forceRedraw) {
     static String shown;
     String line1, line2, line3;
@@ -114,8 +114,8 @@ bool showCalibrationNotice(bool &forceRedraw) {
         shown = "";
         return false;
     }
-    if (!forceRedraw && (shown == line1 + line2)) return true;
-    shown = line1 + line2;
+    if (!forceRedraw && (shown == line1 + line2 + line3)) return true;
+    shown = line1 + line2 + line3;
     u8g2.firstPage();
     do {
         u8g2.setFont(u8g2_font_5x7_tf);

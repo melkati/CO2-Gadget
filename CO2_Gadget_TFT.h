@@ -1394,7 +1394,7 @@ void drawScreen(uint8_t screenId, TFT_eSprite *canvas, bool forceRedraw) {
     }
 }
 
-// Takes over the screen during a calibration. Sets forceRedraw when the readings must come back.
+// Takes over the screen during a calibration, and without readings. Sets forceRedraw when the readings must come back.
 bool showCalibrationNotice(bool &forceRedraw) {
     static String shown;
     String line1, line2, line3;
@@ -1403,16 +1403,19 @@ bool showCalibrationNotice(bool &forceRedraw) {
         shown = "";
         return false;
     }
-    if (!forceRedraw && (shown == line1 + line2)) return true;
-    shown = line1 + line2;
+    if (!forceRedraw && (shown == line1 + line2 + line3)) return true;
+    // Only the first time: clearing it every second, with the time, makes it flicker
+    if (forceRedraw || !shown.length()) tft.fillScreen(TFT_BLACK);
+    shown = line1 + line2 + line3;
     uint8_t datum = tft.getTextDatum();
-    tft.fillScreen(TFT_BLACK);
     tft.loadFont(SMALL_FONT);
     tft.setTextDatum(CC_DATUM);
     tft.setTextColor(TFT_WHITE, TFT_BLACK);
+    tft.setTextPadding(tft.width());  // Each line clears the previous one
     tft.drawString(line1, tft.width() / 2, tft.height() / 4);
     tft.drawString(line2, tft.width() / 2, tft.height() / 2);
     tft.drawString(line3, tft.width() / 2, tft.height() * 3 / 4);
+    tft.setTextPadding(0);
     tft.unloadFont();
     tft.setTextDatum(datum);
     return true;
