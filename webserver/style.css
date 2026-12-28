@@ -597,7 +597,7 @@ h4 { font-size: 0.95rem; }
 
 .gauge-fill {
   fill: none;
-  stroke: var(--q-good);
+  stroke: transparent;  /* No status color until there is a reading */
   stroke-width: 10;
   stroke-linecap: round;
   stroke-dasharray: 0 336;
@@ -620,7 +620,7 @@ h4 { font-size: 0.95rem; }
 
 .gauge-quality {
   font-weight: 600;
-  fill: var(--q-good);
+  fill: var(--text-2);
   transition: fill 0.6s var(--ease);
 }
 
@@ -715,6 +715,27 @@ h4 { font-size: 0.95rem; }
   gap: 4px;
 }
 
+/* Values not chosen for the display: smaller, below the others */
+.dashboard-grid .metrics-others {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 12px;
+  margin-top: 0;
+}
+.metrics-others .metric-card {
+  padding: 12px;
+  background: none;
+  box-shadow: none;
+}
+@media (min-width: 680px) {
+  .metrics-others .particles-card { grid-column: auto; justify-content: space-evenly; }
+}
+.metrics-others .mini-gauge-svg { max-width: 110px; }
+.metrics-others .gauge-minmax { display: none; }  /* Too small to read */
+.metrics-others .metric-card-value { font-size: 1.2rem; }
+/* Without secondary values, the main one takes the whole width */
+.gauge-hero:has(+ .metrics-row.hidden) { grid-column: 1 / -1; }
+
 /* Inline value + unit row */
 .metric-value-unit {
   display: flex;
@@ -747,7 +768,7 @@ h4 { font-size: 0.95rem; }
 
 .mini-gauge-fill {
   fill: none;
-  stroke: var(--accent);
+  stroke: transparent;
   stroke-width: 6;
   stroke-linecap: round;
   stroke-dasharray: 0 1000;

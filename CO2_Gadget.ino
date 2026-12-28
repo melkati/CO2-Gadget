@@ -45,7 +45,7 @@
 void reverseButtons(bool reversed);                 // Defined in CO2_Gadget_Buttons.h
 void outputsLoop();                                 // Defined in CO2_Gadget_Outputs.h
 void publishMQTTLogData(String logData);            // Defined in CO2_Gadget_MQTT.h
-void putPreferences();                              // Defined in CO2_Gadget_Preferences.h
+bool putPreferences();                              // Defined in CO2_Gadget_Preferences.h
 void menuLoop();                                    // Defined in CO2_Gadget_Menu.h
 void setBLEHistoryInterval(uint64_t interval);      // Defined in CO2_Gadget_BLE.h
 void refreshBLEOutputs(const char* reason, bool forcePublish = true);  // Defined in CO2_Gadget_BLE.h

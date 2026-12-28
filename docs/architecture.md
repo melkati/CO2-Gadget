@@ -25,7 +25,7 @@ CO2_Gadget_BLE.h                      # BLE (Sensirion MyAmbience App)
 CO2_Gadget_BTHome.h                   # BTHome v2 BLE advertising, encoding and encryption
 CO2_Gadget_MQTT.h                     # MQTT client + Home Assistant Discovery
 CO2_Gadget_ESP-NOW.h                  # ESP-NOW communication
-CO2_Gadget_Measurements.h             # Which measurements the display shows
+CO2_Gadget_Measurements.h             # Which measurements the display and the home page show
 CO2_Gadget_TFT.h                      # TFT display driver (TFT_eSPI)
 CO2_Gadget_OLED.h                     # OLED display driver (U8g2)
 CO2_Gadget_EINK.h                     # E-Ink display driver (GxEPD2)

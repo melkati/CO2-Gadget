@@ -610,7 +610,8 @@ void loadCalibrationValue() {
     preferences.end();
 }
 
-void putPreferences() {
+// Returns false, without saving anything, if the storage cannot be opened
+bool putPreferences() {
     Serial.println("-->[PREF] Saving preferences to NVR");
     // MQTT on wake requires WiFi on wake — auto-enable WiFi if MQTT is set.
     // This catches ALL save paths: menu, serial, and web UI (which calls putPreferences() directly).
@@ -638,7 +639,10 @@ void putPreferences() {
     }
 #endif
     // preferences.end();
-    preferences.begin("CO2-Gadget", false);
+    if (!preferences.begin("CO2-Gadget", false)) {
+        Serial.println("-->[PREF] Error: cannot open the storage, preferences not saved");
+        return false;
+    }
     preferences.putUInt("prefVersion", prefVersion);
     preferences.putUInt("prefRevision", prefRevision);
     preferences.putUInt("firmVerMajor", firmVersionMajor);
@@ -759,6 +763,7 @@ void putPreferences() {
 #ifdef DEBUG_PREFERENCES
     printActualSettings();
 #endif
+    return true;
 }
 
 String getCO2GadgetVersionAsJson() {
@@ -959,9 +964,8 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
 #endif
 
     // Save preferences to non-volatile memory (Preferences)
-    try {
-        preferences.begin("CO2-Gadget", false);
-
+    // Nothing changes, not even in RAM, if the storage cannot be opened
+    if (preferences.begin("CO2-Gadget", false)) {
         if (JsonDocument.containsKey("customCalValue")) {
             customCalibrationValue = JsonDocument["customCalValue"];
         }
@@ -1352,14 +1356,12 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
             wifiChanged = true;
         }
         preferences.end();
-    } catch (const std::exception& e) {
-        // Manage error while storing preferences
-        Serial.print("Error storing preferences: ");
-        Serial.println(e.what());
+    } else {
+        Serial.println("-->[PREF] Error: cannot open the storage, preferences not saved");
         return false;
     }
 
-    putPreferences();
+    const bool saved = putPreferences();
 #ifdef SUPPORT_BLE
     bool bleSettingsChanged = (previousEnableBLE != enableBLE) || (previousActiveBLE != activeBLE);
 #ifdef SUPPORT_BTHOME_BLE
@@ -1372,7 +1374,7 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
         refreshBLEOutputs("BLE settings changed from Web UI", true);
     }
 #endif
-    return true;
+    return saved;
 }
 
 bool setPreferenceValue(String key, String value) {
