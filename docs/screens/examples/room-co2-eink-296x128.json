@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "id": "room",
-  "name": "Living room",
+  "id": "room-co2",
+  "name": "Living room CO2",
   "description": "CO2 of a room, with its name, temperature and humidity",
   "author": "CO2 Gadget",
   "license": "GPL-3.0-or-later",

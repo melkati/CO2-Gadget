@@ -2,7 +2,7 @@
   "format": 1,
   "id": "particles",
   "name": "Particles",
-  "description": "PM2.5, with temperature, CO2 and humidity",
+  "description": "PM2.5, with temperature, CO2 and humidity. Needs a particle sensor",
   "author": "CO2 Gadget",
   "license": "GPL-3.0-or-later",
   "display": "eink",

@@ -977,6 +977,11 @@ void drawMonoStatusIcons(int16_t x, int16_t y, MonoColor color) {
 constexpr int16_t MONO_BOTTOM_SMALL_Y = SCREEN_H - 20;
 constexpr uint8_t MONO_BOTTOM_FONT = (SCREEN_W < 250) ? FONT_ROLE_MINI : FONT_ROLE_SMALL;  // Of the particles screen, that has more texts
 constexpr int16_t MONO_BOTTOM_Y = (SCREEN_W < 250) ? SCREEN_H - 14 : MONO_BOTTOM_SMALL_Y;
+// Four digits drawn inverted leave no room for "ug/m3" at their right: it goes below, or in two lines
+constexpr bool MONO_UNITS_BELOW = (SCREEN_H >= 200);
+constexpr bool MONO_UNITS_SPLIT = !MONO_UNITS_BELOW && (SCREEN_W < 296);
+constexpr int16_t MONO_PM25_X = MONO_UNITS_BELOW ? SCREEN_W / 2 : MONO_UNITS_SPLIT ? MONO_BIG_DIGIT_WIDTH * 2 + MONO_BIG_MARGIN : (SCREEN_W - 36) / 2;
+constexpr int16_t MONO_UNITS_Y = MONO_BIG_Y + MONO_BIG_HEIGHT + (MONO_UNITS_BELOW ? 13 : -9);
 
 // type, x, y, x2 (position of the text), y2, color, source, font, align, autoColor, fill, units, icon, radius
 const ScreenItem monoClimateItems[] = {
@@ -990,8 +995,9 @@ const ScreenItem monoParticlesItems[] = {
     {ITEM_STATUS_ICONS, 0, 0, 0, 0, 0, MEASUREMENT_NONE, 0, 0, 1, 0, 0, 0, 0},
     {ITEM_BATTERY_ICON, SCREEN_W - 32, 2, 0, 0, 0, MEASUREMENT_NONE, 0, 0, 1, 0, 0, 0, 0},
     {ITEM_TEXT, (112 + SCREEN_W - 32) / 2, 2, 1, 0, 0, MEASUREMENT_NONE, MONO_BOTTOM_FONT, 1, 1, 0, 0, 0, 0},
-    {ITEM_VALUE, (SCREEN_W - 36) / 2, MONO_BIG_Y, 0, 0, 0, MEASUREMENT_PM25, FONT_ROLE_BIG, 1, 1, 0, 0, 0, 0},
-    {ITEM_TEXT, SCREEN_W - 4, MONO_BIG_Y + MONO_BIG_HEIGHT - 9, 7, 0, 0, MEASUREMENT_NONE, FONT_ROLE_MINI, 2, 1, 0, 0, 0, 0},
+    {ITEM_VALUE, MONO_PM25_X, MONO_BIG_Y, 0, 0, 0, MEASUREMENT_PM25, FONT_ROLE_BIG, 1, 1, 0, 0, 0, 0},
+    {ITEM_TEXT, MONO_UNITS_BELOW ? SCREEN_W / 2 : SCREEN_W - 4, MONO_UNITS_Y, MONO_UNITS_SPLIT ? 17 : 7, 0, 0, MEASUREMENT_NONE, FONT_ROLE_MINI, MONO_UNITS_BELOW ? 1 : 2, 1, 0, 0, 0, 0},
+    {ITEM_TEXT, SCREEN_W - 4, MONO_UNITS_Y - 13, MONO_UNITS_SPLIT ? 13 : 0, 0, 0, MEASUREMENT_NONE, FONT_ROLE_MINI, 2, 1, 0, 0, 0, 0},
     {ITEM_VALUE, 4, MONO_BOTTOM_Y, 0, 0, 0, MEASUREMENT_TEMPERATURE, MONO_BOTTOM_FONT, 0, 1, 0, 1, 1, 0},
     {ITEM_VALUE, SCREEN_W / 2 + 4, MONO_BOTTOM_Y, 0, 0, 0, MEASUREMENT_CO2, MONO_BOTTOM_FONT, 1, 1, 0, 1, 0, 0},
     {ITEM_VALUE, SCREEN_W - 4, MONO_BOTTOM_Y, 0, 0, 0, MEASUREMENT_HUMIDITY, MONO_BOTTOM_FONT, 2, 1, 0, 1, 1, 0}};
@@ -999,7 +1005,7 @@ const ScreenItem monoSummaryItems[] = {
     {ITEM_STATUS_ICONS, 0, 0, 0, 0, 0, MEASUREMENT_NONE, 0, 0, 1, 0, 0, 0, 0},
     {ITEM_BATTERY_ICON, SCREEN_W - 32, 2, 0, 0, 0, MEASUREMENT_NONE, 0, 0, 1, 0, 0, 0, 0},
     {ITEM_SUMMARY, 0, 19, 0, 0, 0, MEASUREMENT_NONE, 0, 0, 1, 0, 0, 0, 0}};
-const char monoTexts[] = "\0PM2.5\0ug/m3";
+const char monoTexts[] = "\0PM2.5\0ug/m3\0ug/\0m3";
 #define MONO_SCREEN(items) {items, sizeof(items) / sizeof(items[0]), GxEPD_WHITE, monoTexts}
 const ScreenTemplate monoClimateScreen = MONO_SCREEN(monoClimateItems);
 const ScreenTemplate monoParticlesScreen = MONO_SCREEN(monoParticlesItems);

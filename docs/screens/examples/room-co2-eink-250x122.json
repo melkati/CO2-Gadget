@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "room-co2",
+  "name": "Living room CO2",
+  "description": "CO2 of a room, with its name, temperature and humidity",
+  "author": "CO2 Gadget",
+  "license": "GPL-3.0-or-later",
+  "display": "eink",
+  "size": [250, 122],
+  "items": [
+    { "type": "text", "x": 125, "y": 3, "text": "Living room", "align": "center" },
+    { "type": "line", "x": 0, "y": 22, "x2": 249, "y2": 22 },
+    { "type": "value", "x": 125, "y": 29, "source": "co2", "font": "big", "align": "center" },
+    { "type": "units", "x": 246, "y": 6, "source": "co2", "font": "mini", "align": "right" },
+    { "type": "value", "x": 4, "y": 103, "source": "temperature", "icon": true, "units": true },
+    { "type": "value", "x": 246, "y": 103, "source": "humidity", "align": "right", "icon": true, "units": true }
+  ]
+}
