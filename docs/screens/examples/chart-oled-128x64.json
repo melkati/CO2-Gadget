@@ -13,6 +13,6 @@
     { "type": "value", "source": "co2", "stat": "period", "x": 128, "y": 0, "align": "right", "units": true },
     { "type": "value", "source": "co2", "stat": "min", "x": 0, "y": 53, "label": "Min " },
     { "type": "value", "source": "co2", "stat": "max", "x": 128, "y": 53, "align": "right", "label": "Max " },
-    { "type": "chart", "source": "co2", "x": 0, "y": 13, "width": 128, "height": 39, "hours": 24, "fill": true }
+    { "type": "chart", "source": "co2", "x": 0, "y": 15, "width": 128, "height": 35, "hours": 24, "fill": true }
   ]
 }

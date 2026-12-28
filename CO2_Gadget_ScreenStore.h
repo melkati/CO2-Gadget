@@ -183,7 +183,7 @@ ScreenFile *makeChartScreen() {
     constexpr int16_t margin = isTiny ? 0 : 2;
     constexpr int16_t textHeight = isTiny ? 11 : 19;
     constexpr int16_t bottomY = SCREEN_H - margin - textHeight;
-    constexpr int16_t chartY = margin + textHeight + (isTiny ? 2 : 5);
+    constexpr int16_t chartY = margin + textHeight + (isTiny ? 4 : 5);
     ScreenFile *file = (ESP.getFreeHeap() > SCREEN_MIN_FREE_HEAP + sizeof(ScreenFile)) ? (ScreenFile *)calloc(1, sizeof(ScreenFile)) : nullptr;
     if (file == nullptr) return nullptr;
     const uint8_t source = isOnlyParticles() ? MEASUREMENT_PM25 : MEASUREMENT_CO2;
