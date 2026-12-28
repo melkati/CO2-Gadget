@@ -131,9 +131,11 @@ On TFT displays, `dispMain`, `dispLeft`, `dispCenter` and `dispRight` choose the
 
 The home page follows them. `/getLiveData` gives the result in `shown`, with the automatic values already decided and without those that have no sensor: the main value first, then the left, center and right ones, for example `["temp", "co2", "hum"]`. The names are those of the values in the same response (`co2`, `temp`, `hum`, `pm25`). `shown` is left out when the four settings are automatic and `showTemp` and `showHumidity` are on, and on boards without a TFT display: the home page then uses its default layout.
 
-Also on TFT displays, `dispScreen` is the screen that stays on the display: `0` main, `1` climate, `2` particles, `3` summary. `scrClimate`, `scrParticles` and `scrSummary` say if the buttons can show each of the others: `0` yes, `1` disabled. `dispReturn` is the time in seconds to go back to the normal screen (0 to 3600, `0` = never).
+Also on TFT displays, `dispScreen` is the screen that stays on the display: `main`, `climate`, `particles`, `summary`, or `1` to `8` for an installed one. `dispReturn` is the time in seconds to go back to it after using the buttons (0 to 3600, `0` = never).
 
-`dispCarousel` (`0` or `1`) turns on the carousel of the TFT display. `secMain`, `secClimate`, `secParticles` and `secSummary` are the seconds of each screen in it (0 to 3600, `0` = not in the carousel); a disabled screen is never in it. With `carouselCO2` (`0` or `1`), the display stays on the CO₂ while it is above the red threshold (`co2RedRange`).
+`scrList` has all the screens in their order, each one with its seconds in the carousel (0 to 3600, `0` = only with the buttons) or `off` to hide it, for example `main:10,1:20,climate:0,particles:off,summary:10`. The screens that are left out go at the end, with 10 seconds. The setting also has the places of the installed screens that are free.
+
+`dispCarousel` (`0` or `1`) turns on the carousel. With `carouselCO2` (`0` or `1`), the display stays on a screen with the CO₂ while it is above the red threshold (`co2RedRange`).
 
 BTHome sensor selection is accepted as a partial JSON object `{"bthomeSensors": {"co2": true, "pm25": false}}` — only changed keys are applied.
 
@@ -270,29 +272,44 @@ Answer of `/circularBufferData`:
 
 ---
 
-## Screens in JSON files (TFT boards built with `SUPPORT_SCREEN_FILES`)
+## Screens of the Display (TFT boards)
 
-The format of the files is in [Screens in JSON files](screens.md). `screen` is the built-in screen that the file replaces: `main`, `climate`, `particles` or `summary`. Other names are rejected.
+The built-in screens are `main`, `climate`, `particles` and `summary`. On boards built with `SUPPORT_SCREEN_FILES`, up to 8 more can be installed, in the places `1` to `8`. The format of the files is in [Screens in JSON files](screens.md).
 
 | Endpoint | Description |
 |---|---|
-| `GET /api/screens` | JSON: `display`, `size` (width and height), `maxSize` (bytes of a file), `available` (free bytes for files), `lowPower` (`true`: the files are not used) and `screens`, with the `bytes` of each file, or 0 for the built-in screen |
-| `GET /api/screens/file?screen=main` | The installed file, or 404 |
-| `POST /api/screens/upload?screen=main` | Checks the file, which is the body of the request, and installs it. The display shows it at once |
-| `POST /api/screens/delete?screen=main` | Deletes the file: the built-in screen is shown again |
+| `GET /api/screens` | JSON with the settings and the list of screens |
+| `GET /api/screens/file?screen=1` | An installed file, or 404 |
+| `POST /api/screens/upload?screen=new` | Checks the file, which is the body of the request, and installs it in the first free place. With a number, in that place, instead of the file that it has |
+| `POST /api/screens/delete?screen=1` | Deletes an installed file. If it was the normal screen, the main one takes its place |
+
+Without `SUPPORT_SCREEN_FILES` there is only the first one. The order and the settings are changed with [`/savePreferences`](#save-multiple-preferences-post).
+
+`/api/screens` gives `display`, `size` (width and height), `lowPower` (`true`: the installed screens are not used), `maxInstalled` (`0` without `SUPPORT_SCREEN_FILES`), `maxSize` (bytes of a file), `available` (free bytes for files), `normal` (the normal screen), `returnTime` (seconds), `carousel`, `stayOnCO2` and `screens`, in their order. Each screen has:
+
+| Property | Meaning |
+|---|---|
+| `screen` | `main`, `climate`, `particles`, `summary` or the number of its place |
+| `builtIn` | `false` for an installed one |
+| `name` | The one of the file, or the one of the built-in screen |
+| `shown` | `false` if the user hides it |
+| `seconds` | In the carousel (`0` = only with the buttons) |
+| `available` | `false` if the device cannot show it now: a built-in one without its sensor, or an installed one that is not valid or in low power mode |
+| `bytes`, `id`, `author`, `license` | Only for an installed one, from its file |
 
 ```bash
-curl -H "Content-Type: application/json" --data-binary @my-screen.json "http://<device-ip>/api/screens/upload?screen=main"
+curl -H "Content-Type: application/json" --data-binary @my-screen.json "http://<device-ip>/api/screens/upload?screen=new"
 ```
 
-The answer is `{"ok":true}`, or for example `{"ok":false,"error":"color","item":3}`: the property with the wrong value and the number of its item, if it is in one. The other errors are:
+The answer is `{"ok":true}`, with the place in `screen` after an upload, or for example `{"ok":false,"error":"color","item":3}`: the property with the wrong value and the number of its item, if it is in one. The other errors are:
 
 | Code | `error` | Meaning |
 |---|---|---|
 | 400 | `JSON` | The file is not valid JSON |
 | 400 | `file size` | There is no body, or it was sent as a form |
-| 400 | `screen` | Unknown name of screen |
+| 400 | `screen` | Not one of the places of the installed screens |
 | 403 | `origin` | The request comes from a page of another site |
+| 409 | `full` | All the places are used |
 | 413 | `file size` | More than `maxSize` bytes. Nothing is stored |
 | 503 | `memory`, `busy` | Not enough free memory, or another upload is in progress. Try again |
 | 507 | `space`, `write` | Not enough free space, or what was stored is not what was sent |

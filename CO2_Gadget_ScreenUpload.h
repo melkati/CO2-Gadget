@@ -3,11 +3,12 @@
 #ifndef CO2_Gadget_ScreenUpload_h
 #define CO2_Gadget_ScreenUpload_h
 
-// Web API to install, read and delete the files of the screens. Documented in docs/api-reference.md.
-// Everything here runs in the task of the web server.
+// Web API of the screens: list them, and install, read and delete the ones in JSON files. Documented in
+// docs/api-reference.md. Everything here runs in the task of the web server.
 
 #include <esp_rom_crc.h>
 
+#ifdef SUPPORT_SCREEN_FILES
 // An upload is written to a file of its own, read back and checked. Only then it takes the place of the installed one:
 // 1. it is renamed to <name>.new, which is always complete and goes before <name>.json (getScreenFilePath)
 // 2. <name>.json is deleted, and <name>.new gets its name
@@ -30,17 +31,20 @@ bool isRequestFromOtherSite(AsyncWebServerRequest *request) {
     return (start < 0) || !origin.substring(start + 3).equalsIgnoreCase(request->host());
 }
 
+#define SCREEN_NEW DISPLAY_SCREENS  // Asked with "new": the first place without a file
+
+// Only the places of the installed screens. Returns -1 with any other name
 int getRequestedScreen(AsyncWebServerRequest *request) {
     if (!request->hasParam("screen")) return -1;
     const String &name = request->getParam("screen")->value();
-    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) {
-        if (name == screenFileNames[i]) return i;
-    }
-    return -1;
+    if (name == "new") return SCREEN_NEW;
+    const uint8_t screen = findScreen(name);
+    return ((screen >= BUILT_IN_SCREENS) && (screen != SCREEN_NONE)) ? screen : -1;
 }
 
-void sendScreenResult(AsyncWebServerRequest *request, int code, const char *error = nullptr, int wrongItem = -1) {
+void sendScreenResult(AsyncWebServerRequest *request, int code, const char *error = nullptr, int wrongItem = -1, int screenId = -1) {
     String json = error ? String("{\"ok\":false,\"error\":\"") + error + "\"" : String("{\"ok\":true");
+    if (screenId >= 0) json += ",\"screen\":\"" + getScreenKey(screenId) + "\"";
     if (wrongItem >= 0) json += ",\"item\":" + String(wrongItem + 1);
     request->send(code, "application/json", json + "}");
 }
@@ -52,6 +56,25 @@ bool finishScreenInstall(uint8_t screenId) {
     if (!SPIFFS.exists(newPath)) return true;
     if (SPIFFS.exists(path)) SPIFFS.remove(path);
     return SPIFFS.rename(newPath, path);
+}
+
+// Keeps the order of the screens and the normal one. Not putPreferences(), which writes everything
+void saveScreenList() {
+    Preferences storage;  // The global one may be in use in the main loop
+    if (!storage.begin("CO2-Gadget", false)) return;
+    storage.putString("scrList", getScreenList());
+    storage.putUChar("dispScreen", displayNormalScreen);
+    storage.end();
+}
+
+// A new screen goes after the others, with the usual time
+void addToScreenList(uint8_t screenId) {
+    const String key = getScreenKey(screenId) + ':';
+    String list = ',' + getScreenList() + ',';
+    const int start = list.indexOf(',' + key) + 1;
+    list.remove(start, list.indexOf(',', start) + 1 - start);
+    setScreenList(list + key + "10");
+    saveScreenList();
 }
 
 void endScreenUpload() {
@@ -85,7 +108,7 @@ void receiveScreenFile(AsyncWebServerRequest *request, uint8_t *data, size_t len
 }
 
 // Checks the file received and puts it in its place. Returns nullptr, or what is wrong
-const char *installScreenFile(uint8_t screenId, int &wrongItem) {
+const char *installScreenFile(int &screenId, int &wrongItem) {
     // What was stored, not what was received: a write can go wrong without an error
     uint32_t crc = 0;
     File file = SPIFFS.open(SCREEN_UPLOAD_PATH);
@@ -100,14 +123,27 @@ const char *installScreenFile(uint8_t screenId, int &wrongItem) {
 
     ScreenFile *screen = nullptr;
     const char *error = readScreenFile(SCREEN_UPLOAD_PATH, screen, wrongItem);
+    if (error == nullptr) {
+        if (screenId == SCREEN_NEW) {
+            screenId = BUILT_IN_SCREENS;
+            while ((screenId < DISPLAY_SCREENS) && isScreenInstalled(screenId)) screenId++;
+        }
+        if (screenId == DISPLAY_SCREENS) {
+            error = "full";
+        } else {
+            const bool isNew = !isScreenInstalled(screenId);
+            const bool isStored = finishScreenInstall(screenId) && SPIFFS.rename(SCREEN_UPLOAD_PATH, getScreenFilePath(screenId, true)) && finishScreenInstall(screenId);
+            if (!isStored) error = "write";
+            setInstalledScreen(screenId, isStored ? screen : nullptr);
+            if (isStored && isNew) addToScreenList(screenId);
+        }
+    }
     free(screen);
-    if (error != nullptr) return error;
-    if (!finishScreenInstall(screenId) || !SPIFFS.rename(SCREEN_UPLOAD_PATH, getScreenFilePath(screenId, true)) || !finishScreenInstall(screenId)) return "write";
-    return nullptr;
+    return error;
 }
 
 void uploadScreenFile(AsyncWebServerRequest *request) {
-    const int screenId = getRequestedScreen(request);
+    int screenId = getRequestedScreen(request);
     if (isRequestFromOtherSite(request)) return sendScreenResult(request, 403, "origin");
     if (screenId < 0) return sendScreenResult(request, 400, "screen");
     if (request->contentLength() > SCREEN_FILE_MAX_SIZE) return sendScreenResult(request, 413, "file size");
@@ -123,35 +159,97 @@ void uploadScreenFile(AsyncWebServerRequest *request) {
     if (error != nullptr) {
         const bool isStorage = (strcmp(error, "space") == 0) || (strcmp(error, "write") == 0);
         if (isStorage) screenFilesChanged = true;  // It may have failed after deleting the old file
-        code = isStorage ? 507 : (error == screenFileNoMemory) ? 503 : 400;
+        code = isStorage ? 507 : (error == screenFileNoMemory) ? 503 : (strcmp(error, "full") == 0) ? 409 : 400;
+        Serial.printf("-->[WEBS] Screen file not installed: %s\n", error);
+        return sendScreenResult(request, code, error, wrongItem);
     }
-    if (error == nullptr) screenFilesChanged = true;
-    Serial.printf("-->[WEBS] Screen file for %s: %s\n", screenFileNames[screenId], error ? error : "installed");
-    sendScreenResult(request, code, error, error ? wrongItem : -1);
+    screenFilesChanged = shouldRedrawDisplay = true;
+    Serial.printf("-->[WEBS] Screen file %s installed\n", getScreenKey(screenId).c_str());
+    sendScreenResult(request, code, nullptr, -1, screenId);
+}
+
+void addScreenFileInfo(JsonObject info, uint8_t screenId) {
+    finishScreenInstall(screenId);
+    File file = SPIFFS.open(getScreenFilePath(screenId, false));
+    info["bytes"] = file.size();
+    static const char *const names[] = {"id", "name", "author", "license"};
+    JsonDocument wanted, content;
+    for (const char *name : names) wanted[name] = true;
+    deserializeJson(content, file, DeserializationOption::Filter(wanted));
+    file.close();
+    for (const char *name : names) {
+        if (content[name].is<const char *>()) info[name] = content[name];
+    }
+}
+#endif  // SUPPORT_SCREEN_FILES
+
+// The screens in their order, and the settings of the carousel
+void sendScreenList(AsyncWebServerRequest *request) {
+    static const char *const titles[BUILT_IN_SCREENS] = {"Main", "Climate", "Particles", "Summary"};
+    JsonDocument doc;
+    doc["display"] = "tft";
+    doc["size"][0] = SCREEN_W;
+    doc["size"][1] = SCREEN_H;
+    doc["lowPower"] = deepSleepData.lowPowerMode != HIGH_PERFORMANCE;
+    doc["maxInstalled"] = USER_SCREENS;
+#ifdef SUPPORT_SCREEN_FILES
+    const size_t used = SPIFFS.usedBytes() + SCREEN_UPLOAD_MIN_FREE;
+    doc["maxSize"] = SCREEN_FILE_MAX_SIZE;
+    doc["available"] = (SPIFFS.totalBytes() > used) ? SPIFFS.totalBytes() - used : 0;
+#endif
+    doc["normal"] = getScreenKey(displayNormalScreen);
+    doc["returnTime"] = displayReturnTime;
+    doc["carousel"] = displayCarousel;
+    doc["stayOnCO2"] = carouselStayOnCO2;
+    JsonArray screens = doc["screens"].to<JsonArray>();
+    for (const ScreenUse &use : screenList) {
+        const bool isBuiltIn = use.id < BUILT_IN_SCREENS;
+#ifdef SUPPORT_SCREEN_FILES
+        if (!isBuiltIn && !isScreenInstalled(use.id)) continue;
+#endif
+        JsonObject info = screens.add<JsonObject>();
+        info["screen"] = getScreenKey(use.id);
+        info["builtIn"] = isBuiltIn;
+        info["shown"] = use.seconds != SCREEN_HIDDEN;
+        info["seconds"] = (use.seconds == SCREEN_HIDDEN) ? 10 : use.seconds;
+        info["available"] = isScreenAvailable(use.id);
+        if (isBuiltIn) info["name"] = titles[use.id];
+#ifdef SUPPORT_SCREEN_FILES
+        if (!isBuiltIn) addScreenFileInfo(info, use.id);
+#endif
+    }
+    String json;
+    serializeJson(doc, json);
+    request->send(200, "application/json", json);
 }
 
 void initScreenUpload() {
+#ifdef SUPPORT_SCREEN_FILES
     // Each address also matches the ones below it, so /api/screens goes last
     server.on("/api/screens/upload", HTTP_POST, uploadScreenFile, nullptr, receiveScreenFile);
 
     server.on("/api/screens/delete", HTTP_POST, [](AsyncWebServerRequest *request) {
         const int screenId = getRequestedScreen(request);
         if (isRequestFromOtherSite(request)) return sendScreenResult(request, 403, "origin");
-        if (screenId < 0) return sendScreenResult(request, 400, "screen");
+        if ((screenId < 0) || (screenId == SCREEN_NEW)) return sendScreenResult(request, 400, "screen");
         finishScreenInstall(screenId);
         const String path = getScreenFilePath(screenId, false);
         const bool deleted = !SPIFFS.exists(path) || SPIFFS.remove(path);
-        screenFilesChanged = true;
+        if (deleted) {
+            setInstalledScreen(screenId, nullptr);
+            if ((displayNormalScreen == screenId) && setNormalScreen(SCREEN_MAIN)) saveScreenList();
+        }
+        screenFilesChanged = shouldRedrawDisplay = true;
         sendScreenResult(request, deleted ? 200 : 507, deleted ? nullptr : "write");
     });
 
     server.on("/api/screens/file", HTTP_GET, [](AsyncWebServerRequest *request) {
         const int screenId = getRequestedScreen(request);
-        if (screenId < 0) return sendScreenResult(request, 400, "screen");
+        if ((screenId < 0) || (screenId == SCREEN_NEW)) return sendScreenResult(request, 400, "screen");
         finishScreenInstall(screenId);
         const String path = getScreenFilePath(screenId, false);
         if (!SPIFFS.exists(path)) return sendScreenResult(request, 404, "screen");
-        // A file response takes about 13 KB of memory, and the page asks for all the screens while it loads
+        // A file response takes about 13 KB of memory
         String json;
         File file = SPIFFS.open(path);
         json.reserve(file.size());
@@ -162,24 +260,9 @@ void initScreenUpload() {
         request->send(response);
     });
 
-    server.on("/api/screens", HTTP_GET, [](AsyncWebServerRequest *request) {
-        const size_t used = SPIFFS.usedBytes() + SCREEN_UPLOAD_MIN_FREE;
-        const size_t available = (SPIFFS.totalBytes() > used) ? SPIFFS.totalBytes() - used : 0;
-        String json = "{\"display\":\"tft\",\"size\":[" + String(SCREEN_W) + "," + String(SCREEN_H) + "],\"maxSize\":" + String(SCREEN_FILE_MAX_SIZE);
-        json += ",\"available\":" + String(available) + ",\"lowPower\":" + ((deepSleepData.lowPowerMode != HIGH_PERFORMANCE) ? "true" : "false") + ",\"screens\":[";
-        for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) {
-            finishScreenInstall(i);
-            size_t size = 0;
-            const String path = getScreenFilePath(i, false);
-            if (SPIFFS.exists(path)) {
-                File file = SPIFFS.open(path);
-                size = file.size();
-                file.close();
-            }
-            json += String(i ? "," : "") + "{\"screen\":\"" + screenFileNames[i] + "\",\"bytes\":" + String(size) + "}";
-        }
-        request->send(200, "application/json", json + "]}");
-    });
+#endif
+
+    server.on("/api/screens", HTTP_GET, sendScreenList);
 
     server.on("/screens.html", HTTP_GET, [](AsyncWebServerRequest *request) {
         serveGzippedFile(request, "/screens.html.gz", "text/html");

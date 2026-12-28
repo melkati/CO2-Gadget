@@ -5,7 +5,7 @@
 let supportBTHomeBLE = false;
 // [BTHOME-SENSEL] descriptor list + budget provided by the device for the sensor-selection UI.
 let bthomeSensorDescriptors = [];
-const displayValueIds = ["dispMain", "dispLeft", "dispCenter", "dispRight", "dispScreen", "scrClimate", "scrParticles", "scrSummary", "dispReturn", "dispCarousel", "secMain", "secClimate", "secParticles", "secSummary", "carouselCO2"];
+const displayValueIds = ["dispMain", "dispLeft", "dispCenter", "dispRight"];
 let bthomeBudgetMax = 24;
 
 function restoreBTHomeSensorSelection(descriptors, selection) {
@@ -191,6 +191,7 @@ function populateFormWithPreferences(preferences) {
     // Only sent by boards whose display supports choosing the values
     if (preferences.dispMain !== undefined) {
         document.getElementById("displayValues").classList.remove("hidden");
+        document.getElementById("screensSection").classList.remove("hidden");
         displayValueIds.forEach(id => setFormValue(id, preferences[id]));
     }
     setFormCheckbox("showTemp", preferences.showTemp);
@@ -746,21 +747,31 @@ function savePreferences() {
 }
 
 /**
- * Reads the screens installed from JSON files, one at a time.
- * @returns {Promise<Object>} The content of each file, by the name of the screen that it replaces.
+ * Reads the installed screens, one at a time, and the order and use of all of them.
+ * @returns {Promise<Object|undefined>} The files by the name of their place, and the settings.
  */
-async function readInstalledScreens() {
-    const screens = {};
-    if (!features.SUPPORT_SCREEN_FILES) return screens;
+async function readScreensBackup() {
+    if (document.getElementById("screensSection").classList.contains("hidden")) return undefined;
     const read = async url => {
         const response = await fetchWithTimeout(url, {}, 8000);
         if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
         return response.json();
     };
-    for (const { screen, bytes } of (await read('/api/screens')).screens) {
-        if (bytes) screens[screen] = await read(`/api/screens/file?screen=${screen}`);
+    const device = await read('/api/screens');
+    const files = {};
+    for (const { screen, builtIn } of device.screens) {
+        if (!builtIn) files[screen] = await read(`/api/screens/file?screen=${screen}`);
     }
-    return screens;
+    return {
+        files,
+        settings: {
+            scrList: device.screens.map(item => `${item.screen}:${item.shown ? item.seconds : 'off'}`).join(','),
+            dispScreen: device.normal,
+            dispReturn: device.returnTime,
+            dispCarousel: Number(device.carousel),
+            carouselCO2: Number(device.stayOnCO2)
+        }
+    };
 }
 
 /**
@@ -770,11 +781,11 @@ async function backupPreferences() {
     if (!settingsLoaded) return;
     const preferencesData = collectPreferencesData();
     try {
-        const screens = await readInstalledScreens();
-        if (Object.keys(screens).length) preferencesData.screens = screens;
+        const screens = await readScreensBackup();
+        if (screens) preferencesData.screens = screens;
     } catch (error) {
-        console.error('Error reading the installed screens:', error);
-        if (!confirm('Could not read the installed screens. Save the backup without them?')) return;
+        console.error('Error reading the screens:', error);
+        if (!confirm('Could not read the screens of the display. Save the backup without them?')) return;
     }
     const jsonData = JSON.stringify(preferencesData);
     const blob = new Blob([jsonData], { type: 'application/json' });
@@ -790,34 +801,37 @@ async function backupPreferences() {
 }
 
 /**
- * Installs the screens of a backup. The device checks each one.
- * @param {Object} screens - The content of each file, by the name of the screen that it replaces.
+ * Installs the screens of a backup, each one in its place, and then their order and use. The device checks each file.
+ * @param {Object} [screens] - What readScreensBackup() returned.
  */
 async function restoreScreens(screens) {
-    const names = Object.keys(screens || {});
-    if (!names.length) return;
-    if (!features.SUPPORT_SCREEN_FILES) {
+    if (!screens || !screens.settings) return;
+    if (document.getElementById("screensSection").classList.contains("hidden")) {
         alert('This device does not support the screens of the backup. They are not restored.');
         return;
     }
-    if (!confirm(`The backup has screens (${names.join(', ')}). Install them now?`)) return;
+    const files = Object.entries(screens.files || {});
+    const names = files.map(([, file]) => file.name).join(', ');
+    if (!confirm(`Restore now the screens of the display${names ? ` (${names})` : ''} and their settings? The files replace the ones installed in the same places.`)) return;
     const results = [];
-    for (const name of names) {
+    for (const [place, file] of files) {
         let result;
         try {
-            const response = await fetchWithTimeout(`/api/screens/upload?screen=${encodeURIComponent(name)}`, {
+            const response = await fetchWithTimeout(`/api/screens/upload?screen=${encodeURIComponent(place)}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(screens[name])
+                body: JSON.stringify(file)
             }, 15000);
             result = await response.json();
         } catch (error) {
             console.error('Error installing a screen:', error);
             result = { error: 'no answer' };
         }
-        const place = result.item ? ` in item ${result.item}` : '';
-        results.push(`${name}: ${result.ok ? 'installed' : `not installed (${result.error}${place})`}`);
+        const item = result.item ? ` in item ${result.item}` : '';
+        results.push(`${file.name}: ${result.ok ? 'installed' : `not installed (${result.error}${item})`}`);
     }
+    const saved = await postSettings('/savePreferences', screens.settings).then(() => true, () => false);
+    results.push(`Order and use: ${saved ? 'restored' : 'not restored'}`);
     alert(`Screens:\n${results.join('\n')}\n\nThe rest of the preferences are in the form: press Save to keep them.`);
 }
 

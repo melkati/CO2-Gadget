@@ -46,8 +46,8 @@ This repository is primarily aimed at **developers and advanced users**. If you'
 
 ### 🖥️ Display Support
 - **TFT color displays** — ST7789 (135×240, 240×240, 320×170), ST7735
-- **Several screens on TFT displays** — main, climate, particles and summary, changed with a short press of the buttons or automatically (carousel)
-- **Your own screens on TFT displays** — a JSON file can replace each built-in screen, without changing the firmware. Install it from **Preferences → Open Screens** ([format and examples](docs/screens.md))
+- **Several screens on TFT displays** — main, climate, particles and summary, changed with a short press of the buttons or automatically (carousel), in the order that you choose
+- **Your own screens on TFT displays** — add up to 8 more with JSON files, without changing the firmware. Install them from **Preferences → Open Screens** ([format and examples](docs/screens.md))
 - **OLED displays** — SSH1106, SSD1306 (128×64 I2C)
 - **E-Ink displays** — DEPG0213BN (2.13″), GDEM0213B74 (2.13″), GDEW0213M21 (2.13″), GDEM029T94 (2.9″), GDEH0154D67 (1.54″), GDEM029C90 (2.9″)
 - **Fully functional without display** — all features accessible via web UI, serial, BLE, or MQTT

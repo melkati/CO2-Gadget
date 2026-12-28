@@ -82,14 +82,25 @@
     <div class="content">
         <h1 class="page-title">Screens</h1>
         <div class="card">
-            <div class="card-header"><h2 class="card-title">Installed screens</h2></div>
+            <div class="card-header"><h2 class="card-title">Screens of the display</h2></div>
             <div class="card-body">
-                <p id="lowPowerNote" class="screen-note hidden">In low power mode, the display always uses the built-in screens.</p>
+                <p class="screen-note">In this order, with the buttons and in the carousel. The changes are saved at once.</p>
+                <p id="lowPowerNote" class="screen-note hidden">In low power mode, only the built-in screens are used.</p>
                 <div id="screenList">Loading…</div>
             </div>
         </div>
         <div class="card">
-            <div class="card-header"><h2 class="card-title">Install a screen</h2></div>
+            <div class="card-header"><h2 class="card-title">Use</h2></div>
+            <div class="card-body" id="screenSettings">
+                <div class="form-group flex-align-center"><label for="normal">Normal screen:</label><select id="normal"></select></div>
+                <div class="form-group flex-align-center"><label for="returnTime">Back to it after the buttons (secs, 0 = never):</label><input type="number" id="returnTime" min="0" max="3600"></div>
+                <div class="form-group flex-align-center"><label for="carousel">Carousel:</label><input type="checkbox" id="carousel"></div>
+                <div class="form-group flex-align-center"><label for="stayOnCO2">Stay on CO₂ above Red:</label><input type="checkbox" id="stayOnCO2"></div>
+                <p class="screen-note">With the carousel on, the display changes between the screens that have seconds, and the normal one is not used. The values of the main screen are in <a href="preferences.html">Preferences</a>, Display.</p>
+            </div>
+        </div>
+        <div class="card" id="installCard">
+            <div class="card-header"><h2 class="card-title">Add a screen</h2></div>
             <div class="card-body">
                 <div id="dropZone">
                     <p>Drop here a JSON file for a TFT display of <span id="displaySize">…</span></p>
@@ -98,13 +109,13 @@
                 </div>
                 <div id="installForm" class="hidden">
                     <p><strong id="chosenName"></strong></p>
-                    <div class="form-group flex-align-center"><label for="targetScreen">Replaces the screen:</label><select id="targetScreen"></select></div>
+                    <div class="form-group flex-align-center"><label for="targetScreen">Install as:</label><select id="targetScreen"></select></div>
                     <div class="buttonsAlignRight"><button id="installButton" type="button">Install</button></div>
                 </div>
-                <p id="screenMessage" role="status"></p>
-                <p class="screen-note">Order, times and normal screen: <a href="preferences.html">Preferences</a>, Display. The Backup button of that page also saves these screens. Do it before updating the filesystem, which erases them. <a href="https://github.com/melkati/CO2-Gadget/blob/master/docs/screens.md" target="_blank" rel="noopener">How to make a screen</a></p>
+                <p class="screen-note">The Backup button of <a href="preferences.html">Preferences</a> also saves these screens. Do it before updating the filesystem, which erases them. <a href="https://github.com/melkati/CO2-Gadget/blob/master/docs/screens.md" target="_blank" rel="noopener">How to make a screen</a></p>
             </div>
         </div>
+        <p id="screenMessage" role="status"></p>
         <div id="statusLineContainer"><span id="co2GadgetVersion"></span></div>
     </div>
 </body>

@@ -76,18 +76,49 @@ bool isScreenAvailable(uint8_t screen) {
         case SCREEN_PARTICLES:
             return hasParticleSensor() && (deepSleepData.lowPowerMode == HIGH_PERFORMANCE);  // Not measured in low power mode
         default:
-            return screen < DISPLAY_SCREENS;
+            if (screen < BUILT_IN_SCREENS) return true;
+            // An installed one is always shown: the user chose what it has. The files are not used in low power mode
+            return (screen < DISPLAY_SCREENS) && (installedScreens & (1 << (screen - BUILT_IN_SCREENS))) && (deepSleepData.lowPowerMode == HIGH_PERFORMANCE);
     }
 }
 
+uint8_t getScreenPosition(uint8_t screen) {
+    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) {
+        if (screenList[i].id == screen) return i;
+    }
+    return 0;
+}
+
+uint16_t getScreenSeconds(uint8_t screen) {
+    return screenList[getScreenPosition(screen)].seconds;
+}
+
+bool isScreenShown(uint8_t screen) {
+    return isScreenAvailable(screen) && (getScreenSeconds(screen) != SCREEN_HIDDEN);
+}
+
 bool isInCarousel(uint8_t screen) {
-    return isScreenAvailable(screen) && (displayScreenUse[screen] != SCREEN_DISABLED) && (carouselSeconds[screen] > 0);
+    return isScreenShown(screen) && (getScreenSeconds(screen) > 0);
+}
+
+bool isScreenWithCO2(uint8_t screen) {
+    if (screen >= BUILT_IN_SCREENS) return installedScreensWithCO2 & (1 << (screen - BUILT_IN_SCREENS));
+    return (screen == SCREEN_SUMMARY) || ((screen == SCREEN_MAIN) && (displayMainValue <= MEASUREMENT_CO2));
+}
+
+// The screen to stay on while the CO2 is high: the normal one, or the first one of the list that has it
+uint8_t getCO2Screen() {
+    if (isScreenAvailable(displayNormalScreen) && isScreenWithCO2(displayNormalScreen)) return displayNormalScreen;
+    for (const ScreenUse &use : screenList) {
+        if (isScreenShown(use.id) && isScreenWithCO2(use.id)) return use.id;
+    }
+    return SCREEN_SUMMARY;
 }
 
 // The one that stays on the display or, with the carousel, the one of this moment
 uint8_t getNormalScreen() {
     if (displayCarousel) {
-        if (carouselHeld) return (displayMainValue <= MEASUREMENT_CO2) ? SCREEN_MAIN : SCREEN_SUMMARY;  // The one with the CO2
+        if (carouselHeld) return getCO2Screen();
         if (isInCarousel(carouselScreen)) return carouselScreen;
     }
     return isScreenAvailable(displayNormalScreen) ? displayNormalScreen : (uint8_t)SCREEN_MAIN;
@@ -97,14 +128,16 @@ uint8_t getCurrentScreen() {
     return isScreenAvailable(requestedScreen) ? requestedScreen : getNormalScreen();
 }
 
-// Goes to the next (1) or previous (-1) screen, skipping the disabled ones and those without their sensor
+// Goes to the next (1) or previous (-1) screen, skipping the hidden ones and those without their sensor
 void changeScreen(int8_t step) {
     const uint8_t normal = getNormalScreen();
     const uint8_t current = getCurrentScreen();
     uint8_t screen = current;
+    uint8_t position = getScreenPosition(current);
     do {
-        screen = (screen + DISPLAY_SCREENS + step) % DISPLAY_SCREENS;
-    } while ((screen != current) && (screen != normal) && (!isScreenAvailable(screen) || (displayScreenUse[screen] == SCREEN_DISABLED)));
+        position = (position + DISPLAY_SCREENS + step) % DISPLAY_SCREENS;
+        screen = screenList[position].id;
+    } while ((screen != current) && (screen != normal) && !isScreenShown(screen));
     if (screen == current) return;
     requestedScreen = (screen == normal) ? (uint8_t)SCREEN_NONE : screen;
     requestedScreenMillis = millis();
@@ -129,10 +162,11 @@ bool updateCarousel() {
     carouselHeld = carouselStayOnCO2 && (co2 > co2RedRange - (carouselHeld ? PIN_HYSTERESIS : 0));
     if (carouselHeld || (requestedScreen != SCREEN_NONE) || ((actualDisplayBrightness == 0) && !wakeFromTimer)) {
         carouselMillis = millis();  // Paused
-    } else if (wakeFromTimer || !isInCarousel(carouselScreen) || (millis() - carouselMillis >= carouselSeconds[carouselScreen] * 1000UL)) {
+    } else if (wakeFromTimer || !isInCarousel(carouselScreen) || (millis() - carouselMillis >= getScreenSeconds(carouselScreen) * 1000UL)) {
         carouselMillis = millis();
+        const uint8_t position = getScreenPosition(carouselScreen);
         for (uint8_t i = 1; i < DISPLAY_SCREENS; i++) {
-            const uint8_t screen = (carouselScreen + i) % DISPLAY_SCREENS;
+            const uint8_t screen = screenList[(position + i) % DISPLAY_SCREENS].id;
             if (isInCarousel(screen)) {
                 carouselScreen = screen;
                 break;

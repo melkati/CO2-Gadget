@@ -1,7 +1,5 @@
-// Page to install, download and delete the screens defined in JSON files.
+// Page of the screens of the display: order, time and use of each one, and the installed ones in JSON files.
 // The shared code (common.js and the rest) comes from ota.js, to save space in the filesystem.
-
-const SCREEN_LABELS = { main: "Main", climate: "Climate", particles: "Particles", summary: "Summary" };
 
 let device = null;    // Last answer of /api/screens
 let chosenText = null;  // Content of the chosen file
@@ -23,6 +21,7 @@ function describeScreenError(result) {
         "file size": `it is empty or has more than ${device.maxSize} bytes`,
         "JSON": "it is not a valid JSON file",
         "font": "that font does not have the characters of the item",
+        "full": `there are already ${device.maxInstalled} installed screens. Delete or replace one`,
         "space": "there is not enough free space in the device",
         "write": "the device could not store it",
         "memory": "the device does not have enough free memory now. Try again",
@@ -49,12 +48,12 @@ function readScreen(screen) {
     });
 }
 
-function parseScreen(text) {
-    try {
-        return JSON.parse(text) || {};
-    } catch (error) {
-        return {};
-    }
+function findScreen(screen) {
+    return device.screens.find(item => item.screen === screen);
+}
+
+function getScreenName(item) {
+    return item.name || `Installed ${item.screen}`;
 }
 
 function downloadScreen(screen) {
@@ -68,11 +67,70 @@ function downloadScreen(screen) {
 }
 
 function deleteScreen(screen) {
-    if (!confirm(`Delete the file of the ${SCREEN_LABELS[screen]} screen? The built-in one will be shown again.`)) return;
-    postScreen("delete", screen).then(result => {
+    const name = getScreenName(findScreen(screen));
+    if (!confirm(`Delete the screen "${name}"?`)) return;
+    finishSaving().then(() => postScreen("delete", screen)).then(result => {
         if (!result.ok) throw new Error(result.error);
-        showScreenMessage(`${SCREEN_LABELS[screen]}: the built-in screen is back.`);
-    }).catch(() => showScreenMessage("Could not delete the file. Try again.", true)).then(loadScreens);
+        showScreenMessage(`${name}: deleted.`);
+    }).catch(() => showScreenMessage("Could not delete the screen. Try again.", true)).then(loadScreens);
+}
+
+let saveTimer = null;
+let saving = Promise.resolve();
+
+/**
+ * Saves the order and the settings after a moment without changes. The device ignores what is the same.
+ */
+function saveSettings() {
+    clearTimeout(saveTimer);
+    showScreenMessage("Saving…");
+    saveTimer = setTimeout(finishSaving, 600);
+}
+
+/**
+ * Sends the changes that are waiting, after the ones on their way. Otherwise the device would answer with the old settings.
+ */
+function finishSaving() {
+    if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        saving = saving.then(sendSettings);
+    }
+    return saving;
+}
+
+function sendSettings() {
+    const settings = {
+        scrList: device.screens.map(item => `${item.screen}:${item.shown ? item.seconds : "off"}`).join(","),
+        dispScreen: device.normal,
+        dispReturn: device.returnTime,
+        dispCarousel: Number(device.carousel),
+        carouselCO2: Number(device.stayOnCO2)
+    };
+    return fetchWithTimeout("/savePreferences", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(settings)
+    }, 15000).then(response => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        showScreenMessage("Saved.");
+    }).catch(error => {
+        console.error("Error saving the screens:", error);
+        showScreenMessage("Not saved: no answer from the device. Try again.", true);
+        if (!saveTimer) return loadScreens();
+    });
+}
+
+function moveScreen(index, step) {
+    const [item] = device.screens.splice(index, 1);
+    device.screens.splice(index + step, 0, item);
+    showScreens();
+    saveSettings();
+}
+
+function readSeconds(input) {
+    input.value = Math.min(3600, Math.max(0, Math.round(Number(input.value) || 0)));
+    return Number(input.value);
 }
 
 function makeButton(text, className, onClick) {
@@ -103,7 +161,71 @@ async function readDevice(retries = 3) {
 }
 
 /**
- * Shows the installed screens. The names are read from the files, one at a time.
+ * What a screen is, or why it is not shown.
+ */
+function describeScreen(item) {
+    if (item.builtIn) return item.available ? "Built-in" : "Built-in. Not shown: the device does not have its sensor";
+    if (!item.available && !device.lowPower) return "Not shown: the file is not valid";
+    return [item.author, item.license].filter(Boolean).join(" · ") || "Installed";
+}
+
+function makeRow(item, index) {
+    const row = document.createElement("div");
+    row.className = "screen-row";
+    const text = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = getScreenName(item);
+    const details = document.createElement("span");
+    details.textContent = describeScreen(item);
+    text.append(title, details);
+
+    const up = makeButton("↑", "btn-secondary", () => moveScreen(index, -1));
+    const down = makeButton("↓", "btn-secondary", () => moveScreen(index, 1));
+    up.title = up.ariaLabel = `Move ${getScreenName(item)} up`;
+    down.title = down.ariaLabel = `Move ${getScreenName(item)} down`;
+    up.disabled = index === 0;
+    down.disabled = index === device.screens.length - 1;
+
+    const shown = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = item.shown;
+    shown.append(box, " Show");
+    const time = document.createElement("label");
+    const seconds = document.createElement("input");
+    seconds.type = "number";
+    seconds.min = 0;
+    seconds.max = 3600;
+    seconds.value = item.seconds;
+    seconds.disabled = !item.shown;
+    time.append(seconds, " s");
+    time.title = "Seconds in the carousel. 0 = only with the buttons";
+    box.addEventListener("change", () => {
+        item.shown = box.checked;
+        seconds.disabled = !box.checked;
+        saveSettings();
+    });
+    seconds.addEventListener("change", () => {
+        item.seconds = readSeconds(seconds);
+        saveSettings();
+    });
+    row.append(up, down, text, shown, time);
+    if (!item.builtIn) {
+        row.append(makeButton("Download", "btn-secondary", () => downloadScreen(item.screen)),
+            makeButton("Delete", "btn-danger", () => deleteScreen(item.screen)));
+    }
+    return row;
+}
+
+function showScreens() {
+    document.getElementById("screenList").replaceChildren(...device.screens.map(makeRow));
+    const normal = document.getElementById("normal");
+    normal.replaceChildren(...device.screens.map(item => new Option(getScreenName(item), item.screen)));
+    normal.value = device.normal;
+}
+
+/**
+ * Reads the screens and the settings from the device and shows them.
  */
 async function loadScreens() {
     const list = document.getElementById("screenList");
@@ -117,40 +239,18 @@ async function loadScreens() {
     document.getElementById("chooseButton").disabled = false;
     document.getElementById("displaySize").textContent = device.size.join("x");
     document.getElementById("lowPowerNote").classList.toggle("hidden", !device.lowPower);
-
-    const details = {};
-    list.replaceChildren(...device.screens.map(({ screen, bytes }) => {
-        const row = document.createElement("div");
-        row.className = "screen-row";
-        const text = document.createElement("div");
-        const title = document.createElement("strong");
-        title.textContent = SCREEN_LABELS[screen] || screen;
-        details[screen] = document.createElement("span");
-        details[screen].textContent = bytes ? `${bytes} bytes` : "Built-in";
-        text.append(title, details[screen]);
-        row.append(text);
-        if (bytes) {
-            row.append(makeButton("Download", "btn-secondary", () => downloadScreen(screen)),
-                makeButton("Delete", "btn-danger", () => deleteScreen(screen)));
-        }
-        return row;
-    }));
-    for (const { screen, bytes } of device.screens) {
-        if (!bytes) continue;
-        try {
-            const data = parseScreen(await readScreen(screen));
-            details[screen].textContent = [data.name || "Not a valid file", data.author, data.license].filter(Boolean).join(" · ");
-        } catch (error) {
-            console.warn("Could not read the name of the screen:", error);
-        }
-    }
+    document.getElementById("installCard").classList.toggle("hidden", !device.maxInstalled);
+    document.getElementById("returnTime").value = device.returnTime;
+    document.getElementById("carousel").checked = device.carousel;
+    document.getElementById("stayOnCO2").checked = device.stayOnCO2;
+    showScreens();
 }
 
 /**
- * Shows the chosen file, and proposes the screen to replace: the one with its name or the first built-in one.
+ * Shows the chosen file. It is added as a new screen, or proposed as a new version of the installed one with its id.
  */
 async function chooseScreen(file) {
-    if (!file || !device) return;
+    if (!file || !device || !device.maxInstalled) return;
     const install = document.getElementById("installForm");
     install.classList.add("hidden");
     showScreenMessage("");
@@ -159,26 +259,34 @@ async function chooseScreen(file) {
         return;
     }
     chosenText = await file.text();
-    const data = parseScreen(chosenText);
+    let data = {};
+    try {
+        data = JSON.parse(chosenText) || {};
+    } catch (error) {
+        // The device says what is wrong
+    }
     document.getElementById("chosenName").textContent = [data.name || file.name, data.author].filter(Boolean).join(" · ");
     const target = document.getElementById("targetScreen");
-    target.replaceChildren(...device.screens.map(({ screen }) => new Option(SCREEN_LABELS[screen] || screen, screen)));
-    const proposed = device.screens.find(item => item.screen === data.id) || device.screens.find(item => !item.bytes);
-    if (proposed) target.value = proposed.screen;
+    const installed = device.screens.filter(item => !item.builtIn);
+    target.replaceChildren(...installed.map(item => new Option(`In place of ${getScreenName(item)}`, item.screen)));
+    if (installed.length < device.maxInstalled) target.prepend(new Option("New screen", "new"));
+    const same = installed.find(item => item.id === data.id);
+    target.value = same ? same.screen : target.options[0].value;
     install.classList.remove("hidden");
 }
 
 async function installScreen() {
     const button = document.getElementById("installButton");
     const screen = document.getElementById("targetScreen").value;
-    const old = device.screens.find(item => item.screen === screen);
-    if (old && old.bytes && !confirm(`Replace the file of the ${SCREEN_LABELS[screen]} screen?`)) return;
+    const old = findScreen(screen);
+    if (old && !confirm(`Replace the screen "${getScreenName(old)}"?`)) return;
     button.disabled = true;
-    showScreenMessage("Installing…");
     try {
+        await finishSaving();
+        showScreenMessage("Installing…");
         const result = await postScreen("upload", screen, chosenText);
         if (result.ok) {
-            showScreenMessage(`${SCREEN_LABELS[screen]}: screen installed.`);
+            showScreenMessage(`${document.getElementById("chosenName").textContent}: installed.`);
             document.getElementById("installForm").classList.add("hidden");
         } else {
             showScreenMessage(`Not installed: ${describeScreenError(result)}.`, true);
@@ -200,6 +308,19 @@ document.addEventListener("DOMContentLoaded", () => {
         chooseScreen(input.files[0]);
         input.value = "";  // So that the same file can be chosen again
     });
+    const settings = {
+        normal: element => element.value,
+        returnTime: readSeconds,
+        carousel: element => element.checked,
+        stayOnCO2: element => element.checked
+    };
+    for (const [id, read] of Object.entries(settings)) {
+        document.getElementById(id).addEventListener("change", event => {
+            if (!device) return;
+            device[id] = read(event.target);
+            saveSettings();
+        });
+    }
     // Anywhere in the page, or the browser would open a file dropped outside the box
     document.addEventListener("dragover", event => {
         event.preventDefault();

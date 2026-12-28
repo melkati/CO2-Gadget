@@ -558,6 +558,10 @@ void setDisplayReverse(bool reverse) {
     shouldRedrawDisplay = true;
 }
 
+#ifdef SUPPORT_SCREEN_FILES
+void findInstalledScreens();
+#endif
+
 void initDisplay(bool fastMode = false) {
     if (!fastMode) Serial.printf("-->[TFT ] Initializing display\n");
     // Display is rotated 90 degrees vs phisical orientation
@@ -576,6 +580,9 @@ void initDisplay(bool fastMode = false) {
     if (!fastMode) {
         initBacklight();
         displaySplashScreen();  // Display init and splash screen
+#ifdef SUPPORT_SCREEN_FILES
+        findInstalledScreens();
+#endif
         delay(2000);            // Enjoy the splash screen for 2 seconds
     } else {
         tft.fillScreen(TFT_BLACK);
@@ -1148,13 +1155,12 @@ void showSummary(TFT_eSprite *canvas, int32_t posX, int32_t posY, bool forceRedr
 ScreenFile *screenFile = nullptr;            // The one of screenFileOwner, or null to use the built-in screen
 uint8_t screenFileOwner = SCREEN_NONE;       // Screen whose file was looked for the last time
 uint32_t screenFileRetryMillis = 0;          // When there was not enough memory to read it, or 0
-const char *const screenFileNames[DISPLAY_SCREENS] = {"main", "climate", "particles", "summary"};
 
 volatile bool screenFilesChanged = false;    // Set by the web server when a file is installed or deleted
 
 // While a file is being replaced, the new one has another name (CO2_Gadget_ScreenUpload.h)
 String getScreenFilePath(uint8_t screenId, bool isNew) {
-    return String("/screens/") + screenFileNames[screenId] + (isNew ? ".new" : ".json");
+    return String("/screens/") + getScreenKey(screenId) + (isNew ? ".new" : ".json");
 }
 
 // Reads and checks a file. Returns nullptr and the screen, to be freed by the caller, or what is wrong (see parseScreenFile)
@@ -1183,7 +1189,38 @@ const char *readScreenFile(const String &path, ScreenFile *&screen, int &wrongIt
     return error;
 }
 
-// Reads the file that replaces a built-in screen, when there is one. Only one is in memory at a time
+bool isScreenInstalled(uint8_t screenId) {
+    return SPIFFS.exists(getScreenFilePath(screenId, false)) || SPIFFS.exists(getScreenFilePath(screenId, true));
+}
+
+// Keeps what the choice of the screen needs to know of a file. Without a screen, it is missing or not valid
+void setInstalledScreen(uint8_t screenId, const ScreenFile *screen) {
+    const uint8_t bit = 1 << (screenId - BUILT_IN_SCREENS);
+    bool hasCO2 = false;
+    for (uint8_t i = 0; screen && (i < screen->screen.itemCount); i++) {
+        if ((screen->items[i].type == ITEM_VALUE) && (screen->items[i].source == MEASUREMENT_CO2)) hasCO2 = true;
+    }
+    installedScreensWithCO2 = hasCO2 ? (installedScreensWithCO2 | bit) : (installedScreensWithCO2 & ~bit);
+    installedScreens = screen ? (installedScreens | bit) : (installedScreens & ~bit);
+}
+
+// Checks all the files, at the start
+void findInstalledScreens() {
+    if (!SPIFFS.begin()) return;
+    for (uint8_t i = BUILT_IN_SCREENS; i < DISPLAY_SCREENS; i++) {
+        if (!isScreenInstalled(i)) continue;
+        String path = getScreenFilePath(i, true);
+        if (!SPIFFS.exists(path)) path = getScreenFilePath(i, false);
+        ScreenFile *screen = nullptr;
+        int wrongItem;
+        const char *error = readScreenFile(path, screen, wrongItem);
+        setInstalledScreen(i, screen);
+        free(screen);
+        if (error != nullptr) Serial.printf("-->[TFT ] Screen file %s not used. Wrong: %s%s\n", path.c_str(), error, (wrongItem >= 0) ? (" in item " + String(wrongItem + 1)).c_str() : "");
+    }
+}
+
+// Reads the file of an installed screen. Only one is in memory at a time
 void loadScreenFile(uint8_t screenId) {
     if (!screenFilesChanged && (screenId == screenFileOwner) && ((screenFileRetryMillis == 0) || (millis() - screenFileRetryMillis < 10000))) return;
     screenFilesChanged = false;
@@ -1191,8 +1228,7 @@ void loadScreenFile(uint8_t screenId) {
     free(screenFile);
     screenFile = nullptr;
     screenFileOwner = screenId;
-    if (deepSleepData.lowPowerMode != HIGH_PERFORMANCE) return;  // No files in low power mode
-    if (!SPIFFS.begin()) return;
+    if ((screenId < BUILT_IN_SCREENS) || !SPIFFS.begin()) return;
     String path = getScreenFilePath(screenId, true);
     if (!SPIFFS.exists(path)) path = getScreenFilePath(screenId, false);
     if (!SPIFFS.exists(path)) return;

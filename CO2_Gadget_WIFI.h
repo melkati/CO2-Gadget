@@ -1289,7 +1289,7 @@ void serveGzippedFile(AsyncWebServerRequest *request, const char *spiffsPath, co
     }
 }
 
-#if defined(SUPPORT_SCREEN_FILES) && defined(SUPPORT_TFT)
+#ifdef SUPPORT_TFT
 void initScreenUpload();  // CO2_Gadget_ScreenUpload.h, included after the display
 #endif
 
@@ -1604,7 +1604,7 @@ void initWebServer() {
         });
 #endif  // SUPPORT_SCREENSHOT
 
-#if defined(SUPPORT_SCREEN_FILES) && defined(SUPPORT_TFT)
+#ifdef SUPPORT_TFT
     initScreenUpload();
 #endif
 
