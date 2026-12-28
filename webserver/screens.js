@@ -1,8 +1,12 @@
 // Page of the screens of the display: order, time and use of each one, and the installed ones in JSON files.
 // The shared code (common.js and the rest) comes from ota.js, to save space in the filesystem.
 
+// Gallery of screens. Its address must never come from a link: any page could then offer its own files
+const GALLERY_URL = "https://co2gadget-screens.emariete.com/";
+
 let device = null;    // Last answer of /api/screens
 let chosenText = null;  // Content of the chosen file
+let choices = 0;        // Files chosen or asked to the gallery: only the last one counts
 
 function showScreenMessage(text, isError) {
     const message = document.getElementById("screenMessage");
@@ -242,7 +246,75 @@ async function loadScreens() {
     document.getElementById("returnTime").value = device.returnTime;
     document.getElementById("carousel").checked = device.carousel;
     document.getElementById("stayOnCO2").checked = device.stayOnCO2;
+    document.getElementById("galleryLink").href = getGalleryPage();
     showScreens();
+    openInstallLink();
+}
+
+function getGalleryPage() {
+    return `${GALLERY_URL}?size=${device.size.join("x")}&install`;  // With "install" it shows its Install buttons
+}
+
+/**
+ * Reads the screen asked in the address, as in screens.html#install=co2-wall. It stays there until the device answers,
+ * because the page can reload by itself, and is then removed, so that reloading does not ask again.
+ */
+function openInstallLink() {
+    if (!device || !location.hash.startsWith("#install=")) return;
+    const match = location.hash.match(/^#install=([a-z0-9-]{1,16})$/);
+    history.replaceState(null, "", location.pathname + location.search);
+    // Not inside a page of another site, which could hide this one
+    if (!match || window.top !== window.self) return;
+    if (device.maxInstalled) getGalleryScreen(match[1]);
+    else showScreenMessage("This device cannot install screens.", true);
+}
+
+async function readGallery(path) {
+    const base = `${GALLERY_URL}screens/`;
+    const url = new URL(path, base).href;
+    if (!url.startsWith(base)) throw new Error("File outside the gallery");
+    // Not fetchWithTimeout(): its time does not include the content
+    const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.blob();
+}
+
+/**
+ * Gets a screen from the gallery, and continues as with a file chosen by hand.
+ * Any page can open the link, so only the Install button can install it.
+ */
+async function getGalleryScreen(id) {
+    const choice = ++choices;
+    const size = device.size.join("x");
+    document.getElementById("installForm").classList.add("hidden");
+    document.getElementById("installCard").scrollIntoView({ block: "nearest" });
+    showScreenMessage("Reading the gallery…");
+    try {
+        const index = JSON.parse(await (await readGallery("index.json")).text());
+        const found = index.screens.find(item => item.id === id);
+        let problem = "";
+        if (!found) problem = "The gallery does not have that screen.";
+        else if (!found.files[size]) problem = `${found.name}: it is not available for this display (${size}).`;
+        else if (found.format > (device.format || 1)) problem = `${found.name}: it needs a newer firmware. Update the device first.`;
+        const file = problem ? null : new File([await readGallery(found.files[size])], `${id}-${size}.json`);
+        if (choice !== choices) return;
+        if (problem) {
+            showScreenMessage(problem, true);
+            return;
+        }
+        await chooseScreen(file);
+        document.getElementById("installCard").scrollIntoView({ block: "nearest" });
+    } catch (error) {
+        console.error("Error reading the gallery:", error);
+        if (choice !== choices) return;
+        showScreenMessage("Could not get the screen from the gallery. ", true);
+        const link = document.createElement("a");
+        link.href = getGalleryPage();
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Download it there";
+        document.getElementById("screenMessage").append(link, " and choose the file here.");
+    }
 }
 
 /**
@@ -250,6 +322,7 @@ async function loadScreens() {
  */
 async function chooseScreen(file) {
     if (!file || !device || !device.maxInstalled) return;
+    const choice = ++choices;
     const install = document.getElementById("installForm");
     install.classList.add("hidden");
     showScreenMessage("");
@@ -257,7 +330,9 @@ async function chooseScreen(file) {
         showScreenMessage(`${file.name}: ${describeScreenError({ error: "file size" })}.`, true);
         return;
     }
-    chosenText = await file.text();
+    const text = await file.text();
+    if (choice !== choices) return;
+    chosenText = text;
     let data = {};
     try {
         data = JSON.parse(chosenText) || {};
@@ -279,14 +354,16 @@ async function installScreen() {
     const screen = document.getElementById("targetScreen").value;
     const old = findScreen(screen);
     if (old && !confirm(`Replace the screen "${getScreenName(old)}"?`)) return;
+    const name = document.getElementById("chosenName").textContent;
+    const text = chosenText;  // Another one can be chosen while it waits
     button.disabled = true;
     try {
         await finishSaving();
         showScreenMessage("Installing…");
-        const result = await postScreen("upload", screen, chosenText);
+        const result = await postScreen("upload", screen, text);
         if (result.ok) {
-            showScreenMessage(`${document.getElementById("chosenName").textContent}: installed.`);
-            document.getElementById("installForm").classList.add("hidden");
+            showScreenMessage(`${name}: installed.`);
+            if (text === chosenText) document.getElementById("installForm").classList.add("hidden");
         } else {
             showScreenMessage(`Not installed: ${describeScreenError(result)}.`, true);
         }
@@ -332,5 +409,6 @@ document.addEventListener("DOMContentLoaded", () => {
         dropZone.classList.remove("over");
         chooseScreen(event.dataTransfer.files[0]);
     });
+    window.addEventListener("hashchange", openInstallLink);
     loadScreens();
 });
