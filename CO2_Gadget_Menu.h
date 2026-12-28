@@ -1640,6 +1640,10 @@ TOGGLE(displayNormalScreen, displayNormalScreenMenu, "Screen: ", doNothing, noEv
   ,VALUE("Climate", SCREEN_CLIMATE, doNothing, enterEvent)
   ,VALUE("Particles", SCREEN_PARTICLES, doNothing, enterEvent)
   ,VALUE("Summary", SCREEN_SUMMARY, doNothing, enterEvent));
+
+TOGGLE(displayCarousel, displayCarouselMenu, "Carousel: ", doNothing, noEvent, wrapStyle
+  ,VALUE("ON", true, doNothing, enterEvent)
+  ,VALUE("OFF", false, doNothing, enterEvent));
 #endif
 
 MENU(displayConfigMenu, "Display Config", doNothing, noEvent, wrapStyle
@@ -1654,6 +1658,7 @@ MENU(displayConfigMenu, "Display Config", doNothing, noEvent, wrapStyle
   ,SUBMENU(activeDisplayReverse)
 #ifdef SUPPORT_TFT
   ,SUBMENU(displayNormalScreenMenu)
+  ,SUBMENU(displayCarouselMenu)
   ,SUBMENU(displayMainValueMenu)
 #endif
   ,SUBMENU(activeDisplayShowTemperature)
@@ -2426,6 +2431,7 @@ result idle(menuOut &o, idleEvent e) {
             Serial.println("-->[MENU] Event idleStart");
 #endif
             setInMenu(false);
+            carouselMillis = millis();
             //       nav.poll();
 
 #if defined(SUPPORT_TFT) || defined(SUPPORT_OLED) || defined(SUPPORT_EINK)

@@ -41,6 +41,8 @@ bool setDisplayValue(uint8_t index, int value) {
 // The screen that stays on the display, and what the other ones are used for
 const char *const displayScreenKeys[DISPLAY_SCREENS] = {"dispScreen", "scrClimate", "scrParticles", "scrSummary"};
 
+const char *const carouselSecondsKeys[DISPLAY_SCREENS] = {"secMain", "secClimate", "secParticles", "secSummary"};
+
 uint8_t *getScreenSetting(uint8_t index) {
     return (index == 0) ? &displayNormalScreen : &displayScreenUse[index];
 }
@@ -511,6 +513,9 @@ void initPreferences() {
     for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) setDisplayValue(i, preferences.getUChar(displayValueKeys[i], MEASUREMENT_AUTO));
     for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) setScreenSetting(i, preferences.getUChar(displayScreenKeys[i], 0));
     displayReturnTime = preferences.getUShort("dispReturn", 30);
+    displayCarousel = preferences.getBool("dispCarousel", false);
+    carouselStayOnCO2 = preferences.getBool("carouselCO2", true);
+    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) carouselSeconds[i] = preferences.getUShort(carouselSecondsKeys[i], 10);
 #endif
     wakeDisplayOnCO2Alert = preferences.getBool("wakeOnCO2Alert", true);
 
@@ -605,7 +610,8 @@ void loadCalibrationValue() {
     preferences.end();
 }
 
-void putPreferences() {
+// Returns false, without saving anything, if the storage cannot be opened
+bool putPreferences() {
     Serial.println("-->[PREF] Saving preferences to NVR");
     // MQTT on wake requires WiFi on wake — auto-enable WiFi if MQTT is set.
     // This catches ALL save paths: menu, serial, and web UI (which calls putPreferences() directly).
@@ -633,7 +639,10 @@ void putPreferences() {
     }
 #endif
     // preferences.end();
-    preferences.begin("CO2-Gadget", false);
+    if (!preferences.begin("CO2-Gadget", false)) {
+        Serial.println("-->[PREF] Error: cannot open the storage, preferences not saved");
+        return false;
+    }
     preferences.putUInt("prefVersion", prefVersion);
     preferences.putUInt("prefRevision", prefRevision);
     preferences.putUInt("firmVerMajor", firmVersionMajor);
@@ -715,6 +724,9 @@ void putPreferences() {
     for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) preferences.putUChar(displayValueKeys[i], *getDisplayValue(i));
     for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) preferences.putUChar(displayScreenKeys[i], *getScreenSetting(i));
     preferences.putUShort("dispReturn", displayReturnTime);
+    preferences.putBool("dispCarousel", displayCarousel);
+    preferences.putBool("carouselCO2", carouselStayOnCO2);
+    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) preferences.putUShort(carouselSecondsKeys[i], carouselSeconds[i]);
 #endif
     preferences.putBool("wakeOnCO2Alert", wakeDisplayOnCO2Alert);
 
@@ -751,6 +763,7 @@ void putPreferences() {
 #ifdef DEBUG_PREFERENCES
     printActualSettings();
 #endif
+    return true;
 }
 
 String getCO2GadgetVersionAsJson() {
@@ -872,6 +885,9 @@ String getActualSettingsAsJson(bool includePasswords = false) {
     for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) doc[displayValueKeys[i]] = *getDisplayValue(i);
     for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) doc[displayScreenKeys[i]] = *getScreenSetting(i);
     doc["dispReturn"] = displayReturnTime;
+    doc["dispCarousel"] = (int)displayCarousel;
+    doc["carouselCO2"] = (int)carouselStayOnCO2;
+    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) doc[carouselSecondsKeys[i]] = carouselSeconds[i];
 #endif
     doc["wakeOnCO2Alert"] = wakeDisplayOnCO2Alert;
     doc["sampInterval"] = sampleInterval;
@@ -948,9 +964,8 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
 #endif
 
     // Save preferences to non-volatile memory (Preferences)
-    try {
-        preferences.begin("CO2-Gadget", false);
-
+    // Nothing changes, not even in RAM, if the storage cannot be opened
+    if (preferences.begin("CO2-Gadget", false)) {
         if (JsonDocument.containsKey("customCalValue")) {
             customCalibrationValue = JsonDocument["customCalValue"];
         }
@@ -1238,6 +1253,15 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
             }
         }
         if (JsonDocument.containsKey("dispReturn")) displayReturnTime = constrain(JsonDocument["dispReturn"].as<int>(), 0, 3600);
+        if (JsonDocument.containsKey("dispCarousel")) {
+            const bool newCarousel = JsonDocument["dispCarousel"].as<int>() != 0;
+            if (newCarousel != displayCarousel) shouldRedrawDisplay = true;
+            displayCarousel = newCarousel;
+        }
+        if (JsonDocument.containsKey("carouselCO2")) carouselStayOnCO2 = JsonDocument["carouselCO2"].as<int>() != 0;
+        for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) {
+            if (JsonDocument.containsKey(carouselSecondsKeys[i])) carouselSeconds[i] = constrain(JsonDocument[carouselSecondsKeys[i]].as<int>(), 0, 3600);
+        }
 #endif
 
         if (JsonDocument.containsKey("wakeOnCO2Alert")) {
@@ -1332,14 +1356,12 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
             wifiChanged = true;
         }
         preferences.end();
-    } catch (const std::exception& e) {
-        // Manage error while storing preferences
-        Serial.print("Error storing preferences: ");
-        Serial.println(e.what());
+    } else {
+        Serial.println("-->[PREF] Error: cannot open the storage, preferences not saved");
         return false;
     }
 
-    putPreferences();
+    const bool saved = putPreferences();
 #ifdef SUPPORT_BLE
     bool bleSettingsChanged = (previousEnableBLE != enableBLE) || (previousActiveBLE != activeBLE);
 #ifdef SUPPORT_BTHOME_BLE
@@ -1352,7 +1374,7 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
         refreshBLEOutputs("BLE settings changed from Web UI", true);
     }
 #endif
-    return true;
+    return saved;
 }
 
 bool setPreferenceValue(String key, String value) {
