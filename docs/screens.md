@@ -87,7 +87,7 @@ As on [e-ink displays](#e-ink-displays), there is only one color, with `"display
 
 A warning of your own: a filled `rect` with `source` and without `color` is only drawn while the value is high. A `text` on it with the color of the background is only seen then. The example [room-oled-128x64.json](screens/examples/room-oled-128x64.json) uses it to say "Open the window".
 
-An OLED display loses brightness where it is lit for a long time, and the image that is always there can remain marked. The carousel spreads this wear, and so does turning off the display (**Time To Off**, in the menu). Avoid filled rectangles that are always on.
+An OLED display loses brightness where it is lit for a long time, and the image that is always there can remain marked. The carousel spreads this wear. **Time To Off**, in the menu, also helps: it leaves the display at its lowest brightness, not off. Avoid filled rectangles that are always on.
 
 ## Asking an AI assistant for a screen
 
