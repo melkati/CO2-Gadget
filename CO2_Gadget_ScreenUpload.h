@@ -151,7 +151,13 @@ void initScreenUpload() {
         finishScreenInstall(screenId);
         const String path = getScreenFilePath(screenId, false);
         if (!SPIFFS.exists(path)) return sendScreenResult(request, 404, "screen");
-        AsyncWebServerResponse *response = request->beginResponse(SPIFFS, path, "application/json");
+        // A file response takes about 13 KB of memory, and the page asks for all the screens while it loads
+        String json;
+        File file = SPIFFS.open(path);
+        json.reserve(file.size());
+        while (file.available()) json += (char)file.read();
+        file.close();
+        AsyncWebServerResponse *response = request->beginResponse(200, "application/json", json);
         response->addHeader("Cache-Control", "no-store");
         request->send(response);
     });

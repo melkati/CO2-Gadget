@@ -85,14 +85,30 @@ function makeButton(text, className, onClick) {
 }
 
 /**
+ * Reads the installed screens. It tries again if the connection is cut or the answer does not end, for example
+ * because the device restarts.
+ */
+async function readDevice(retries = 3) {
+    try {
+        const answer = fetchWithTimeout("/api/screens", {}, 8000).then(response => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return response.json();
+        });
+        return await Promise.race([answer, new Promise((resolve, reject) => setTimeout(reject, 10000, new Error("No answer")))]);
+    } catch (error) {
+        if (retries === 0) throw error;
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        return readDevice(retries - 1);
+    }
+}
+
+/**
  * Shows the installed screens. The names are read from the files, one at a time.
  */
 async function loadScreens() {
     const list = document.getElementById("screenList");
     try {
-        const response = await fetchWithTimeout("/api/screens", {}, 8000);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        device = await response.json();
+        device = await readDevice();
     } catch (error) {
         console.error("Error reading the screens:", error);
         list.replaceChildren("Could not read the screens. ", makeButton("Retry", "btn-secondary", loadScreens));
@@ -195,5 +211,6 @@ document.addEventListener("DOMContentLoaded", () => {
         dropZone.classList.remove("over");
         chooseScreen(event.dataTransfer.files[0]);
     });
+    sessionStorage.removeItem("screenReloads");  // See screens.html
     loadScreens();
 });

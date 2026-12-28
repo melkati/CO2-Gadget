@@ -7,8 +7,17 @@
     <script>(function(){var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("theme",t);})();</script>
     <link rel="stylesheet" href="./style.css" />
     <!-- Shared code of all the pages: this one has no copy of its own, to save space in the device -->
-    <script defer src="./ota.js"></script>
-    <script defer src="./screens.js"></script>
+    <script>
+        // A busy device can cut a connection, and browsers do not ask for a script again
+        function reloadPage() {
+            const times = Number(sessionStorage.getItem("screenReloads"));
+            sessionStorage.setItem("screenReloads", times < 3 ? times + 1 : 0);
+            if (times < 3) setTimeout(() => location.reload(), 1500);
+            else document.getElementById("screenList").textContent = "The device is busy. Reload the page.";
+        }
+    </script>
+    <script defer src="./ota.js" onerror="reloadPage()"></script>
+    <script defer src="./screens.js" onerror="reloadPage()"></script>
 </head>
 
 <body>
