@@ -46,8 +46,8 @@ This repository is primarily aimed at **developers and advanced users**. If you'
 
 ### 🖥️ Display Support
 - **TFT color displays** — ST7789 (135×240, 240×240, 320×170), ST7735
-- **Several screens on TFT displays** — main, climate, particles and summary, changed with a short press of the buttons or automatically (carousel), in the order that you choose
-- **Your own screens on TFT displays** — add up to 8 more with JSON files, without changing the firmware. Install them from **Preferences → Open Screens**. Choose them in the [gallery](https://co2gadget-screens.emariete.com/), make them with the [editor](https://co2gadget-screens.emariete.com/editor.html) or write them ([format and examples](docs/screens.md))
+- **Several screens on TFT and e-ink displays** — main, climate, particles and summary, changed with a short press of the buttons (TFT) or automatically (carousel), in the order that you choose
+- **Your own screens on TFT and e-ink displays** — add up to 8 more with JSON files, without changing the firmware. Install them from **Preferences → Open Screens**. For TFT displays, choose them in the [gallery](https://co2gadget-screens.emariete.com/), make them with the [editor](https://co2gadget-screens.emariete.com/editor.html). For any of them, write the file ([format and examples](docs/screens.md))
 - **OLED displays** — SSH1106, SSD1306 (128×64 I2C)
 - **E-Ink displays** — DEPG0213BN (2.13″), GDEM0213B74 (2.13″), GDEW0213M21 (2.13″), GDEM029T94 (2.9″), GDEH0154D67 (1.54″), GDEM029C90 (2.9″)
 - **Fully functional without display** — all features accessible via web UI, serial, BLE, or MQTT
@@ -207,7 +207,7 @@ PM sensors are detected automatically, on the I²C bus (whichever CO₂ sensor i
 - Only what the sensor measures is published and shown: PM4.0, for example, only with an SPS30 or SEN5x.
 - On TFT displays and in the web UI, PM2.5 is green up to 15 µg/m³ (WHO guideline for the 24-hour average), orange up to 37 µg/m³ (WHO interim target 3) and red above.
 - When the thresholds of the display, MQTT or Bluetooth (BTHome) hold back an update, a change of 5 µg/m³ in PM2.5 also lets it through. This value cannot be changed.
-- A PM sensor can work without a CO₂ sensor: CO₂ and its alarms are not published, nor temperature and humidity unless another sensor measures them. The home page of the web UI and TFT displays show PM2.5 as the main value. OLED and e-ink displays need a CO₂ reading to show values.
+- A PM sensor can work without a CO₂ sensor: CO₂ and its alarms are not published, nor temperature and humidity unless another sensor measures them. The home page of the web UI and TFT displays show PM2.5 as the main value. E-ink displays show their particles screen. OLED displays need a CO₂ reading to show values.
 
 **UART PM sensors** send their readings by themselves, so they need only power, GND and one data wire: sensor TX → board RX (the RX pin of the [pinout](docs/hardware-pinout.md)). There is nothing to select. The CO₂ sensor can be any I²C one; to use a UART CO₂ sensor at the same time, build with `PARTICLES_RX_GPIO` set to another free pin (see [build configuration](docs/build-configuration.md#uart-particle-sensors)). The IKEA Vindriktning keeps its own electronics and the data is taken from its internal TX pad: sources do not agree on whether that signal is 3.3 V or 5 V, so measure it or use a voltage divider.
 
@@ -363,7 +363,9 @@ CO2-Gadget/
 ├── CO2_Gadget_MQTT.h           # MQTT client + Home Assistant Discovery
 ├── CO2_Gadget_ESP-NOW.h        # ESP-NOW communication
 ├── CO2_Gadget_TFT.h            # TFT display driver (TFT_eSPI)
-├── CO2_Gadget_ScreenFile.h     # Reader of the screens in JSON files (TFT)
+├── CO2_Gadget_ScreenFile.h     # Reader of the screens in JSON files (TFT, e-ink)
+├── CO2_Gadget_ScreenStore.h    # Loads the screens and keeps them in low power mode
+├── CO2_Gadget_ScreenMono.h     # Draws the screens in black and white (e-ink)
 ├── CO2_Gadget_OLED.h           # OLED display driver (U8g2)
 ├── CO2_Gadget_EINK.h           # E-Ink display driver (GxEPD2)
 ├── CO2_Gadget_CircularBufferManager.h  # Rolling data buffer for web charts

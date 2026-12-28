@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "particles",
+  "name": "Particles",
+  "description": "PM2.5, with temperature, CO2 and humidity",
+  "author": "CO2 Gadget",
+  "license": "GPL-3.0-or-later",
+  "display": "eink",
+  "size": [212, 104],
+  "items": [
+    { "type": "icons", "x": 0, "y": 0 },
+    { "type": "battery", "x": 180, "y": 2 },
+    { "type": "text", "x": 146, "y": 2, "text": "PM2.5", "align": "center", "font": "mini" },
+    { "type": "value", "x": 88, "y": 22, "source": "pm25", "font": "big", "align": "center" },
+    { "type": "units", "x": 208, "y": 68, "source": "pm25", "font": "mini", "align": "right" },
+    { "type": "value", "x": 4, "y": 90, "source": "temperature", "icon": true, "units": true, "font": "mini" },
+    { "type": "value", "x": 110, "y": 90, "source": "co2", "align": "center", "units": true, "font": "mini" },
+    { "type": "value", "x": 208, "y": 90, "source": "humidity", "align": "right", "icon": true, "units": true, "font": "mini" }
+  ]
+}

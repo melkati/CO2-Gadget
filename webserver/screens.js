@@ -132,8 +132,9 @@ function moveScreen(index, step) {
     saveSettings();
 }
 
-function readSeconds(input) {
-    input.value = Math.min(3600, Math.max(0, Math.round(Number(input.value) || 0)));
+function readSeconds(input, minimum = 0) {
+    const value = Math.min(3600, Math.max(0, Math.round(Number(input.value) || 0)));
+    input.value = value > 0 ? Math.max(value, minimum) : 0;
     return Number(input.value);
 }
 
@@ -209,7 +210,7 @@ function makeRow(item, index) {
         saveSettings();
     });
     seconds.addEventListener("change", () => {
-        item.seconds = readSeconds(seconds);
+        item.seconds = readSeconds(seconds, device.minSeconds);
         saveSettings();
     });
     row.append(up, down, text, shown, time);
@@ -240,7 +241,10 @@ async function loadScreens() {
         return;
     }
     document.getElementById("chooseButton").disabled = false;
-    document.getElementById("displaySize").textContent = device.size.join("x");
+    const types = { tft: "TFT", eink: "e-ink", oled: "OLED" };
+    document.getElementById("displaySize").textContent = `${types[device.display] || device.display}, ${device.size.join("x")}`;
+    // An e-ink display must not change often
+    if (device.minSeconds > 1) document.getElementById("minSecondsNote").textContent = `This display needs at least ${device.minSeconds} seconds for each one. `;
     document.getElementById("lowPowerNote").classList.toggle("hidden", !device.lowPower);
     document.getElementById("installCard").classList.toggle("hidden", !device.maxInstalled);
     document.getElementById("returnTime").value = device.returnTime;
@@ -387,7 +391,7 @@ document.addEventListener("DOMContentLoaded", () => {
     sessionStorage.removeItem("screenReloads");  // See screens.html
     const settings = {
         normal: element => element.value,
-        returnTime: readSeconds,
+        returnTime: element => readSeconds(element),
         carousel: element => element.checked,
         stayOnCO2: element => element.checked
     };

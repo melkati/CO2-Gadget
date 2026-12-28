@@ -131,9 +131,9 @@ On TFT displays, `dispMain`, `dispLeft`, `dispCenter` and `dispRight` choose the
 
 The home page follows them. `/getLiveData` gives the result in `shown`, with the automatic values already decided and without those that have no sensor: the main value first, then the left, center and right ones, for example `["temp", "co2", "hum"]`. The names are those of the values in the same response (`co2`, `temp`, `hum`, `pm25`). `shown` is left out when the four settings are automatic and `showTemp` and `showHumidity` are on, and on boards without a TFT display: the home page then uses its default layout.
 
-Also on TFT displays, `dispScreen` is the screen that stays on the display: `main`, `climate`, `particles`, `summary`, or `1` to `8` for an installed one. `dispReturn` is the time in seconds to go back to it after using the buttons (0 to 3600, `0` = never).
+On TFT and e-ink displays, `dispScreen` is the screen that stays on the display: `main`, `climate`, `particles`, `summary`, or `1` to `8` for an installed one. `dispReturn` is the time in seconds to go back to it after using the buttons (0 to 3600, `0` = never).
 
-`scrList` has all the screens in their order, each one with its seconds in the carousel (0 to 3600, `0` = only with the buttons) or `off` to hide it, for example `main:10,1:20,climate:0,particles:off,summary:10`. The screens that are left out go at the end, with 10 seconds. The setting also has the places of the installed screens that are free.
+`scrList` has all the screens in their order, each one with its seconds in the carousel (0 to 3600, `0` = only with the buttons) or `off` to hide it, for example `main:10,1:20,climate:0,particles:off,summary:10`. The screens that are left out go at the end, with 10 seconds. On e-ink displays they have 300 seconds, and a time from 1 to 179 is stored as 180. The setting also has the places of the installed screens that are free.
 
 `dispCarousel` (`0` or `1`) turns on the carousel. With `carouselCO2` (`0` or `1`), the display stays on a screen with the CO₂ while it is above the red threshold (`co2RedRange`).
 
@@ -270,7 +270,7 @@ Answer of `/circularBufferData`:
 
 ---
 
-## Screens of the Display (TFT boards)
+## Screens of the Display (TFT and e-ink boards)
 
 The built-in screens are `main`, `climate`, `particles` and `summary`. On boards built with `SUPPORT_SCREEN_FILES`, up to 8 more can be installed, in the places `1` to `8`. The format of the files is in [Screens in JSON files](screens.md).
 
@@ -283,7 +283,7 @@ The built-in screens are `main`, `climate`, `particles` and `summary`. On boards
 
 Without `SUPPORT_SCREEN_FILES` there is only the first one. The order and the settings are changed with [`/savePreferences`](#save-multiple-preferences-post).
 
-`/api/screens` gives `display`, `size` (width and height), `lowPower` (`true`: the device sleeps, and the installed screens must fit in 2 KB), `maxInstalled` (`0` without `SUPPORT_SCREEN_FILES`), `format` (the newest version of the format that the firmware reads), `maxSize` (bytes of a file), `available` (free bytes for files), `normal` (the normal screen), `returnTime` (seconds), `carousel`, `stayOnCO2` and `screens`, in their order. Each screen has:
+`/api/screens` gives `display` (`tft` or `eink`), `size` (width and height), `minSeconds` (the shortest time of a screen in the carousel, besides 0), `lowPower` (`true`: the device sleeps, and the installed screens must fit in 2 KB), `maxInstalled` (`0` without `SUPPORT_SCREEN_FILES`), `format` (the newest version of the format that the firmware reads), `maxSize` (bytes of a file), `available` (free bytes for files), `normal` (the normal screen), `returnTime` (seconds), `carousel`, `stayOnCO2` and `screens`, in their order. Each screen has:
 
 | Property | Meaning |
 |---|---|
@@ -339,7 +339,7 @@ These are HTML pages served from SPIFFS (gzipped, with iOS fallback):
 | `/calibration.html` | Live CO₂ readings and FRC calibration form |
 | `/charts.html` | Historical data with interactive Highcharts graphs and CSV/JSON/PNG/SVG export |
 | `/low_power.html` | Deep sleep threshold configuration (4-tab interface) |
-| `/screens.html` | Install, download and delete [screens in JSON files](screens.md) (linked from Preferences). Accepts [links of the gallery](screens.md#from-the-gallery): `#install=<id>`. Only on TFT boards built with `SUPPORT_SCREEN_FILES` |
+| `/screens.html` | Install, download and delete [screens in JSON files](screens.md) (linked from Preferences). Accepts [links of the gallery](screens.md#from-the-gallery): `#install=<id>`. Only on TFT and e-ink boards built with `SUPPORT_SCREEN_FILES` |
 | `/ota.html` | OTA firmware upload (linked from Preferences → Maintenance). `/update` and `/ota/*` answer `403` while OTA is off (device menu: WIFI Config → OTA Enable) |
 
 All pages support dark/light mode (auto-detected + manual toggle, persisted in `localStorage`).
