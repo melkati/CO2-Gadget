@@ -13,6 +13,7 @@ Usage:
     python server.py [--port 8080]
 """
 import argparse
+import json
 import os
 import random
 import re
@@ -46,6 +47,7 @@ _DEFINE_TO_FEATURE = {
     "SUPPORT_OTA":             "OTA",
     "SUPPORT_LOW_POWER":       "LowPower",
     "SUPPORT_CIRCULAR_BUFFER": "CircularBuffer",
+    "SUPPORT_SCREEN_FILES":    "ScreenFiles",
 }
 
 _DEFAULT_FEATURES: dict = {v: False for v in _DEFINE_TO_FEATURE.values()}
@@ -207,6 +209,10 @@ prefs: dict = {
     "actESPnowWake":        False,
     "displayOnWake":        True,
     "tToDispOff":           60,
+    "dispMain":             0,
+    "dispLeft":             0,
+    "dispCenter":           0,
+    "dispRight":            0,
     "dispOffOnExP":         False,
     "displayReverse":       False,
     "DisplayBright":        128,
@@ -576,6 +582,7 @@ _EMU_INJECT = r"""
     OTA:            'SUPPORT_OTA',
     LowPower:       'SUPPORT_LOW_POWER',
     CircularBuffer: 'SUPPORT_CIRCULAR_BUFFER',
+    ScreenFiles:    'SUPPORT_SCREEN_FILES',
   };
 
   const LABELS = {
@@ -589,6 +596,7 @@ _EMU_INJECT = r"""
     OTA:            'OTA Updates',
     LowPower:       'Low Power / Deep Sleep',
     CircularBuffer: 'Charts (Circular Buffer)',
+    ScreenFiles:    'Screens in JSON files (TFT)',
   };
 
   const fab    = document.getElementById('__emu_fab');
@@ -873,6 +881,7 @@ def api_bthome_bind_key():
 def api_save():
     data = request.get_json(force=True, silent=True) or {}
     _apply_bthome_selection(data.pop("bthomeSensors", None))
+    screen_settings.update({key: data.pop(key) for key in screen_settings if key in data})
     prefs.update(data)
     return Response("OK", status=200)
 
@@ -1061,6 +1070,157 @@ def api_cp_status():
     })
 
 
+# ── Screens in JSON files ─────────────────────────────────────────────────────
+# Same answers as CO2_Gadget_ScreenUpload.h, on a 240x135 display. Only the main
+# properties of the files are checked: the reference is CO2_Gadget_ScreenFile.h.
+
+SCREEN_SIZE = [240, 135]
+SCREEN_MAX_SIZE = 4096
+SCREEN_TYPES = ("icons", "battery", "batteryVoltage", "value", "units", "text", "line", "rect")
+SCREEN_SOURCES = ("co2", "temperature", "humidity", "pm25", "pm1", "pm4", "pm10")
+BUILT_IN_SCREENS = {"main": "Main", "climate": "Climate", "particles": "Particles", "summary": "Summary"}
+MAX_INSTALLED_SCREENS = 8
+screen_files: dict = {}  # The body of each installed screen, by its place: "1" to "8"
+screen_settings: dict = {
+    "scrList": "main:10,climate:10,particles:10,summary:10",
+    "dispScreen": "main", "dispReturn": 30, "dispCarousel": 0, "carouselCO2": 1,
+}
+
+
+def _screen_list() -> list:
+    """The order and seconds of all the places. The ones that are not in the setting go at the end."""
+    result = {}
+    for part in screen_settings["scrList"].split(","):
+        name, _, seconds = part.partition(":")
+        if name in BUILT_IN_SCREENS or name in _screen_places():
+            result.setdefault(name, seconds)
+    for name in [*BUILT_IN_SCREENS, *_screen_places()]:
+        result.setdefault(name, "10")
+    return list(result.items())
+
+
+def _screen_places() -> list:
+    return [str(number + 1) for number in range(MAX_INSTALLED_SCREENS)]
+
+
+def _screen_result(code: int, error: str = "", item: int = 0, screen: str = ""):
+    result: dict = {"ok": not error}
+    if error:
+        result["error"] = error
+    if item:
+        result["item"] = item
+    if screen:
+        result["screen"] = screen
+    return jsonify(result), code
+
+
+def _from_other_site() -> bool:
+    origin = request.headers.get("Origin")
+    return origin is not None and origin.split("://")[-1].lower() != request.host.lower()
+
+
+def _check_screen(body: bytes):
+    """Returns the wrong property and the number of its item, or None."""
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return "JSON", 0
+    if not isinstance(data, dict) or data.get("format") != 1:
+        return "format", 0
+    for key in ("id", "name"):
+        if not isinstance(data.get(key), str) or not data[key]:
+            return key, 0
+    if data.get("display") != "tft":
+        return "display", 0
+    if data.get("size") != SCREEN_SIZE:
+        return "size", 0
+    items = data.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 32:
+        return "items", 0
+    for number, item in enumerate(items, 1):
+        if item.get("type") not in SCREEN_TYPES:
+            return "type", number
+        if item["type"] in ("value", "units") and item.get("source") not in SCREEN_SOURCES:
+            return "source", number
+    return None
+
+
+@app.route("/api/screens")
+def api_screens():
+    screens = []
+    for name, seconds in _screen_list():
+        built_in = name in BUILT_IN_SCREENS
+        if not built_in and name not in screen_files:
+            continue
+        info = {"screen": name, "builtIn": built_in, "shown": seconds != "off",
+                "seconds": 10 if seconds == "off" else int(seconds)}
+        if built_in:
+            info["name"] = BUILT_IN_SCREENS[name]
+            info["available"] = name != "particles"  # As a device without a particle sensor
+        else:
+            data = json.loads(screen_files[name])
+            info["available"] = not _emu_low_power_enabled()
+            info["bytes"] = len(screen_files[name])
+            info.update({key: data[key] for key in ("id", "name", "author", "license") if key in data})
+        screens.append(info)
+    return jsonify({
+        "display": "tft", "size": SCREEN_SIZE, "maxSize": SCREEN_MAX_SIZE, "maxInstalled": MAX_INSTALLED_SCREENS,
+        "available": 150000 - sum(len(body) for body in screen_files.values()), "lowPower": _emu_low_power_enabled(),
+        "normal": screen_settings["dispScreen"], "returnTime": screen_settings["dispReturn"],
+        "carousel": bool(screen_settings["dispCarousel"]), "stayOnCO2": bool(screen_settings["carouselCO2"]),
+        "screens": screens,
+    })
+
+
+@app.route("/api/screens/file")
+def api_screens_file():
+    name = request.args.get("screen")
+    if name not in _screen_places():
+        return _screen_result(400, "screen")
+    if name not in screen_files:
+        return _screen_result(404, "screen")
+    return Response(screen_files[name], mimetype="application/json")
+
+
+@app.route("/api/screens/upload", methods=["POST"])
+def api_screens_upload():
+    name = request.args.get("screen")
+    if _from_other_site():
+        return _screen_result(403, "origin")
+    if name not in ["new", *_screen_places()]:
+        return _screen_result(400, "screen")
+    body = request.get_data()
+    if len(body) > SCREEN_MAX_SIZE:
+        return _screen_result(413, "file size")
+    if not body:
+        return _screen_result(400, "file size")
+    wrong = _check_screen(body)
+    if wrong:
+        return _screen_result(400, *wrong)
+    if name == "new":
+        name = next((place for place in _screen_places() if place not in screen_files), "")
+        if not name:
+            return _screen_result(409, "full")
+    if name not in screen_files:
+        others = [f"{place}:{seconds}" for place, seconds in _screen_list() if place != name]
+        screen_settings["scrList"] = ",".join([*others, f"{name}:10"])
+    screen_files[name] = body
+    return _screen_result(200, screen=name)
+
+
+@app.route("/api/screens/delete", methods=["POST"])
+def api_screens_delete():
+    name = request.args.get("screen")
+    if _from_other_site():
+        return _screen_result(403, "origin")
+    if name not in _screen_places():
+        return _screen_result(400, "screen")
+    screen_files.pop(name, None)
+    if screen_settings["dispScreen"] == name:
+        screen_settings["dispScreen"] = "main"
+    return _screen_result(200)
+
+
 # ── Emulator control API ──────────────────────────────────────────────────────
 
 @app.route("/emu/state")
@@ -1131,7 +1291,9 @@ def serve_js_bundle(filename: str) -> Response:
     """
     src_name = _JS_ALIAS.get(filename, filename)
     parts = []
-    for name in _JS_COMMON_FILES + [src_name]:
+    # screens.html takes the common files from ota.js
+    common = [] if src_name == "screens.js" else _JS_COMMON_FILES
+    for name in common + [src_name]:
         path = os.path.join(WEBSERVER_DIR, name)
         try:
             with open(path, encoding="utf-8") as f:

@@ -5,7 +5,7 @@
 let supportBTHomeBLE = false;
 // [BTHOME-SENSEL] descriptor list + budget provided by the device for the sensor-selection UI.
 let bthomeSensorDescriptors = [];
-const displayValueIds = ["dispMain", "dispLeft", "dispCenter", "dispRight", "dispScreen", "scrClimate", "scrParticles", "scrSummary", "dispReturn", "dispCarousel", "secMain", "secClimate", "secParticles", "secSummary", "carouselCO2"];
+const displayValueIds = ["dispMain", "dispLeft", "dispCenter", "dispRight"];
 let bthomeBudgetMax = 24;
 
 function restoreBTHomeSensorSelection(descriptors, selection) {
@@ -191,6 +191,7 @@ function populateFormWithPreferences(preferences) {
     // Only sent by boards whose display supports choosing the values
     if (preferences.dispMain !== undefined) {
         document.getElementById("displayValues").classList.remove("hidden");
+        document.getElementById("screensSection").classList.remove("hidden");
         displayValueIds.forEach(id => setFormValue(id, preferences[id]));
     }
     setFormCheckbox("showTemp", preferences.showTemp);
@@ -746,11 +747,46 @@ function savePreferences() {
 }
 
 /**
- * Backs up preferences by saving them to a JSON file.
+ * Reads the installed screens, one at a time, and the order and use of all of them.
+ * @returns {Promise<Object|undefined>} The files by the name of their place, and the settings.
  */
-function backupPreferences() {
+async function readScreensBackup() {
+    if (document.getElementById("screensSection").classList.contains("hidden")) return undefined;
+    const read = async url => {
+        const response = await fetchWithTimeout(url, {}, 8000);
+        if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+        return response.json();
+    };
+    const device = await read('/api/screens');
+    const files = {};
+    for (const { screen, builtIn } of device.screens) {
+        if (!builtIn) files[screen] = await read(`/api/screens/file?screen=${screen}`);
+    }
+    return {
+        files,
+        settings: {
+            scrList: device.screens.map(item => `${item.screen}:${item.shown ? item.seconds : 'off'}`).join(','),
+            dispScreen: device.normal,
+            dispReturn: device.returnTime,
+            dispCarousel: Number(device.carousel),
+            carouselCO2: Number(device.stayOnCO2)
+        }
+    };
+}
+
+/**
+ * Backs up preferences by saving them to a JSON file, with the installed screens.
+ */
+async function backupPreferences() {
     if (!settingsLoaded) return;
     const preferencesData = collectPreferencesData();
+    try {
+        const screens = await readScreensBackup();
+        if (screens) preferencesData.screens = screens;
+    } catch (error) {
+        console.error('Error reading the screens:', error);
+        if (!confirm('Could not read the screens of the display. Save the backup without them?')) return;
+    }
     const jsonData = JSON.stringify(preferencesData);
     const blob = new Blob([jsonData], { type: 'application/json' });
     const a = document.createElement('a');
@@ -765,12 +801,48 @@ function backupPreferences() {
 }
 
 /**
+ * Installs the screens of a backup, each one in its place, and then their order and use. The device checks each file.
+ * @param {Object} [screens] - What readScreensBackup() returned.
+ */
+async function restoreScreens(screens) {
+    if (!screens || !screens.settings) return;
+    if (document.getElementById("screensSection").classList.contains("hidden")) {
+        alert('This device does not support the screens of the backup. They are not restored.');
+        return;
+    }
+    const files = Object.entries(screens.files || {});
+    const names = files.map(([, file]) => file.name).join(', ');
+    if (!confirm(`Restore now the screens of the display${names ? ` (${names})` : ''} and their settings? The files replace the ones installed in the same places.`)) return;
+    const results = [];
+    for (const [place, file] of files) {
+        let result;
+        try {
+            const response = await fetchWithTimeout(`/api/screens/upload?screen=${encodeURIComponent(place)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(file)
+            }, 15000);
+            result = await response.json();
+        } catch (error) {
+            console.error('Error installing a screen:', error);
+            result = { error: 'no answer' };
+        }
+        const item = result.item ? ` in item ${result.item}` : '';
+        results.push(`${file.name}: ${result.ok ? 'installed' : `not installed (${result.error}${item})`}`);
+    }
+    const saved = await postSettings('/savePreferences', screens.settings).then(() => true, () => false);
+    results.push(`Order and use: ${saved ? 'restored' : 'not restored'}`);
+    alert(`Screens:\n${results.join('\n')}\n\nThe rest of the preferences are in the form: press Save to keep them.`);
+}
+
+/**
  * Restores preferences from the provided JSON data.
  * @param {string} preferencesData - The JSON string containing preferences data.
  */
 function restorePreferencesFromData(preferencesData) {
     const preferences = JSON.parse(preferencesData);
     populateFormWithPreferences(preferences);
+    restoreScreens(preferences.screens);
 }
 
 /**

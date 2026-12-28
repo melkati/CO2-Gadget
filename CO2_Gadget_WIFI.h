@@ -887,6 +887,11 @@ String getCO2GadgetFeaturesAsJson() {
 #else
     doc["CircularBuffer"] = false;
 #endif
+#if defined(SUPPORT_SCREEN_FILES) && defined(SUPPORT_TFT)
+    doc["ScreenFiles"] = true;
+#else
+    doc["ScreenFiles"] = false;
+#endif
 
     String output;
     serializeJson(doc, output);
@@ -1344,6 +1349,10 @@ void serveGzippedFile(AsyncWebServerRequest *request, const char *spiffsPath, co
     }
 }
 
+#ifdef SUPPORT_TFT
+void initScreenUpload();  // CO2_Gadget_ScreenUpload.h, included after the display
+#endif
+
 void initWebServer() {
     if (!SPIFFS.begin()) {
         Serial.println("-->[WEBS][Error] Failed to mount SPIFFS");
@@ -1653,6 +1662,10 @@ void initWebServer() {
         request->send(SPIFFS, "/screenshot.bmp", "image/bmp", false);
         });
 #endif  // SUPPORT_SCREENSHOT
+
+#ifdef SUPPORT_TFT
+    initScreenUpload();
+#endif
 
     server.on("/readBatteryVoltage", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (request != nullptr) {

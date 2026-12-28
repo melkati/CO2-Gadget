@@ -64,6 +64,7 @@ def log(message):
 def bundle_sources():
     """Map each .gz in data/ to the existing source files it is built from."""
     bundles = {f"{page}.gz": SHARED_JS + [page] for page in PAGE_JS}
+    bundles["screens.js.gz"] = ["screens.js"]  # Uses the shared files of ota.js
     for html_file in WEBSERVER_DIR.glob("*.html"):
         bundles[f"{html_file.name}.gz"] = [html_file.name]
     for name in ("style.css", "favicon.png"):

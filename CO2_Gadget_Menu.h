@@ -1639,7 +1639,18 @@ TOGGLE(displayNormalScreen, displayNormalScreenMenu, "Screen: ", doNothing, noEv
   ,VALUE("Main", SCREEN_MAIN, doNothing, enterEvent)
   ,VALUE("Climate", SCREEN_CLIMATE, doNothing, enterEvent)
   ,VALUE("Particles", SCREEN_PARTICLES, doNothing, enterEvent)
-  ,VALUE("Summary", SCREEN_SUMMARY, doNothing, enterEvent));
+  ,VALUE("Summary", SCREEN_SUMMARY, doNothing, enterEvent)
+#ifdef SUPPORT_SCREEN_FILES
+  ,VALUE("Own 1", BUILT_IN_SCREENS, doNothing, enterEvent)
+  ,VALUE("Own 2", BUILT_IN_SCREENS + 1, doNothing, enterEvent)
+  ,VALUE("Own 3", BUILT_IN_SCREENS + 2, doNothing, enterEvent)
+  ,VALUE("Own 4", BUILT_IN_SCREENS + 3, doNothing, enterEvent)
+  ,VALUE("Own 5", BUILT_IN_SCREENS + 4, doNothing, enterEvent)
+  ,VALUE("Own 6", BUILT_IN_SCREENS + 5, doNothing, enterEvent)
+  ,VALUE("Own 7", BUILT_IN_SCREENS + 6, doNothing, enterEvent)
+  ,VALUE("Own 8", BUILT_IN_SCREENS + 7, doNothing, enterEvent)
+#endif
+);
 
 TOGGLE(displayCarousel, displayCarouselMenu, "Carousel: ", doNothing, noEvent, wrapStyle
   ,VALUE("ON", true, doNothing, enterEvent)

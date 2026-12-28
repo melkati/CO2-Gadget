@@ -558,6 +558,10 @@ void setDisplayReverse(bool reverse) {
     shouldRedrawDisplay = true;
 }
 
+#ifdef SUPPORT_SCREEN_FILES
+void findInstalledScreens();
+#endif
+
 void initDisplay(bool fastMode = false) {
     if (!fastMode) Serial.printf("-->[TFT ] Initializing display\n");
     // Display is rotated 90 degrees vs phisical orientation
@@ -576,6 +580,9 @@ void initDisplay(bool fastMode = false) {
     if (!fastMode) {
         initBacklight();
         displaySplashScreen();  // Display init and splash screen
+#ifdef SUPPORT_SCREEN_FILES
+        findInstalledScreens();
+#endif
         delay(2000);            // Enjoy the splash screen for 2 seconds
     } else {
         tft.fillScreen(TFT_BLACK);
@@ -1148,36 +1155,86 @@ void showSummary(TFT_eSprite *canvas, int32_t posX, int32_t posY, bool forceRedr
 ScreenFile *screenFile = nullptr;            // The one of screenFileOwner, or null to use the built-in screen
 uint8_t screenFileOwner = SCREEN_NONE;       // Screen whose file was looked for the last time
 uint32_t screenFileRetryMillis = 0;          // When there was not enough memory to read it, or 0
-const char *const screenFileNames[DISPLAY_SCREENS] = {"main", "climate", "particles", "summary"};
 
-// Reads the file that replaces a built-in screen, when there is one. Only one is in memory at a time
-void loadScreenFile(uint8_t screenId) {
-    if ((screenId == screenFileOwner) && ((screenFileRetryMillis == 0) || (millis() - screenFileRetryMillis < 10000))) return;
-    screenFileRetryMillis = 0;
-    free(screenFile);
-    screenFile = nullptr;
-    screenFileOwner = screenId;
-    if (deepSleepData.lowPowerMode != HIGH_PERFORMANCE) return;  // No files in low power mode
-    if (!SPIFFS.begin()) return;
-    const String path = String("/screens/") + screenFileNames[screenId] + ".json";
-    if (!SPIFFS.exists(path)) return;
+volatile bool screenFilesChanged = false;    // Set by the web server when a file is installed or deleted
 
+// While a file is being replaced, the new one has another name (CO2_Gadget_ScreenUpload.h)
+String getScreenFilePath(uint8_t screenId, bool isNew) {
+    return String("/screens/") + getScreenKey(screenId) + (isNew ? ".new" : ".json");
+}
+
+// Reads and checks a file. Returns nullptr and the screen, to be freed by the caller, or what is wrong (see parseScreenFile)
+const char *readScreenFile(const String &path, ScreenFile *&screen, int &wrongItem) {
     const char *error = "file size";
-    int wrongItem = -1;
+    screen = nullptr;
+    wrongItem = -1;
     File file = SPIFFS.open(path);
     const size_t size = file ? file.size() : 0;
     if ((size > 0) && (size <= SCREEN_FILE_MAX_SIZE)) {
         error = screenFileNoMemory;
         // The JSON in memory needs several times its size
-        if (ESP.getFreeHeap() > TFT_MIN_FREE_HEAP + sizeof(ScreenFile) + size * 3) screenFile = (ScreenFile *)calloc(1, sizeof(ScreenFile));
-        if (screenFile != nullptr) {
+        if (ESP.getFreeHeap() > TFT_MIN_FREE_HEAP + sizeof(ScreenFile) + size * 3) screen = (ScreenFile *)calloc(1, sizeof(ScreenFile));
+        if (screen != nullptr) {
             String json;
             json.reserve(size);
             while (file.available()) json += (char)file.read();  // readString() waits one second at the end
-            error = parseScreenFile(json, SCREEN_W, SCREEN_H, *screenFile, wrongItem);
+            error = parseScreenFile(json, SCREEN_W, SCREEN_H, *screen, wrongItem);
         }
     }
     file.close();
+    if (error != nullptr) {
+        free(screen);
+        screen = nullptr;
+    }
+    return error;
+}
+
+bool isScreenInstalled(uint8_t screenId) {
+    return SPIFFS.exists(getScreenFilePath(screenId, false)) || SPIFFS.exists(getScreenFilePath(screenId, true));
+}
+
+// Keeps what the choice of the screen needs to know of a file. Without a screen, it is missing or not valid
+void setInstalledScreen(uint8_t screenId, const ScreenFile *screen) {
+    const uint8_t bit = 1 << (screenId - BUILT_IN_SCREENS);
+    bool hasCO2 = false;
+    for (uint8_t i = 0; screen && (i < screen->screen.itemCount); i++) {
+        if ((screen->items[i].type == ITEM_VALUE) && (screen->items[i].source == MEASUREMENT_CO2)) hasCO2 = true;
+    }
+    installedScreensWithCO2 = hasCO2 ? (installedScreensWithCO2 | bit) : (installedScreensWithCO2 & ~bit);
+    installedScreens = screen ? (installedScreens | bit) : (installedScreens & ~bit);
+}
+
+// Checks all the files, at the start
+void findInstalledScreens() {
+    if (!SPIFFS.begin()) return;
+    for (uint8_t i = BUILT_IN_SCREENS; i < DISPLAY_SCREENS; i++) {
+        if (!isScreenInstalled(i)) continue;
+        String path = getScreenFilePath(i, true);
+        if (!SPIFFS.exists(path)) path = getScreenFilePath(i, false);
+        ScreenFile *screen = nullptr;
+        int wrongItem;
+        const char *error = readScreenFile(path, screen, wrongItem);
+        setInstalledScreen(i, screen);
+        free(screen);
+        if (error != nullptr) Serial.printf("-->[TFT ] Screen file %s not used. Wrong: %s%s\n", path.c_str(), error, (wrongItem >= 0) ? (" in item " + String(wrongItem + 1)).c_str() : "");
+    }
+}
+
+// Reads the file of an installed screen. Only one is in memory at a time
+void loadScreenFile(uint8_t screenId) {
+    if (!screenFilesChanged && (screenId == screenFileOwner) && ((screenFileRetryMillis == 0) || (millis() - screenFileRetryMillis < 10000))) return;
+    screenFilesChanged = false;
+    screenFileRetryMillis = 0;
+    free(screenFile);
+    screenFile = nullptr;
+    screenFileOwner = screenId;
+    if ((screenId < BUILT_IN_SCREENS) || !SPIFFS.begin()) return;
+    String path = getScreenFilePath(screenId, true);
+    if (!SPIFFS.exists(path)) path = getScreenFilePath(screenId, false);
+    if (!SPIFFS.exists(path)) return;
+
+    int wrongItem;
+    const char *error = readScreenFile(path, screenFile, wrongItem);
     if (error == nullptr) {
         Serial.printf("-->[TFT ] Screen file %s: %d items\n", path.c_str(), screenFile->screen.itemCount);
         return;
@@ -1185,8 +1242,6 @@ void loadScreenFile(uint8_t screenId) {
     if (error == screenFileNoMemory) screenFileRetryMillis = millis() | 1;
     Serial.printf("-->[TFT ] Screen file %s not used. Wrong: %s", path.c_str(), error);
     Serial.println((wrongItem >= 0) ? " in item " + String(wrongItem + 1) : String());
-    free(screenFile);
-    screenFile = nullptr;
 }
 
 uint16_t getItemColor(const ScreenItem &item) {
@@ -1312,9 +1367,15 @@ void drawFileItem(TFT_eSprite *canvas, uint8_t index, bool forceRedraw) {
 // Draws a screen on the display, or on a sprite of the same size when canvas is not null
 void drawScreen(uint8_t screenId, TFT_eSprite *canvas, bool forceRedraw) {
 #ifdef SUPPORT_SCREEN_FILES
+    static bool fileChanged = false;  // Kept until the display is drawn, not a sprite
     const bool hadFile = (screenFile != nullptr);
+    if (screenFilesChanged) fileChanged = true;
     loadScreenFile(screenId);
-    if (hadFile != (screenFile != nullptr)) forceRedraw = true;
+    if (hadFile != (screenFile != nullptr)) fileChanged = true;
+    if (canvas == nullptr) {
+        if (fileChanged) forceRedraw = true;
+        fileChanged = false;
+    }
     if ((screenFile != nullptr) && (canvas == nullptr) && mustRedrawFile()) forceRedraw = true;
     drawnArea = {SCREEN_W, SCREEN_H, 0, 0};
     const ScreenTemplate &screen = (screenFile != nullptr) ? screenFile->screen : (screenId == SCREEN_SUMMARY) ? summaryScreen : mainScreen;

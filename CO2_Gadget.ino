@@ -227,7 +227,7 @@ enum Measurement : uint8_t {
 RTC_DATA_ATTR uint8_t displayMainValue = MEASUREMENT_AUTO;
 RTC_DATA_ATTR uint8_t displaySecondaryValues[DISPLAY_SECONDARY_VALUES] = {MEASUREMENT_AUTO, MEASUREMENT_AUTO, MEASUREMENT_AUTO};  // Left, center, right
 
-// Built-in screens of the display. Stored in the preferences: do not change the numbers
+// Built-in screens of the display. Stored in the preferences: do not change the numbers. The installed ones go after them
 enum DisplayScreen : uint8_t {
     SCREEN_MAIN = 0,
     SCREEN_CLIMATE = 1,
@@ -235,15 +235,26 @@ enum DisplayScreen : uint8_t {
     SCREEN_SUMMARY = 3,
     SCREEN_NONE = 255
 };
-#define DISPLAY_SCREENS 4
-enum ScreenUse : uint8_t {
-    SCREEN_ON_DEMAND = 0,  // Shown with the buttons
-    SCREEN_DISABLED = 1
+enum ScreenCount : uint8_t {
+    BUILT_IN_SCREENS = 4,
+#if defined(SUPPORT_SCREEN_FILES) && defined(SUPPORT_TFT)
+    USER_SCREENS = 8,  // Installed from JSON files. Up to 8: one bit each in installedScreens
+#else
+    USER_SCREENS = 0,
+#endif
+    DISPLAY_SCREENS = BUILT_IN_SCREENS + USER_SCREENS
 };
+#define SCREEN_HIDDEN 0xFFFF  // As seconds: neither in the carousel nor with the buttons
+struct ScreenUse {
+    uint16_t id;
+    uint16_t seconds;  // In the carousel (0 = only with the buttons)
+};
+// All the screens, in the order of the buttons and the carousel. Complete after loading the preferences
+RTC_DATA_ATTR ScreenUse screenList[DISPLAY_SCREENS] = {{SCREEN_MAIN, 10}, {SCREEN_CLIMATE, 10}, {SCREEN_PARTICLES, 10}, {SCREEN_SUMMARY, 10}};
+volatile uint8_t installedScreens = 0;         // Installed and valid: bit 0 is the first one after the built-in ones
+volatile uint8_t installedScreensWithCO2 = 0;  // Those that show the CO2
 RTC_DATA_ATTR uint8_t displayNormalScreen = SCREEN_MAIN;             // The one that stays on the display
-RTC_DATA_ATTR uint8_t displayScreenUse[DISPLAY_SCREENS] = {SCREEN_ON_DEMAND, SCREEN_ON_DEMAND, SCREEN_ON_DEMAND, SCREEN_ON_DEMAND};  // The main screen is always on demand
 RTC_DATA_ATTR bool displayCarousel = false;                          // Change the screen from time to time
-RTC_DATA_ATTR uint16_t carouselSeconds[DISPLAY_SCREENS] = {10, 10, 10, 10};  // Time of each screen in the carousel (0 = not in it)
 RTC_DATA_ATTR bool carouselStayOnCO2 = true;                         // Do not leave the CO2 while it is above the red threshold
 RTC_DATA_ATTR uint8_t carouselScreen = SCREEN_MAIN;
 RTC_DATA_ATTR bool carouselHeld = false;                             // Staying on the CO2
@@ -752,6 +763,7 @@ bool getCalibrationNotice(String &line1, String &line2, String &line3, bool coun
 #if defined SUPPORT_TFT
 #include "CO2_Gadget_Measurements.h"
 #include "CO2_Gadget_TFT.h"
+#include "CO2_Gadget_ScreenUpload.h"
 #endif
 
 // CO2_Gadget_Buzzer.h and CO2_Gadget_Neopixel.h are included via CO2_Gadget_Outputs.h above

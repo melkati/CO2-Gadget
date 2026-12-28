@@ -27,6 +27,7 @@ CO2_Gadget_MQTT.h                     # MQTT client + Home Assistant Discovery
 CO2_Gadget_ESP-NOW.h                  # ESP-NOW communication
 CO2_Gadget_Measurements.h             # Which measurements the display and the home page show
 CO2_Gadget_TFT.h                      # TFT display driver (TFT_eSPI)
+CO2_Gadget_ScreenUpload.h             # Web API to install screens in JSON files
 CO2_Gadget_OLED.h                     # OLED display driver (U8g2)
 CO2_Gadget_EINK.h                     # E-Ink display driver (GxEPD2)
 CO2_Gadget_CircularBufferManager.h    # Rolling data buffer for web charts
@@ -171,9 +172,9 @@ Three independent display drivers, selected at compile time via feature flags:
 
 On TFT displays, the values screen is a list of items (`ScreenItem`, in `CO2_Gadget_ScreenFile.h`: what to draw and where) that `drawScreen()` draws on the display or, with the `canvas` parameter, on a sprite of the size of the screen. To move something, change `mainScreenItems` in `CO2_Gadget_TFT.h`.
 
-There are four built-in screens (`DisplayScreen`): main, climate, particles and summary. The first three share the layout and only differ in their measurements (`getScreenMeasurements()`); the summary has its own (`summaryScreenItems`). `getCurrentScreen()` returns the normal screen (`displayNormalScreen`, in RTC memory because timer wakes do not load the preferences) or the one requested with the buttons (`requestedScreen`), until `displayReturnTime`. A screen whose sensor is missing is skipped; the particles one also in low power mode.
+There are four built-in screens (`DisplayScreen`): main, climate, particles and summary. The first three share the layout and only differ in their measurements (`getScreenMeasurements()`); the summary has its own (`summaryScreenItems`). `screenList` has all the screens, also the installed ones, in the order of the user and with their seconds in the carousel. `getCurrentScreen()` returns the normal screen (`displayNormalScreen`, in RTC memory because timer wakes do not load the preferences) or the one requested with the buttons (`requestedScreen`), until `displayReturnTime`. A built-in screen whose sensor is missing is skipped; the particles one also in low power mode.
 
-With `SUPPORT_SCREEN_FILES`, a JSON file in the filesystem can replace each built-in screen ([format](screens.md)). `loadScreenFile()` reads it when the screen changes and `parseScreenFile()` validates it and turns it into the same list of items, without pointers inside. Without a valid file, or in low power mode, the built-in screen is used.
+With `SUPPORT_SCREEN_FILES`, up to 8 more screens can be installed in JSON files ([format](screens.md)), `/screens/1.json` to `8.json`. They are the screens from `BUILT_IN_SCREENS` on. `findInstalledScreens()` checks them at the start and leaves in `installedScreens` the valid ones, and in `installedScreensWithCO2` those that can stay on the display while the CO₂ is high. `loadScreenFile()` reads it when the screen changes and `parseScreenFile()` validates it and turns it into the same list of items, without pointers inside. In low power mode they are not used. `CO2_Gadget_ScreenUpload.h` has the web API of the list of screens, which also installs the files: it runs in the task of the web server, and tells the display with `screenFilesChanged`.
 
 With the carousel on (`displayCarousel`), `getNormalScreen()` returns its current screen, and `updateCarousel()`, called from `displayShowValues()`, changes it when its time ends. Timer wakes draw the display only once, so there it changes on each draw. Its state is in RTC memory.
 

@@ -2,22 +2,31 @@
 
 On TFT displays, a screen can be defined in a JSON file, without building the firmware. This is the reference of format 1. There are examples in [screens/examples](screens/examples), with the four built-in screens in the three sizes, and a JSON schema in [screen-v1.schema.json](screens/screen-v1.schema.json).
 
-> **Work in progress** ([#335](https://github.com/melkati/CO2-Gadget/issues/335)). The firmware reads the files, but there is no page to install them yet: for now they must be in the filesystem image. Updating the filesystem image erases them.
-
 ## Using a file
 
-A file replaces one of the built-in screens, depending on its name:
+Open **Preferences → Open Screens** in the web page of the device, drop the file there and press **Install**. The device checks it first, and if something is wrong it says what and in which item, and stores nothing. The screen is added to the list with its own `name`, after the others. There can be up to 8 installed screens, besides the four built-in ones. A file with the `id` of an installed screen is proposed as its new version.
 
-| File | Replaces |
-|---|---|
-| `/screens/main.json` | Main |
-| `/screens/climate.json` | Climate |
-| `/screens/particles.json` | Particles |
-| `/screens/summary.json` | Summary |
+The same page has the list of all the screens. There you choose:
 
-To install it, save it in `data/screens/`, then build and upload the filesystem image (`pio run -e <environment> -t uploadfs --upload-port <port>`). The rest works as with the built-in screens: buttons, normal screen and carousel. A screen is skipped when the sensor of the built-in one is missing.
+- **The order**, for the buttons and the carousel.
+- **Show**: without it, the screen is neither in the carousel nor with the buttons.
+- **Seconds** of each screen in the carousel. With 0, it is only shown with the buttons.
+- **Normal screen**: the one that stays on the display, and the time to go back to it.
+- **Carousel**: change the screen from time to time, and stay on one with the CO₂ while it is above the red threshold.
 
-If the file is missing or not valid, the built-in screen is shown, and the serial port says what is wrong, for example `Wrong: color in item 3`. In low power mode the built-in screens are always used.
+An installed screen is always shown, also when the device does not have one of its sensors: the values without a sensor are not drawn. The built-in climate and particles screens are skipped without their sensor, and the page says so.
+
+The installed screens can be downloaded and deleted. The built-in ones are always there: if you do not want them, hide them. There is also an [API](api-reference.md#screens-of-the-display-tft-boards).
+
+### Backup
+
+**Updating the filesystem erases the installed screens**, both from the web page of the device and with the web installer. Before doing it, press **Backup** in Preferences: the file includes the screens, their order and their settings. Afterwards, **Restore** asks whether to install them, and the device checks them again. The rest of the preferences are only stored when you press **Save**.
+
+To include screens in your own builds, save them in `data/screens/` as `1.json` to `8.json`, and upload the filesystem image.
+
+### When it is used
+
+The device checks the files when it starts. One that is not valid is skipped, and the serial port says what is wrong, for example `Wrong: color in item 3`. In low power mode only the built-in screens are used.
 
 The file is read when the display changes to its screen, and only one is in memory at a time.
 
