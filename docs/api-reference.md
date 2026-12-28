@@ -35,7 +35,7 @@ out `co2`; the other endpoints keep sending `0`.
 | `/getFreeHeap` | Free heap memory in bytes |
 | `/getMinFreeHeap` | Minimum free heap since boot |
 | `/getMaxAllocHeap` | Largest contiguous free heap block in bytes |
-| `/getLiveData` | Single-request JSON polling payload used by `status.html` and the home page (`co2`, `temp`, `hum`, `batteryVoltage`, `maxAllocHeap`, `loopMaxMs`, heap and captive portal fields). With a particle sensor, also `pm25` and, if the sensor measures them, `pm1`, `pm4` and `pm10`, in µg/m³, or `null` without recent readings. Values without a sensor are left out |
+| `/getLiveData` | Single-request JSON polling payload used by `status.html` and the home page (`co2`, `temp`, `hum`, `batteryVoltage`, `maxAllocHeap`, `loopMaxMs`, heap and captive portal fields). With a particle sensor, also `pm25` and, if the sensor measures them, `pm1`, `pm4` and `pm10`, in µg/m³, or `null` without recent readings. Values without a sensor are left out. On TFT displays, `shown` lists the values chosen for the main screen, see below |
 | `/getCaptivePortalStatusAsJson` | JSON with current captive portal state and remaining timeout |
 | `/getWifiNetworksAsJson` | JSON list of visible 2.4 GHz WiFi networks |
 | `/getMeasurementInterval` | Current measurement interval in seconds |
@@ -131,6 +131,8 @@ Content-Type: application/json
 Returns `200 OK` on success, `400` if the body is not valid JSON and `500` if the preferences are not saved: the storage cannot be opened, or `bthomeBindKey` is not a valid key.
 
 On TFT displays, `dispMain`, `dispLeft`, `dispCenter` and `dispRight` choose the values on the screen: `0` automatic, `1` CO₂, `2` temperature, `3` humidity, `4` PM2.5, `5` none (not for `dispMain`).
+
+The home page follows them. `/getLiveData` gives the result in `shown`, with the automatic values already decided and without those that have no sensor: the main value first, then the left, center and right ones, for example `["temp", "co2", "hum"]`. The names are those of the values in the same response (`co2`, `temp`, `hum`, `pm25`). `shown` is left out when the four settings are automatic and `showTemp` and `showHumidity` are on, and on boards without a TFT display: the home page then uses its default layout.
 
 Also on TFT displays, `dispScreen` is the screen that stays on the display: `0` main, `1` climate, `2` particles, `3` summary. `scrClimate`, `scrParticles` and `scrSummary` say if the buttons can show each of the others: `0` yes, `1` disabled. `dispReturn` is the time in seconds to go back to the normal screen (0 to 3600, `0` = never).
 

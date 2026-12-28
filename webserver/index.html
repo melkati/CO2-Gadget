@@ -86,17 +86,17 @@
             </svg>
         </div>
 
-        <!-- Temperature &amp; Humidity Cards -->
-        <div class="metrics-row">
+        <!-- Cards: index.js puts here, in order, the secondary values -->
+        <div class="metrics-row" id="valueCards">
             <!-- Temperature -->
             <div class="metric-card" id="tempCard">
                 <p class="metric-card-label">Temperature</p>
                 <svg class="mini-gauge-svg" viewBox="0 0 120 100" aria-label="Temperature gauge">
                     <path class="mini-gauge-track" d="M 21.03 77.5 A 45 45 0 1 1 98.97 77.5"/>
-                    <path id="tempCircle" class="mini-gauge-fill" d="M 21.03 77.5 A 45 45 0 1 1 98.97 77.5"/>
+                    <path id="tempCardCircle" class="mini-gauge-fill" d="M 21.03 77.5 A 45 45 0 1 1 98.97 77.5"/>
                     <text x="17" y="93" class="gauge-minmax" text-anchor="middle" id="tempMinLabel" font-size="7">10°</text>
                     <text x="103" y="93" class="gauge-minmax" text-anchor="middle" id="tempMaxLabel" font-size="7">50°</text>
-                    <text id="TempValue" class="mini-gauge-number" x="60" y="50" text-anchor="middle" dominant-baseline="middle" font-size="20">--</text>
+                    <text id="tempCardValue" class="mini-gauge-number" x="60" y="50" text-anchor="middle" dominant-baseline="middle" font-size="20">--</text>
                     <text class="mini-gauge-unit-label" x="60" y="69" text-anchor="middle" font-size="9">°C</text>
                 </svg>
             </div>
@@ -105,11 +105,34 @@
                 <p class="metric-card-label">Humidity</p>
                 <svg class="mini-gauge-svg" viewBox="0 0 120 100" aria-label="Humidity gauge">
                     <path class="mini-gauge-track" d="M 21.03 77.5 A 45 45 0 1 1 98.97 77.5"/>
-                    <path id="humiCircle" class="mini-gauge-fill" d="M 21.03 77.5 A 45 45 0 1 1 98.97 77.5"/>
+                    <path id="humCardCircle" class="mini-gauge-fill" d="M 21.03 77.5 A 45 45 0 1 1 98.97 77.5"/>
                     <text x="17" y="93" class="gauge-minmax" text-anchor="middle" font-size="7">0%</text>
                     <text x="103" y="93" class="gauge-minmax" text-anchor="middle" font-size="7">100%</text>
-                    <text id="HumValue" class="mini-gauge-number" x="60" y="50" text-anchor="middle" dominant-baseline="middle" font-size="20">--</text>
+                    <text id="humCardValue" class="mini-gauge-number" x="60" y="50" text-anchor="middle" dominant-baseline="middle" font-size="20">--</text>
                     <text class="mini-gauge-unit-label" x="60" y="69" text-anchor="middle" font-size="9">%rH</text>
+                </svg>
+            </div>
+            <!-- CO₂ and PM2.5: shown only if chosen, or if another value is the main one -->
+            <div class="metric-card hidden" id="co2Card">
+                <p class="metric-card-label">CO₂</p>
+                <svg class="mini-gauge-svg" viewBox="0 0 120 100" aria-label="CO₂ gauge">
+                    <path class="mini-gauge-track" d="M 21.03 77.5 A 45 45 0 1 1 98.97 77.5"/>
+                    <path id="co2CardCircle" class="mini-gauge-fill" d="M 21.03 77.5 A 45 45 0 1 1 98.97 77.5"/>
+                    <text x="17" y="93" class="gauge-minmax" text-anchor="middle" font-size="7">0</text>
+                    <text x="103" y="93" class="gauge-minmax" text-anchor="middle" font-size="7">2000</text>
+                    <text id="co2CardValue" class="mini-gauge-number" x="60" y="50" text-anchor="middle" dominant-baseline="middle" font-size="20">--</text>
+                    <text class="mini-gauge-unit-label" x="60" y="69" text-anchor="middle" font-size="9">ppm</text>
+                </svg>
+            </div>
+            <div class="metric-card hidden" id="pm25Card">
+                <p class="metric-card-label">PM2.5</p>
+                <svg class="mini-gauge-svg" viewBox="0 0 120 100" aria-label="PM2.5 gauge">
+                    <path class="mini-gauge-track" d="M 21.03 77.5 A 45 45 0 1 1 98.97 77.5"/>
+                    <path id="pm25CardCircle" class="mini-gauge-fill" d="M 21.03 77.5 A 45 45 0 1 1 98.97 77.5"/>
+                    <text x="17" y="93" class="gauge-minmax" text-anchor="middle" font-size="7">0</text>
+                    <text x="103" y="93" class="gauge-minmax" text-anchor="middle" font-size="7">75</text>
+                    <text id="pm25CardValue" class="mini-gauge-number" x="60" y="50" text-anchor="middle" dominant-baseline="middle" font-size="20">--</text>
+                    <text class="mini-gauge-unit-label" x="60" y="69" text-anchor="middle" font-size="9">µg/m³</text>
                 </svg>
             </div>
             <!-- Particles: shown only with a particle sensor -->
@@ -123,6 +146,8 @@
                 </div>
             </div>
         </div>
+        <!-- Values that were not chosen for the display -->
+        <div class="metrics-row metrics-others hidden" id="otherCards"></div>
         </div><!-- /.dashboard-grid -->
         <p class="update-time" id="updateTime">Loading...</p>
         <div id="statusLineContainer"><span id="co2GadgetVersion"></span></div>

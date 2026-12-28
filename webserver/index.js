@@ -1,42 +1,4 @@
 /**
- * Updates the stroke color and dash array of an SVG path based on a value.
- * Uses getTotalLength() so it works for arc gauges.
- * @param {number} value - Current sensor value.
- * @param {string} elementId - ID of the SVG path element.
- * @param {Array} colorRanges - Array of {min, max, color} objects.
- * @param {number} maxValue - Maximum value for scaling (min assumed 0).
- */
-function updateStroke(value, elementId, colorRanges, maxValue) {
-    updateStrokeRange(value, elementId, colorRanges, 0, maxValue);
-}
-
-/**
- * Updates the stroke of an arc gauge element using a min–max value range.
- * @param {number} value - Current sensor value.
- * @param {string} elementId - ID of the SVG path element.
- * @param {Array} colorRanges - Array of {min, max, color} objects.
- * @param {number} minValue - Minimum value for scaling (fills at 0%).
- * @param {number} maxValue - Maximum value for scaling (fills at 100%).
- */
-function updateStrokeRange(value, elementId, colorRanges, minValue, maxValue) {
-    const element = document.querySelector(`#${elementId}`);
-    if (!element) return;
-
-    let color = colorRanges[colorRanges.length - 1].color;
-    for (let range of colorRanges) {
-        if (value >= range.min && value <= range.max) {
-            color = range.color;
-            break;
-        }
-    }
-
-    const totalLen = (typeof element.getTotalLength === 'function') ? element.getTotalLength() : 100;
-    const percentage = Math.max(0, Math.min(1, (value - minValue) / (maxValue - minValue)));
-    element.style.stroke = color;
-    element.style.strokeDasharray = `${percentage * totalLen} ${totalLen}`;
-}
-
-/**
  * Returns quality label and CSS-variable color for a CO₂ reading,
  * using the user-configured orange/red thresholds for Poor and Very Poor.
  * @param {number} value - CO₂ ppm value.
@@ -57,11 +19,10 @@ function getCO2Quality(value, orangeRange, redRange) {
 /**
  * Quality label and color for a PM2.5 reading, with the same limits as the TFT display:
  * WHO guideline for the 24-hour average (15) and interim target 3 (37.5).
- * @param {number|null} value - PM2.5 in µg/m³, null without a recent reading.
+ * @param {number} value - PM2.5 in µg/m³.
  * @returns {{text: string, color: string}}
  */
 function getPM25Quality(value) {
-    if (value === null) return { text: 'No sensor data', color: 'var(--q-bad)' };
     if (value <= 15)    return { text: 'Good',     color: 'var(--good)' };
     if (value <= 37)    return { text: 'Moderate', color: 'var(--q-poor)' };
     return                     { text: 'Poor',     color: 'var(--bad)' };
@@ -69,8 +30,9 @@ function getPM25Quality(value) {
 
 /**
  * Reads all the sensor values with one request. The device leaves out what it does not measure, and
- * sends null for a particle sensor without recent readings.
- * @returns {Promise<{co2: ?number, temp: ?number, hum: ?number, pm1: ?number, pm25: ?number, pm4: ?number, pm10: ?number}>}
+ * sends null for a particle sensor without recent readings. "shown" has the values chosen for the TFT
+ * display, the main one first; it is left out with the default settings and on other displays.
+ * @returns {Promise<{co2: ?number, temp: ?number, hum: ?number, pm1: ?number, pm25: ?number, pm4: ?number, pm10: ?number, shown: ?string[]}>}
  */
 function readLiveData() {
     return fetchWithTimeout('/getLiveData', {}, 5000).then(response => {
@@ -94,79 +56,105 @@ function setVisible(id, visible) {
     if (element) element.classList.toggle('hidden', !visible);
 }
 
+// Values that can be the main one or have a gauge card of their own
+const measurements = {
+    co2:  { label: 'Carbon Dioxide',  unit: 'ppm CO₂',     name: 'CO₂' },
+    temp: { label: 'Temperature',     unit: '°C',          name: 'Temperature' },
+    hum:  { label: 'Humidity',        unit: '%rH',         name: 'Humidity' },
+    pm25: { label: 'Particles PM2.5', unit: 'µg/m³ PM2.5', name: 'PM2.5' }
+};
+const particleSizes = ['pm1', 'pm25', 'pm4', 'pm10'];
+
+// Upper limit and color of each range
+const tempColors = [[18.5, 'var(--accent)'], [22.5, '#00CFCF'], [25.5, 'var(--good)'], [30.5, 'var(--caution)'], [Infinity, 'var(--bad)']];
+const humidityColors = [[30, 'var(--bad)'], [40, 'var(--caution)'], [60, 'var(--good)'], [70, 'var(--caution)'], [Infinity, 'var(--accent)']];
+
+function getRangeColor(value, ranges) {
+    return ranges.find(([limit]) => value <= limit)[1];
+}
+
 /**
- * Updates the main gauge.
- * @param {{label: string, unit: string, name: string}} measurement - What the gauge shows.
- * @param {string} text - Value to show.
- * @param {{text: string, color: string}} quality - Label and color, the same for the gauge.
- * @param {number} fraction - Part of the gauge to fill, from 0 to 1.
+ * What to show for a measurement. Without a reading there is no status color.
+ * @param {string} key - Name of the measurement in the live data.
+ * @param {Object} data - Live data.
+ * @param {Object} preferences - For the CO2 thresholds.
+ * @returns {{text: string, quality: string, color: ?string, fraction: number}} fraction: part of the gauge to fill, from 0 to 1.
  */
-function updateMainGauge(measurement, text, quality, fraction) {
-    setText('mainLabel', measurement.label);
-    setText('mainUnit', measurement.unit);
-    const gauge = document.querySelector('#mainGauge');
-    if (gauge) gauge.setAttribute('aria-label', `${measurement.name} gauge`);
-    setText('CO2Value', text);
-    updateStroke(fraction, 'co2Circle', [{ min: 0, max: Infinity, color: quality.color }], 1);
-    const qualEl = document.querySelector('#co2QualityLabel');
-    if (qualEl) { qualEl.textContent = quality.text; qualEl.style.fill = quality.color; }
+function getReading(key, data, preferences) {
+    const value = data[key];
+    // The device sends 0 as CO2, or as both temperature and humidity, until there is a valid reading
+    const noReading = (key === 'co2') ? !value : (key === 'pm25') ? value === null : !data.temp && !data.hum;
+    if (noReading) return { text: '--', quality: 'No sensor data', color: null, fraction: 0 };
+    if (key === 'temp') return { text: value.toFixed(1), quality: '', color: getRangeColor(value, tempColors), fraction: (value - 10) / 40 };  // 10°C–50°C
+    if (key === 'hum') return { text: value.toFixed(0), quality: '', color: getRangeColor(value, humidityColors), fraction: value / 100 };
+    const quality = (key === 'co2') ? getCO2Quality(value, preferences.co2OrangeRange, preferences.co2RedRange) : getPM25Quality(value);
+    return { text: value.toFixed(0), quality: quality.text, color: quality.color, fraction: value / (key === 'co2' ? 2000 : 75) };
 }
 
-/** Updates the main gauge with the CO2 value and the thresholds of the preferences. */
-function updateCO2(co2, co2OrangeRange, co2RedRange) {
-    const quality = co2 ? getCO2Quality(co2, co2OrangeRange, co2RedRange) :
-        { text: 'No sensor data', color: 'var(--q-bad)' };
-    updateMainGauge({ label: 'Carbon Dioxide', unit: 'ppm CO₂', name: 'CO₂' }, co2 ? co2.toFixed(0) : '--', quality, co2 / 2000);  // 0: no valid reading
+/** Fills an arc gauge. Its round ends would leave a dot at 0, so without a reading it is transparent. */
+function updateGauge(id, reading) {
+    const element = document.getElementById(id);
+    if (!element) return;
+    const length = element.getTotalLength();
+    element.style.stroke = reading.color || 'transparent';
+    element.style.strokeDasharray = `${Math.max(0, Math.min(1, reading.fraction)) * length} ${length}`;
 }
 
-/** Updates the temperature and humidity cards. Without sensor data the device sends 0 for both. */
-function updateClimate(temp, hum) {
-    const tempColorRanges = [
-        { min: -Infinity, max: 18.5, color: 'var(--accent)' },
-        { min: 18.5, max: 22.5, color: '#00CFCF' },
-        { min: 22.5, max: 25.5, color: 'var(--good)' },
-        { min: 25.5, max: 30.5, color: 'var(--caution)' },
-        { min: 30.5, max: Infinity, color: 'var(--bad)' }
-    ];
-    const humidityColorRanges = [
-        { min: 0,  max: 30,  color: 'var(--bad)' },
-        { min: 30, max: 40,  color: 'var(--caution)' },
-        { min: 40, max: 60,  color: 'var(--good)' },
-        { min: 60, max: 70,  color: 'var(--caution)' },
-        { min: 70, max: 100, color: 'var(--accent)' }
-    ];
-    const noData = !temp && !hum;
-    setText('TempValue', noData ? '--' : temp.toFixed(1));
-    setText('HumValue', noData ? '--' : hum.toFixed(0));
-    updateStrokeRange(temp, 'tempCircle', tempColorRanges, 10, 50);  // Arc spans 10°C–50°C
-    updateStroke(hum, 'humiCircle', humidityColorRanges, 100);
+function updateMainGauge(key, reading) {
+    setText('mainLabel', measurements[key].label);
+    setText('mainUnit', measurements[key].unit);
+    document.getElementById('mainGauge').setAttribute('aria-label', `${measurements[key].name} gauge`);
+    setText('CO2Value', reading.text);
+    updateGauge('co2Circle', reading);
+    setText('co2QualityLabel', reading.quality);
+    document.getElementById('co2QualityLabel').style.fill = reading.color || '';
 }
 
-/** Updates the particles card and, without a CO2 sensor, the main gauge with PM2.5. */
-function updateParticles(data, isMain) {
-    for (const key of ['pm1', 'pm25', 'pm4', 'pm10']) {
-        setVisible(key + 'Item', data[key] !== undefined && !(isMain && key === 'pm25'));
-        setText(key + 'Value', data[key] ?? '--');
+/**
+ * Decides where each value goes: in the main gauge, in a card or, if it was not chosen for the display,
+ * in the small cards below. The cards are "co2", "temp", "hum", "pm25" and "particles" (all the sizes).
+ * @returns {{main: string, cards: string[], others: string[], sizes: string[]}} sizes: values of the particles card.
+ */
+function getLayout(data) {
+    const shown = [...new Set(data.shown)].filter(key => measurements[key] && data[key] !== undefined);
+    const isDefault = shown.length === 0;
+    const main = isDefault ? (data.co2 !== undefined ? 'co2' : 'pm25') : shown[0];
+    const sizes = particleSizes.filter(key => data[key] !== undefined && key !== main && !shown.includes(key));
+    const available = ['co2', 'temp', 'hum'].filter(key => data[key] !== undefined && key !== main);
+    if (sizes.length) available.push('particles');
+    const cards = isDefault ? available : shown.slice(1);
+    return { main, cards, others: available.filter(card => !cards.includes(card)), sizes };
+}
+
+function applyLayout(layout) {
+    // Moving a card restarts its transitions, so only when something changes
+    const id = JSON.stringify(layout);
+    if (applyLayout.current === id) return;
+    applyLayout.current = id;
+    for (const card of ['co2', 'temp', 'hum', 'pm25', 'particles']) {
+        setVisible(card + 'Card', layout.cards.includes(card) || layout.others.includes(card));
     }
-    const quality = getPM25Quality(data.pm25);
-    const pm25El = document.querySelector('#pm25Value');
-    if (pm25El) pm25El.style.color = data.pm25 === null ? '' : quality.color;
-    if (!isMain) return;
-    updateMainGauge({ label: 'Particles PM2.5', unit: 'µg/m³ PM2.5', name: 'PM2.5' }, data.pm25 ?? '--', quality, data.pm25 / 75);
+    const toElements = cards => cards.map(card => document.getElementById(card + 'Card'));
+    document.getElementById('valueCards').append(...toElements(layout.cards));
+    document.getElementById('otherCards').append(...toElements(layout.others));
+    setVisible('valueCards', layout.cards.length > 0 || layout.others.length === 0);
+    setVisible('otherCards', layout.others.length > 0);
+    for (const key of particleSizes) setVisible(key + 'Item', layout.sizes.includes(key));
 }
 
 function updateCharts(preferences) {
     readLiveData().then(data => {
-        const hasCO2 = data.co2 !== undefined;
-        const hasClimate = data.temp !== undefined;
-        const hasParticles = data.pm25 !== undefined;
-        setVisible('tempCard', hasClimate);
-        setVisible('humCard', hasClimate);
-        // The main gauge can already show the only value that the sensor measures
-        setVisible('particlesCard', hasParticles && (hasCO2 || ['pm1', 'pm4', 'pm10'].some(key => data[key] !== undefined)));
-        if (hasCO2) updateCO2(data.co2, preferences.co2OrangeRange, preferences.co2RedRange);
-        if (hasClimate) updateClimate(data.temp, data.hum);
-        if (hasParticles) updateParticles(data, !hasCO2);
+        const layout = getLayout(data);
+        applyLayout(layout);
+        updateMainGauge(layout.main, getReading(layout.main, data, preferences));
+        for (const key of [...layout.cards, ...layout.others]) {
+            if (key === 'particles') continue;
+            const reading = getReading(key, data, preferences);
+            setText(key + 'CardValue', reading.text);
+            updateGauge(key + 'CardCircle', reading);
+        }
+        for (const key of layout.sizes) setText(key + 'Value', data[key] ?? '--');
+        if (layout.sizes.includes('pm25')) document.getElementById('pm25Value').style.color = getReading('pm25', data, preferences).color || '';
         setText('updateTime', `Updated ${new Date().toLocaleTimeString()}`);
     }).catch(error => {
         console.error("Error:", error);
