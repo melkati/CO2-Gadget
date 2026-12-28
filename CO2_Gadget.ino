@@ -228,7 +228,7 @@ RTC_DATA_ATTR uint8_t displayMainValue = MEASUREMENT_AUTO;
 RTC_DATA_ATTR uint8_t displaySecondaryValues[DISPLAY_SECONDARY_VALUES] = {MEASUREMENT_AUTO, MEASUREMENT_AUTO, MEASUREMENT_AUTO};  // Left, center, right
 
 // Displays with several screens
-#if defined(SUPPORT_TFT) || defined(SUPPORT_EINK)
+#if defined(SUPPORT_TFT) || defined(SUPPORT_EINK) || defined(SUPPORT_OLED)
 #define SUPPORT_SCREENS
 #endif
 #ifdef SUPPORT_EINK
@@ -236,6 +236,11 @@ RTC_DATA_ATTR uint8_t displaySecondaryValues[DISPLAY_SECONDARY_VALUES] = {MEASUR
 #define SCREEN_ONE_COLOR        // Black and white
 #define SCREEN_SECONDS 300      // Usual time in the carousel
 #define SCREEN_MIN_SECONDS 180  // The makers of the panels advise not to refresh them more often than this
+#elif defined(SUPPORT_OLED)
+#define SCREEN_DISPLAY "oled"
+#define SCREEN_ONE_COLOR
+#define SCREEN_SECONDS 10
+#define SCREEN_MIN_SECONDS 1
 #else
 #define SCREEN_DISPLAY "tft"
 #define SCREEN_SECONDS 10
@@ -774,7 +779,9 @@ bool getCalibrationNotice(String &line1, String &line2, String &line3, bool coun
 /*********                                                                                   *********/
 /*****************************************************************************************************/
 #if defined SUPPORT_OLED
+#include "CO2_Gadget_Measurements.h"
 #include <CO2_Gadget_OLED.h>
+#include "CO2_Gadget_ScreenUpload.h"
 #endif
 
 /*****************************************************************************************************/

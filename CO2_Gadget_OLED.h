@@ -25,6 +25,15 @@ int displayHeight = 64;
 // #define MENUFONT u8g2_font_6x10_mf
 #define MENUFONT u8g2_font_5x8_mf
 
+typedef uint8_t MonoColor;
+#define MONO_BLACK 0
+#define MONO_WHITE 1  // Lit
+#define SCREEN_W 128
+#define SCREEN_H 64
+#define SCREEN_MIN_FREE_HEAP 16000
+#include "CO2_Gadget_ScreenFile.h"
+#include "CO2_Gadget_ScreenStore.h"
+
 void setDisplayReverse(bool reverse) {
     if (reverse) {
         Serial.printf("-->[OLED] Set display reversed\n");
@@ -84,7 +93,14 @@ bool displayNotification(String notificationText, String notificationText2, noti
     return true;
 }
 
-void initDisplay(bool fastMode = false) {  // fastMode not used in OLED display. Just for compatibility with TFT and other displays.
+void initDisplay(bool fastMode = false) {  // fastMode: after a deep sleep. Here it only avoids reading the files of the screens
+#ifdef SUPPORT_SCREEN_FILES
+    if (fastMode) {
+        restoreKeptScreens();
+    } else {
+        findInstalledScreens();
+    }
+#endif
     Serial.printf("-->[OLED] Initialized: \t#%s#\n",
                   ((u8g2.begin()) ? "OK" : "Failed"));
     u8g2.firstPage();
@@ -127,13 +143,150 @@ bool showCalibrationNotice(bool &forceRedraw) {
     return true;
 }
 
+MonoColor getOppositeColor(MonoColor color);  // CO2_Gadget_ScreenMono.h
+
+// Drawing for CO2_Gadget_ScreenMono.h
+const uint8_t *const monoFonts[] = {u8g2_font_6x13B_tf, u8g2_font_7Segments_26x42_mn, u8g2_font_5x7_tf};  // By ScreenFont
+const uint8_t monoFontAscent[] = {9, 42, 6};
+const uint8_t monoFontHeight[] = {11, 42, 7};
+#define MONO_BIG_DIGIT_WIDTH 32
+#define MONO_BIG_MARGIN 2  // Around a value drawn inverted
+
+// The library uses 8 bits for the positions: the part before 0 is left out here
+void drawMonoRect(int16_t x, int16_t y, int16_t width, int16_t height, uint8_t radius, bool fill, MonoColor color) {
+    if (x < 0) {
+        width += x;
+        x = 0;
+    }
+    if (y < 0) {
+        height += y;
+        y = 0;
+    }
+    if ((width <= 0) || (height <= 0)) return;
+    radius = min((int)radius, (min(width, height) - 2) / 2);
+    u8g2.setDrawColor(color);
+    if (radius < 1) {
+        fill ? u8g2.drawBox(x, y, width, height) : u8g2.drawFrame(x, y, width, height);
+    } else {
+        fill ? u8g2.drawRBox(x, y, width, height, radius) : u8g2.drawRFrame(x, y, width, height, radius);
+    }
+}
+
+void drawMonoLine(int16_t x, int16_t y, int16_t x2, int16_t y2, MonoColor color) {
+    u8g2.setDrawColor(color);
+    u8g2.drawLine(x, y, x2, y2);
+}
+
+int16_t getMonoTextWidth(const String &text, uint8_t font) {
+    u8g2.setFont(monoFonts[font]);
+    return u8g2.getUTF8Width(text.c_str());
+}
+
+void drawMonoText(int16_t x, int16_t y, const String &text, uint8_t font, MonoColor color) {
+    u8g2.setFont(monoFonts[font]);
+    u8g2.setDrawColor(color);
+    u8g2.drawUTF8(x, y + monoFontAscent[font], text.c_str());
+}
+
+void drawMonoDigit(int16_t x, int16_t y, char digit, MonoColor color) {
+    u8g2.setFont(monoFonts[FONT_ROLE_BIG]);
+    u8g2.setDrawColor(color);
+    u8g2.drawGlyph(x, y + monoFontAscent[FONT_ROLE_BIG], digit);
+}
+
+void drawMonoIcon(int16_t x, int16_t y, uint8_t measurement, MonoColor color) {
+    u8g2.setDrawColor(color);
+    u8g2.drawBitmap(x, y, 2, 16, (measurement == MEASUREMENT_TEMPERATURE) ? iconTempBW : iconHumidityBW);
+}
+
+void drawMonoBattery(int16_t x, int16_t y, MonoColor color) {
+    if (workingOnExternalPower) {
+        drawMonoRect(x + 16, y, 16, 16, 0, true, color);
+        u8g2.setDrawColor(getOppositeColor(color));
+        u8g2.drawBitmap(x + 16, y, 2, 16, iconUSB);
+        return;
+    }
+    drawMonoRect(x, y + 4, 2, 6, 0, true, color);
+    drawMonoRect(x + 2, y, 27, 14, 3, false, color);
+    for (uint8_t i = 0; i < 4; i++) {
+        if (batteryLevel > 80 - i * 20) drawMonoRect(x + 6 + i * 5, y + 2, 4, 10, 0, true, color);
+    }
+}
+
+// In these icons the bits are the background. While there is a problem, they are drawn inverted
+void drawMonoStatusIcon(int16_t x, int16_t y, const uint8_t *icon, bool isTroubled, MonoColor color) {
+    if (isTroubled) color = getOppositeColor(color);
+    drawMonoRect(x, y, 16, 16, 0, true, color);
+    u8g2.setDrawColor(getOppositeColor(color));
+    u8g2.drawBitmap(x, y, 2, 16, icon);
+}
+
+void drawMonoStatusIcons(int16_t x, int16_t y, MonoColor color) {
+    if (!displayShowStatusIcons) return;
+    if (enableBLE && activeBLE) {
+        u8g2.setDrawColor(color);
+        u8g2.drawBitmap(x, y, 2, 16, iconBluetoothBW);
+    }
+#ifdef SUPPORT_BTHOME_BLE
+    if (enableBLE && activeBTHome) drawMonoStatusIcon(x + 20, y, iconBTHome, false, color);
+#endif
+    if (activeWIFI) drawMonoStatusIcon(x + 40, y, iconWiFi, troubledWIFI, color);
+#ifdef SUPPORT_MQTT
+    if (activeMQTT) drawMonoStatusIcon(x + 60, y, iconMQTT, troubledMQTT, color);
+#endif
+#ifdef SUPPORT_ESPNOW
+    if (activeESPNOW) drawMonoStatusIcon(x + 80, y, iconEspNow, troubledESPNOW, color);
+#endif
+}
+
+// Built-in screens. type, x, y, x2 (position of the text), y2, color, source, font, align, autoColor, fill, units, icon, radius
+const ScreenItem monoClimateItems[] = {
+    {ITEM_VALUE, 64, 0, 0, 0, 0, MEASUREMENT_TEMPERATURE, FONT_ROLE_BIG, 1, 1, 0, 0, 0, 0},
+    {ITEM_UNITS, 66, 53, 0, 0, 0, MEASUREMENT_TEMPERATURE, FONT_ROLE_SMALL, 1, 1, 0, 0, 0, 0},
+    {ITEM_VALUE, 2, 53, 0, 0, 0, MEASUREMENT_CO2, FONT_ROLE_SMALL, 0, 1, 0, 1, 0, 0},
+    {ITEM_VALUE, 126, 53, 0, 0, 0, MEASUREMENT_HUMIDITY, FONT_ROLE_SMALL, 2, 1, 0, 1, 1, 0}};
+const ScreenItem monoParticlesItems[] = {
+    {ITEM_VALUE, 64, 0, 0, 0, 0, MEASUREMENT_PM25, FONT_ROLE_BIG, 1, 1, 0, 0, 0, 0},
+    {ITEM_TEXT, 64, 45, 1, 0, 0, MEASUREMENT_NONE, FONT_ROLE_MINI, 1, 1, 0, 0, 0, 0},
+    {ITEM_VALUE, 0, 55, 0, 0, 0, MEASUREMENT_TEMPERATURE, FONT_ROLE_MINI, 0, 1, 0, 1, 0, 0},
+    {ITEM_VALUE, 68, 55, 0, 0, 0, MEASUREMENT_CO2, FONT_ROLE_MINI, 1, 1, 0, 1, 0, 0},
+    {ITEM_VALUE, 128, 55, 0, 0, 0, MEASUREMENT_HUMIDITY, FONT_ROLE_MINI, 2, 1, 0, 1, 0, 0}};
+const ScreenItem monoSummaryItems[] = {{ITEM_SUMMARY, 0, 0, 0, 0, 0, MEASUREMENT_NONE, 0, 0, 1, 0, 0, 0, 0}};
+const char monoTexts[] = "\0PM2.5 ug/m3";
+#define MONO_SCREEN(items) {items, sizeof(items) / sizeof(items[0]), 0, monoTexts}
+const ScreenTemplate monoClimateScreen = MONO_SCREEN(monoClimateItems);
+const ScreenTemplate monoParticlesScreen = MONO_SCREEN(monoParticlesItems);
+const ScreenTemplate monoSummaryScreen = MONO_SCREEN(monoSummaryItems);
+
+#include "CO2_Gadget_ScreenMono.h"
+
 void displayShowValues(bool forceRedraw = false) {
-    if (showCalibrationNotice(forceRedraw)) return;
-    if ((co2 == 0) || (co2 > 9999)) return;
+    if (endRequestedScreen()) forceRedraw = true;
+    if (showCalibrationNotice(forceRedraw)) {
+        carouselMillis = getCarouselMillis();
+        return;
+    }
+    if (updateCarousel()) forceRedraw = true;
+    const uint8_t screen = getMonoScreen();
+    if ((screen == SCREEN_MAIN) && ((co2 == 0) || (co2 > 9999))) return;
     if (forceRedraw) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);
     } else {
-        if (!thresholdsManager.evaluateThresholds(DISPLAY_SHOW, co2, temp, hum)) return;
+        if (!passesThresholds(DISPLAY_SHOW) && !isMonoChartOld(screen)) return;
+    }
+    if (screen != SCREEN_MAIN) {
+        u8g2.setFontMode(1);  // Without background, as the bitmaps
+        u8g2.setBitmapMode(1);
+        u8g2.firstPage();
+        do {
+            drawMonoScreen(screen);
+        } while (u8g2.nextPage());
+        // As the menu and the notices expect them
+        u8g2.setFontMode(0);
+        u8g2.setBitmapMode(0);
+        u8g2.setDrawColor(1);
+        u8g2.setFont(MENUFONT);
+        return;
     }
     String co2Str = String(co2);
     if (co2Str.length() < 4) {

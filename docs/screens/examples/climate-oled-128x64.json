@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "climate",
+  "name": "Climate",
+  "description": "Temperature, with CO2 and humidity",
+  "author": "CO2 Gadget",
+  "license": "GPL-3.0-or-later",
+  "display": "oled",
+  "size": [128, 64],
+  "items": [
+    { "type": "value", "x": 64, "y": 0, "source": "temperature", "font": "big", "align": "center" },
+    { "type": "units", "x": 66, "y": 53, "source": "temperature", "align": "center" },
+    { "type": "value", "x": 2, "y": 53, "source": "co2", "units": true },
+    { "type": "value", "x": 126, "y": 53, "source": "humidity", "align": "right", "icon": true, "units": true }
+  ]
+}

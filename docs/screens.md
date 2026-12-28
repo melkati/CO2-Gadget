@@ -1,6 +1,6 @@
 # Screens in JSON files
 
-On TFT and e-ink displays, a screen can be defined in a JSON file, without building the firmware. This is the reference of format 1. There are examples in [screens/examples](screens/examples), for TFT displays with the five built-in screens in the three sizes, and for [e-ink displays](#e-ink-displays) in their four sizes, and a JSON schema in [screen-v1.schema.json](screens/screen-v1.schema.json).
+On TFT, e-ink and OLED displays, a screen can be defined in a JSON file, without building the firmware. This is the reference of format 1. There are examples in [screens/examples](screens/examples), for TFT displays with the five built-in screens in the three sizes, for [e-ink displays](#e-ink-displays) in their four sizes and for [OLED displays](#oled-displays), and a JSON schema in [screen-v1.schema.json](screens/screen-v1.schema.json).
 
 ## Using a file
 
@@ -30,7 +30,7 @@ The same page has the list of all the screens. There you choose:
 
 An installed screen is always shown, also when the device does not have one of its sensors: the values without a sensor are not drawn. The built-in climate and particles screens are skipped without their sensor, and the page says so.
 
-The installed screens can be downloaded and deleted. The built-in ones are always there: if you do not want them, hide them. There is also an [API](api-reference.md#screens-of-the-display-tft-and-e-ink-boards).
+The installed screens can be downloaded and deleted. The built-in ones are always there: if you do not want them, hide them. There is also an [API](api-reference.md#screens-of-the-display).
 
 ### Backup
 
@@ -75,6 +75,19 @@ The box of a high value takes a few more pixels on each side: leave space around
 An e-ink display is slow, blinks when it is drawn completely and wears out with each change. So the carousel is off by default, each screen has 300 seconds, and the least is 180. The change of the carousel draws the whole display. In low power mode, the screen changes when the device wakes up and draws, if its time is over.
 
 These boards have no buttons to change the screen: choose the normal one, or the carousel, in the web page or in the menu. The main screen is the usual one of the device, and does not invert the CO₂. The [gallery](#from-the-gallery) and the [editor](#with-the-editor) are for TFT displays for now.
+
+## OLED displays
+
+As on [e-ink displays](#e-ink-displays), there is only one color, with `"display": "oled"`, `"size": [128, 64]` and these differences:
+
+- **Colors**: the background is black by default, and what is drawn is lit (`white`). High values are also drawn inverted.
+- **Fonts**: `small` is 11 pixels high and 6 wide per character, and `mini` 7 and 5, both with ASCII and `°`. The digits of `big` are 42 high and 32 wide, so 4 of them take the whole width.
+- **Status icons**: the three items of icons keep their size of the other displays, too big for most of the screens. The built-in ones do not have them.
+- **Carousel**: 10 seconds for each screen by default, and at least 1.
+
+A warning of your own: a filled `rect` with `source` and without `color` is only drawn while the value is high. A `text` on it with the color of the background is only seen then. The example [room-co2-oled-128x64.json](screens/examples/room-co2-oled-128x64.json) uses it to say "Open the window".
+
+An OLED display loses brightness where it is lit for a long time, and the image that is always there can remain marked. The carousel spreads this wear. **Time To Off**, in the menu, also helps: it leaves the display at its lowest brightness, not off. Avoid filled rectangles that are always on.
 
 ## Asking an AI assistant for a screen
 
@@ -189,7 +202,7 @@ EXAMPLE, for 240x135
 | `name` | yes | Up to 32 bytes |
 | `description` | no | For people: the firmware does not read it |
 | `author`, `license` | no | Up to 64 bytes each. Needed to share the screen |
-| `display` | yes | `"tft"`, or `"eink"` for [e-ink displays](#e-ink-displays) |
+| `display` | yes | `"tft"`, `"eink"` for [e-ink displays](#e-ink-displays) or `"oled"` for [OLED displays](#oled-displays) |
 | `size` | yes | Width and height, the ones of the display: `[240, 135]`, `[320, 170]` or `[320, 240]` on TFT displays |
 | `background` | no | Color, black by default |
 | `items` | yes | 1 to 32 items, drawn in order |
@@ -235,7 +248,7 @@ The device keeps the averages of each minute of the last 24 hours of the CO₂ a
 - **`fill`**: `true` fills the chart down to the bottom. If not, it is a line of 2 pixels.
 - **`color`**: with `auto`, each part has the color of its value: green, orange or red.
 
-The newest value is on the right. Each column of pixels has the highest value of its minutes, so the short peaks are always seen, and the time without readings is left empty. The dotted lines are the orange and red thresholds. On [e-ink displays](#e-ink-displays) the chart has one color, and it is drawn again every 5 minutes at most if nothing else changes. The bottom is 400 ppm or 0 µg/m³, and the top changes with the highest value: 1200, 1600, 2000, 3000, 5000 or 10000 ppm, and 25, 50, 100, 250, 500 or 1000 µg/m³.
+The newest value is on the right. Each column of pixels has the highest value of its minutes, so the short peaks are always seen, and the time without readings is left empty. The dotted lines are the orange and red thresholds. On [e-ink](#e-ink-displays) and [OLED](#oled-displays) displays the chart has one color. If nothing else changes, e-ink displays draw it again every 5 minutes at most. The bottom is 400 ppm or 0 µg/m³, and the top changes with the highest value: 1200, 1600, 2000, 3000, 5000 or 10000 ppm, and 25, 50, 100, 250, 500 or 1000 µg/m³.
 
 ### Fonts
 

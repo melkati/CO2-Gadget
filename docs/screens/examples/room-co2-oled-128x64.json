@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "room-co2",
+  "name": "Living room CO2",
+  "description": "CO2 of a room, with its name, temperature and humidity",
+  "author": "CO2 Gadget",
+  "license": "GPL-3.0-or-later",
+  "display": "oled",
+  "size": [128, 64],
+  "items": [
+    { "type": "text", "x": 64, "y": 0, "text": "Living room", "align": "center" },
+    { "type": "line", "x": 0, "y": 12, "x2": 127, "y2": 12 },
+    { "type": "value", "x": 64, "y": 18, "source": "co2", "units": true, "align": "center" },
+    { "type": "rect", "x": 14, "y": 34, "width": 100, "height": 14, "radius": 3, "fill": true, "source": "co2" },
+    { "type": "text", "x": 64, "y": 36, "text": "Open the window", "align": "center", "color": "black" },
+    { "type": "value", "x": 2, "y": 52, "source": "temperature", "icon": true, "units": true },
+    { "type": "value", "x": 126, "y": 52, "source": "humidity", "align": "right", "icon": true, "units": true }
+  ]
+}
