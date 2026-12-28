@@ -626,10 +626,26 @@ uint32_t getCalibrationMaxWaitSeconds() {
     return max((uint32_t)w.maxSeconds, 3 * (w.minReadings + 1) * getCalReadingInterval());
 }
 
-// Lines for the display without sensor data, while a calibration waits and shortly after it.
+String formatMinutesSeconds(uint32_t seconds) {
+    return String(seconds / 60) + (seconds % 60 < 10 ? ":0" : ":") + String(seconds % 60);
+}
+
+// From boot, or from the selection of another sensor, until its first reading. The time that it takes depends
+// on the sensor and the interval, so show the time elapsed. A button wake from deep sleep does not start the
+// sensors: it shows the reading kept in RTC memory, if there is one.
+bool getFirstReadingNotice(String &line1, String &line2, String &line3, bool countdown) {
+    if (firstSensorReadingReceived || ((co2 != 0) && (esp_reset_reason() == ESP_RST_DEEPSLEEP))) return false;
+    line1 = "Waiting for the";
+    line2 = "first reading";
+    line3 = countdown ? formatMinutesSeconds((millis() - sensorBootstrapStartMs) / 1000) : String();
+    return true;
+}
+
+// Lines for the display without sensor data, while a calibration waits and shortly after it, and until the
+// first reading.
 // Returns false if there is nothing to show.
 // Calibration, only while awake: in low power the sleeping screen must keep showing the readings.
-// countdown: false for displays too slow to refresh every second (e-ink).
+// countdown: show the time, every second. False for displays too slow for it (e-ink).
 bool getCalibrationNotice(String &line1, String &line2, String &line3, bool countdown) {
     if (sensorDataLost) {
         line1 = "No sensor data";
@@ -637,21 +653,23 @@ bool getCalibrationNotice(String &line1, String &line2, String &line3, bool coun
         line3 = "";
         return true;
     }
-    if (!isCalContinuous()) return false;
+    if (!isCalContinuous()) return getFirstReadingNotice(line1, line2, line3, countdown);
     if (deepSleepData.calPhase != CAL_IDLE) {
         uint32_t left = getCalibrationRemainingSeconds();
         line1 = "Calibrating " + String(deepSleepData.calTargetPpm) + " ppm";
         if (getCalAir().state == CAL_AIR_UNSTABLE) {
             line2 = "Air not stable";
         } else if (countdown) {
-            line2 = String(left / 60) + (left % 60 < 10 ? ":0" : ":") + String(left % 60) + " or more";
+            line2 = formatMinutesSeconds(left) + " or more";
         } else {
             line2 = "Wait " + String((left + 59) / 60) + " min or more";
         }
         line3 = "Keep in fresh air";
         return true;
     }
-    if ((calResult == CAL_RESULT_NONE) || (calResultMillis == 0) || (millis() - calResultMillis > CAL_RESULT_SCREEN_MS)) return false;
+    if ((calResult == CAL_RESULT_NONE) || (calResultMillis == 0) || (millis() - calResultMillis > CAL_RESULT_SCREEN_MS)) {
+        return getFirstReadingNotice(line1, line2, line3, countdown);
+    }
     line1 = (calResult == CAL_RESULT_OK) ? "Calibration done" : (calResult == CAL_RESULT_FAILED) ? "Calibration failed" : (calResult == CAL_RESULT_UNVERIFIED) ? "Calibration sent" : "Not calibrated";
     line2 = (calResult == CAL_RESULT_UNSTABLE) ? "Air not stable" : (calResult == CAL_RESULT_NO_READINGS) ? "No readings" : String(deepSleepData.calTargetPpm) + " ppm";
     line3 = "";
