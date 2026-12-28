@@ -2,7 +2,7 @@
   "format": 1,
   "id": "room-co2",
   "name": "Living room CO2",
-  "description": "CO2 of a room, with its name, temperature and humidity. With a high CO2, it says to open the window",
+  "description": "CO2 of a room, with its name, temperature and humidity",
   "author": "CO2 Gadget",
   "license": "GPL-3.0-or-later",
   "display": "oled",
