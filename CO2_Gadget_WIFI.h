@@ -1918,21 +1918,6 @@ void initWebServer() {
         printThresholdsFromNVR();
     });
 
-    server.on("/setPreferencesValue", HTTP_GET, [](AsyncWebServerRequest *request) {
-        if (request->hasParam("key") && request->hasParam("value")) {
-            String key = request->getParam("key")->value();
-            String value = request->getParam("value")->value();
-            Serial.println("-->[WEBS] Received /setPreferencesValue command with key: " + key + " and value: " + value);
-            if (setPreferenceValue(key, value)) {
-                request->send(200, "text/plain", "OK. Setting " + key + " to " + value);
-            } else {
-                request->send(400, "text/plain", "Error. Invalid parameter or unsupported data type");
-            }
-        } else {
-            request->send(400, "text/plain", "Error. Missing parameters. Use 'key' and 'value'");
-        }
-    });
-
     AsyncCallbackJsonWebHandler *savePreferencesHandlerHandler = new AsyncCallbackJsonWebHandler("/savePreferences", [](AsyncWebServerRequest *request, JsonVariant &json) {
         if (request != nullptr) {
             // Serialize directly from the already-parsed JsonVariant (avoids intermediate copy and size limits) (Fixes #90)

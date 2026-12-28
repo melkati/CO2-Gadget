@@ -276,7 +276,6 @@ Answer of `/circularBufferData`:
 |---|---|
 | `/restart` | Reboot the ESP32 |
 | `/goLowPower` | Enter deep sleep as soon as the reply is sent |
-| `/setPreferencesValue?key=NAME&value=VALUE` | Set a single NVS preference (low-level) |
 
 ---
 

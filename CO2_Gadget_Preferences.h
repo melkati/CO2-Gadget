@@ -1389,31 +1389,4 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
     return saved;
 }
 
-bool setPreferenceValue(String key, String value) {
-    preferences.begin("CO2-Gadget", false);
-
-    bool success = false;
-
-    // Determine the type of the value and store it accordingly
-    if (value.equalsIgnoreCase("true") || value.equalsIgnoreCase("false")) {
-        bool boolValue = value.equalsIgnoreCase("true");
-        success = preferences.putBool(key.c_str(), boolValue);
-        Serial.println("-->[PREF] Setting boolean value for preference key: " + key + " with value: " + value + " (Success: " + String(success) + ")");
-    } else if (value.toInt() != 0 || value == "0") {
-        int intValue = value.toInt();
-        success = preferences.putInt(key.c_str(), intValue);
-        Serial.println("-->[PREF] Setting integer value for preference key: " + key + " with value: " + value + " (Success: " + String(success) + ")");
-    } else if (value.toFloat() != 0.0 || value == "0.0") {
-        float floatValue = value.toFloat();
-        success = preferences.putFloat(key.c_str(), floatValue);
-        Serial.println("-->[PREF] Setting float value for preference key: " + key + " with value: " + value + " (Success: " + String(success) + ")");
-    } else {
-        success = preferences.putString(key.c_str(), value);
-        Serial.println("-->[PREF] Setting string value for preference key: " + key + " with value: " + value + " (Success: " + String(success) + ")");
-    }
-
-    preferences.end();
-    return success;
-}
-
 #endif  // CO2_Gadget_Preferences_h
