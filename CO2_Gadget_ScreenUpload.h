@@ -124,6 +124,7 @@ const char *installScreenFile(int &screenId, int &wrongItem) {
     ScreenFile *screen = nullptr;
     const char *error = readScreenFile(SCREEN_UPLOAD_PATH, screen, wrongItem);
     if (error == nullptr) {
+        wrongItem = -1;
         if (screenId == SCREEN_NEW) {
             screenId = BUILT_IN_SCREENS;
             while ((screenId < DISPLAY_SCREENS) && isScreenInstalled(screenId)) screenId++;
