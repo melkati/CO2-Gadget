@@ -1161,7 +1161,15 @@ void showSummary(TFT_eSprite *canvas, int32_t posX, int32_t posY, bool forceRedr
 #include "CO2_Gadget_ScreenStore.h"
 
 #ifdef SUPPORT_SCREEN_FILES
+uint16_t getHistoryColor(uint8_t measurement, uint16_t value) {
+    if (value == HISTORY_GAP) return TFT_WHITE;
+    return (measurement == MEASUREMENT_PM25) ? getPM25Color(value) : getCO2Color(value);
+}
+
 uint16_t getItemColor(const ScreenItem &item) {
+    if (item.autoColor && (item.type == ITEM_VALUE) && (item.stat != STAT_NONE)) {
+        return (item.stat == STAT_PERIOD) ? TFT_WHITE : getHistoryColor(item.source, getHistoryStat(item.source, item.stat, item.hours));
+    }
     return item.autoColor ? getMeasurementColor(item.source) : item.color;
 }
 
@@ -1183,7 +1191,7 @@ bool mustRedrawFile() {
         const ScreenItemState &state = screenFile->state[i];
         if (state.hidden != isItemHidden(item)) return true;
         if (state.hidden) continue;  // Not drawn, so its color is not stored
-        if ((item.type >= ITEM_LINE) && item.autoColor && (state.color != getItemColor(item))) return true;
+        if (((item.type == ITEM_LINE) || (item.type == ITEM_RECT)) && item.autoColor && (state.color != getItemColor(item))) return true;
     }
     return false;
 }
@@ -1204,9 +1212,48 @@ struct DrawnArea {
     int16_t left, top, right, bottom;
 } drawnArea;
 
+void addDrawnArea(int32_t left, int32_t top, int32_t right, int32_t bottom) {
+    drawnArea.left = min((int32_t)drawnArea.left, left);
+    drawnArea.top = min((int32_t)drawnArea.top, top);
+    drawnArea.right = max((int32_t)drawnArea.right, right);
+    drawnArea.bottom = max((int32_t)drawnArea.bottom, bottom);
+}
+
+// Column by column, each one with its background, so it does not flicker when it moves
+void drawChart(TFT_eSPI &target, const ScreenItem &item, uint16_t orange, uint16_t red) {
+    const HistoryChart chart(item.source, item.hours, item.x2 - item.x + 1, item.y2 - item.y + 1);
+    uint16_t previous = 0;
+    for (uint16_t column = 0; column < chart.columns; column++) {
+        const int32_t x = item.x + column;
+        const uint16_t value = chart.getValue(column);
+        uint16_t first, end;
+        previous = chart.getRows(value, previous, item.fill, first, end);
+        if (end < chart.rows) target.drawFastVLine(x, item.y, chart.rows - end, canvasBackground);
+        if (end > first) target.drawFastVLine(x, item.y + chart.rows - end, end - first, item.autoColor ? getHistoryColor(item.source, value) : item.color);
+        if (first > 0) target.drawFastVLine(x, item.y + chart.rows - first, first, canvasBackground);
+        if (column % 4 != 0) continue;
+        for (uint16_t limit : {orange, red}) {
+            if ((limit <= chart.bottom) || (limit >= chart.top)) continue;
+            const uint16_t row = chart.getHeight(limit) - 1;
+            if ((row < first) || (row >= end)) target.drawPixel(x, item.y + chart.rows - 1 - row, TFT_DARKGREY);
+        }
+    }
+}
+
 void drawFileItem(TFT_eSprite *canvas, uint8_t index, bool forceRedraw) {
     const ScreenItem &item = screenFile->items[index];
     ScreenItemState &state = screenFile->state[index];
+    if (item.type == ITEM_CHART) {
+        uint16_t orange, red;
+        getHistoryLimits(item.source, orange, red);
+        const uint32_t shown = getHistoryId() + orange * 65536UL + red;
+        if (!forceRedraw && (shown == state.text)) return;
+        drawChart(canvas ? *canvas : tft, item, orange, red);
+        if (canvas != nullptr) return;
+        if (!forceRedraw) addDrawnArea(item.x, item.y, item.x2 + 1, item.y2 + 1);
+        state.text = shown;
+        return;
+    }
     const uint16_t color = getItemColor(item);
     if (item.type >= ITEM_LINE) {
         if (forceRedraw) drawShape(canvas ? *canvas : tft, item, color);
@@ -1240,10 +1287,7 @@ void drawFileItem(TFT_eSprite *canvas, uint8_t index, bool forceRedraw) {
     if (!forceRedraw) {  // Remains of a longer text
         clearCanvas(canvas, state.left, item.y, left - state.left, height);
         clearCanvas(canvas, right, item.y, state.right - right, height);
-        drawnArea.left = min((int32_t)drawnArea.left, min(left, (int32_t)state.left));
-        drawnArea.right = max((int32_t)drawnArea.right, max(right, (int32_t)state.right));
-        drawnArea.top = min(drawnArea.top, item.y);
-        drawnArea.bottom = max((int32_t)drawnArea.bottom, item.y + height);
+        addDrawnArea(min(left, (int32_t)state.left), item.y, max(right, (int32_t)state.right), item.y + height);
     }
     state.left = left;
     state.right = right;

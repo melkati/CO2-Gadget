@@ -24,7 +24,8 @@ enum ScreenItemType : uint8_t {
     ITEM_UNITS,
     ITEM_TEXT,
     ITEM_LINE,  // From x, y to x2, y2
-    ITEM_RECT   // Top left corner in x, y and bottom right corner in x2, y2
+    ITEM_RECT,  // Top left corner in x, y and bottom right corner in x2, y2
+    ITEM_CHART  // Of the history of source. Corners as in ITEM_RECT
 };
 
 enum ScreenFont : uint8_t { FONT_ROLE_SMALL,
@@ -36,7 +37,10 @@ struct ScreenItem {
     int16_t x;
     int16_t y;
     int16_t x2;  // Position in ScreenTemplate::texts of the text of ITEM_TEXT or the label of ITEM_VALUE
-    int16_t y2;
+    union {
+        int16_t y2;
+        int16_t stat;  // ITEM_VALUE: HistoryStat, or STAT_NONE for the current value
+    };
     uint16_t color;         // RGB565, not used with autoColor
     uint8_t source;         // Measurement, or MEASUREMENT_NONE
     uint8_t font : 2;       // ScreenFont
@@ -45,7 +49,10 @@ struct ScreenItem {
     uint8_t fill : 1;
     uint8_t units : 1;  // ITEM_VALUE: with its units
     uint8_t icon : 1;   // ITEM_VALUE: with its icon
-    uint8_t radius;     // ITEM_RECT: of the corners
+    union {
+        uint8_t radius;  // ITEM_RECT: of the corners
+        uint8_t hours;   // ITEM_CHART, and ITEM_VALUE with stat: the longest period
+    };
 };
 
 struct ScreenTemplate {
@@ -95,10 +102,11 @@ struct ScreenFile {
 };
 
 // Lists of names. The position of each one is its number in the firmware
-const char screenItemNames[] = "icons\0battery\0batteryVoltage\0value\0units\0text\0line\0rect\0";  // From ITEM_STATUS_ICONS
+const char screenItemNames[] = "icons\0battery\0batteryVoltage\0value\0units\0text\0line\0rect\0chart\0";  // From ITEM_STATUS_ICONS
 const char screenSourceNames[] = "co2\0temperature\0humidity\0pm25\0pm1\0pm4\0pm10\0";
 const uint8_t screenSources[] = {MEASUREMENT_CO2, MEASUREMENT_TEMPERATURE, MEASUREMENT_HUMIDITY, MEASUREMENT_PM25, MEASUREMENT_PM1, MEASUREMENT_PM4, MEASUREMENT_PM10, MEASUREMENT_NONE};
 const char screenFontNames[] = "small\0big\0mini\0";
+const char screenStatNames[] = "min\0max\0average\0period\0";  // From STAT_MIN
 const char screenAlignNames[] = "left\0center\0right\0";
 const char screenColorNames[] = "auto\0black\0white\0lightgrey\0darkgrey\0red\0orange\0yellow\0green\0cyan\0skyblue\0blue\0magenta\0";  // As in TFT_eSPI
 const uint16_t screenColors[] = {0, 0x0000, 0xFFFF, 0xD69A, 0x7BEF, 0xF800, 0xFDA0, 0xFFE0, 0x07E0, 0x07FF, 0x867D, 0x001F, 0xF81F};
@@ -215,7 +223,7 @@ const char *parseScreenFile(String &json, int width, int height, ScreenFile &fil
         item.type = (ScreenItemType)(ITEM_STATUS_ICONS + reader.name("type", screenItemNames, -1));
         item.x = reader.number("x", 0, width);
         item.y = reader.number("y", 0, height - 1);
-        const bool isMeasurement = (item.type == ITEM_VALUE) || (item.type == ITEM_UNITS);
+        const bool isMeasurement = (item.type == ITEM_VALUE) || (item.type == ITEM_UNITS) || (item.type == ITEM_CHART);
         item.source = screenSources[reader.name("source", screenSourceNames, isMeasurement ? -1 : (int)sizeof(screenSources) - 1)];
         item.font = reader.name("font", screenFontNames, FONT_ROLE_SMALL);
         item.align = reader.name("align", screenAlignNames, 0);
@@ -244,6 +252,12 @@ const char *parseScreenFile(String &json, int width, int height, ScreenFile &fil
             strcpy(file.texts + textsUsed, text);
             textsUsed += strlen(text) + 1;
         }
+        const bool hasStat = (item.type == ITEM_VALUE) && !object["stat"].isNull();
+        if (hasStat || (item.type == ITEM_CHART)) {
+            if (hasStat) item.stat = STAT_MIN + reader.name("stat", screenStatNames, -1);
+            item.hours = object["hours"].isNull() ? HISTORY_MAX_HOURS : reader.number("hours", 1, HISTORY_MAX_HOURS);
+            if ((item.source != MEASUREMENT_CO2) && (item.source != MEASUREMENT_PM25)) reader.fail("source");  // The ones with history
+        }
         if (item.type == ITEM_VALUE) {
             item.units = reader.flag("units");
             item.icon = reader.flag("icon");
@@ -251,13 +265,13 @@ const char *parseScreenFile(String &json, int width, int height, ScreenFile &fil
         } else if (item.type == ITEM_LINE) {
             item.x2 = reader.number("x2", 0, width - 1);
             item.y2 = reader.number("y2", 0, height - 1);
-        } else if (item.type == ITEM_RECT) {
+        } else if ((item.type == ITEM_RECT) || (item.type == ITEM_CHART)) {
             const int itemWidth = reader.number("width", 1, width - item.x);
             const int itemHeight = reader.number("height", 1, height - item.y);
             item.x2 = item.x + itemWidth - 1;
             item.y2 = item.y + itemHeight - 1;
             item.fill = reader.flag("fill");
-            if (!object["radius"].isNull()) item.radius = reader.number("radius", 0, min(itemWidth, itemHeight) / 2);
+            if ((item.type == ITEM_RECT) && !object["radius"].isNull()) item.radius = reader.number("radius", 0, min(itemWidth, itemHeight) / 2);
         }
         // The big and mini fonts only have some characters. With one color, only the big one
         const bool isBig = (item.font == FONT_ROLE_BIG);

@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "chart",
+  "name": "Chart",
+  "description": "CO2 of the last 24 hours, with the lowest and the highest values",
+  "author": "CO2 Gadget",
+  "license": "GPL-3.0-or-later",
+  "display": "tft",
+  "size": [240, 135],
+  "background": "black",
+  "items": [
+    { "type": "value", "source": "co2", "x": 2, "y": 2, "label": "CO2 ", "units": true },
+    { "type": "value", "source": "co2", "stat": "period", "x": 238, "y": 2, "align": "right", "units": true },
+    { "type": "value", "source": "co2", "stat": "min", "x": 2, "y": 114, "label": "Min " },
+    { "type": "value", "source": "co2", "stat": "max", "x": 238, "y": 114, "align": "right", "label": "Max " },
+    { "type": "chart", "source": "co2", "x": 0, "y": 26, "width": 240, "height": 84, "hours": 24, "fill": true }
+  ]
+}

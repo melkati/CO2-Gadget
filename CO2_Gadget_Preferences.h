@@ -38,7 +38,7 @@ bool setDisplayValue(uint8_t index, int value) {
 #ifdef SUPPORT_SCREENS
 // Name of a screen in the preferences and in the web API. The installed ones are "1", "2"...
 String getScreenKey(uint8_t screen) {
-    static const char *const names[BUILT_IN_SCREENS] = {"main", "climate", "particles", "summary"};
+    static const char *const names[BUILT_IN_SCREENS] = {"main", "climate", "particles", "summary", "chart"};
     return (screen < BUILT_IN_SCREENS) ? String(names[screen]) : String(screen - BUILT_IN_SCREENS + 1);
 }
 

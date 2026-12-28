@@ -1082,9 +1082,9 @@ def api_cp_status():
 SCREEN_DISPLAYS = {"tft": ([240, 135], 10, 1), "eink": ([296, 128], 300, 180)}
 screen_display = "tft"
 SCREEN_MAX_SIZE = 4096
-SCREEN_TYPES = ("icons", "battery", "batteryVoltage", "value", "units", "text", "line", "rect")
+SCREEN_TYPES = ("icons", "battery", "batteryVoltage", "value", "units", "text", "line", "rect", "chart")
 SCREEN_SOURCES = ("co2", "temperature", "humidity", "pm25", "pm1", "pm4", "pm10")
-BUILT_IN_SCREENS = {"main": "Main", "climate": "Climate", "particles": "Particles", "summary": "Summary"}
+BUILT_IN_SCREENS = {"main": "Main", "climate": "Climate", "particles": "Particles", "summary": "Summary", "chart": "Chart"}
 MAX_INSTALLED_SCREENS = 8
 screen_files: dict = {}  # The body of each installed screen, by its place: "1" to "8"
 screen_settings: dict = {

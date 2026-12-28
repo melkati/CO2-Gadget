@@ -248,10 +248,11 @@ enum DisplayScreen : uint8_t {
     SCREEN_CLIMATE = 1,
     SCREEN_PARTICLES = 2,
     SCREEN_SUMMARY = 3,
+    SCREEN_CHART = 4,  // Only with SUPPORT_SCREEN_FILES
     SCREEN_NONE = 255
 };
 enum ScreenCount : uint8_t {
-    BUILT_IN_SCREENS = 4,
+    BUILT_IN_SCREENS = 5,
 #if defined(SUPPORT_SCREEN_FILES) && defined(SUPPORT_SCREENS)
     USER_SCREENS = 8,  // Installed from JSON files. Up to 8: one bit each in installedScreens
 #else
@@ -265,7 +266,7 @@ struct ScreenUse {
     uint16_t seconds;  // In the carousel (0 = only with the buttons)
 };
 // All the screens, in the order of the buttons and the carousel. Complete after loading the preferences
-RTC_DATA_ATTR ScreenUse screenList[DISPLAY_SCREENS] = {{SCREEN_MAIN, SCREEN_SECONDS}, {SCREEN_CLIMATE, SCREEN_SECONDS}, {SCREEN_PARTICLES, SCREEN_SECONDS}, {SCREEN_SUMMARY, SCREEN_SECONDS}};
+RTC_DATA_ATTR ScreenUse screenList[DISPLAY_SCREENS] = {{SCREEN_MAIN, SCREEN_SECONDS}, {SCREEN_CLIMATE, SCREEN_SECONDS}, {SCREEN_PARTICLES, SCREEN_SECONDS}, {SCREEN_SUMMARY, SCREEN_SECONDS}, {SCREEN_CHART, SCREEN_SECONDS}};
 volatile uint8_t installedScreens = 0;         // Installed and valid: bit 0 is the first one after the built-in ones
 volatile uint8_t installedScreensWithCO2 = 0;  // Those that show the CO2
 RTC_DATA_ATTR uint8_t displayNormalScreen = SCREEN_MAIN;             // The one that stays on the display
@@ -607,6 +608,7 @@ bool displayNotification(String notificationText, notificationTypes notification
 #ifdef SUPPORT_CIRCULAR_BUFFER
 #include "CO2_Gadget_CircularBufferManager.h"
 #endif
+#include "CO2_Gadget_History.h"
 
 bool isLowPowerModeSelected() {
     return deepSleepData.lowPowerMode != HIGH_PERFORMANCE;

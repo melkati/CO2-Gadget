@@ -75,6 +75,12 @@ bool isScreenAvailable(uint8_t screen) {
             return hasClimate();
         case SCREEN_PARTICLES:
             return hasParticleSensor() && (deepSleepData.lowPowerMode == HIGH_PERFORMANCE);  // Not measured in low power mode
+        case SCREEN_CHART:
+#ifdef SUPPORT_SCREEN_FILES
+            return true;
+#else
+            return false;
+#endif
         default:
             if (screen < BUILT_IN_SCREENS) return true;
             // An installed one is always shown: the user chose what it has
@@ -103,7 +109,7 @@ bool isInCarousel(uint8_t screen) {
 
 bool isScreenWithCO2(uint8_t screen) {
     if (screen >= BUILT_IN_SCREENS) return installedScreensWithCO2 & (1 << (screen - BUILT_IN_SCREENS));
-    return (screen == SCREEN_SUMMARY) || ((screen == SCREEN_MAIN) && (displayMainValue <= MEASUREMENT_CO2));
+    return (screen == SCREEN_SUMMARY) || (screen == SCREEN_CHART) || ((screen == SCREEN_MAIN) && (displayMainValue <= MEASUREMENT_CO2));
 }
 
 // The screen to stay on while the CO2 is high: the normal one, or the first one of the list that has it
