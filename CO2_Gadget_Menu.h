@@ -1634,7 +1634,9 @@ TOGGLE(displayMainValue, displayMainValueMenu, "Main value: ", doNothing, noEven
   ,VALUE("Temp", MEASUREMENT_TEMPERATURE, doNothing, enterEvent)
   ,VALUE("Humidity", MEASUREMENT_HUMIDITY, doNothing, enterEvent)
   ,VALUE("PM2.5", MEASUREMENT_PM25, doNothing, enterEvent));
+#endif
 
+#ifdef SUPPORT_SCREENS
 TOGGLE(displayNormalScreen, displayNormalScreenMenu, "Screen: ", doNothing, noEvent, wrapStyle
   ,VALUE("Main", SCREEN_MAIN, doNothing, enterEvent)
   ,VALUE("Climate", SCREEN_CLIMATE, doNothing, enterEvent)
@@ -1667,9 +1669,11 @@ MENU(displayConfigMenu, "Display Config", doNothing, noEvent, wrapStyle
   ,FIELD(timeToDisplayOff, "Time To Off:", "", 0, 900, 5, 5, doNothing, noEvent, wrapStyle)
   ,SUBMENU(activeDisplayOffMenuOnBattery)
   ,SUBMENU(activeDisplayReverse)
-#ifdef SUPPORT_TFT
+#ifdef SUPPORT_SCREENS
   ,SUBMENU(displayNormalScreenMenu)
   ,SUBMENU(displayCarouselMenu)
+#endif
+#ifdef SUPPORT_TFT
   ,SUBMENU(displayMainValueMenu)
 #endif
   ,SUBMENU(activeDisplayShowTemperature)
@@ -2442,7 +2446,9 @@ result idle(menuOut &o, idleEvent e) {
             Serial.println("-->[MENU] Event idleStart");
 #endif
             setInMenu(false);
-            carouselMillis = millis();
+#ifdef SUPPORT_SCREENS
+            carouselMillis = getCarouselMillis();
+#endif
             //       nav.poll();
 
 #if defined(SUPPORT_TFT) || defined(SUPPORT_OLED) || defined(SUPPORT_EINK)
@@ -2548,7 +2554,7 @@ void initMenu() {
     nav.showTitle = true;
     options->invertFieldKeys = true;
     nav.useUpdateEvent = true;
-#if defined(SUPPORT_TFT) && defined(SUPPORT_SCREEN_FILES)
+#if defined(SUPPORT_SCREENS) && defined(SUPPORT_SCREEN_FILES)
     // The macros of the menu only take fixed texts. These ones change with the installed screens
     static bool screenNamesSet = false;
     for (uint8_t i = 0; !screenNamesSet && (i < USER_SCREENS); i++) {

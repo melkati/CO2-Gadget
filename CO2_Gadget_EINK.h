@@ -184,6 +184,19 @@ int displayHeight = 200;
 GxEPD2_BW<GxEPD2_290_BS, GxEPD2_290_BS::HEIGHT> display(GxEPD2_290_BS(EPD_CS, EPD_DC, EPD_RST, EPD_BUSY));  // GDEM029C90 As WeAct Studio 2.9" 296x128 E-Ink Display
 #endif
 
+// The same fonts on every panel, so that a screen looks the same on all those of its size
+#if defined(EINKBOARDGDEW0213M21) || defined(EINKBOARDGDEM029T94)  // They already have the other one
+#include <NotoSans_SemiCondensed_Bold10pt7b.h>
+#else
+#include <NotoSans_Bold6pt7b.h>
+#endif
+
+#define SCREEN_W ((int)decltype(display.epd2)::HEIGHT)  // The panel is rotated
+#define SCREEN_H ((int)decltype(display.epd2)::WIDTH_VISIBLE)
+#define SCREEN_MIN_FREE_HEAP 16000
+#include "CO2_Gadget_ScreenFile.h"
+#include "CO2_Gadget_ScreenStore.h"
+
 // Define a structure for the locations of elements
 struct ElementLocations {
     u_int16_t bifFontDigitsHeight;
@@ -525,6 +538,9 @@ void initDisplayFromDeepSleep(bool forceRedraw = false) {
     display.setFont(&SmallFont);
     display.setTextColor(GxEPD_BLACK);
     setElementLocations();
+#ifdef SUPPORT_SCREEN_FILES
+    restoreKeptScreens();
+#endif
     // display.setFullWindow();
     // display.setPartialWindow(0, 0, display.width(), display.height());
 #ifdef DEBUG_EINK
@@ -592,29 +608,43 @@ void initDisplay(bool fastMode = false) {
     einkSplashHolding = !fastMode && esp_reset_reason() != ESP_RST_DEEPSLEEP;
     displaySplashScreen();
     einkSplashShownMs = millis();  // Count from the end of the panel refresh.
+#ifdef SUPPORT_SCREEN_FILES
+    if (fastMode) {
+        restoreKeptScreens();
+    } else {
+        findInstalledScreens();
+    }
+#endif
 }
+
+typedef uint16_t MonoColor;
+#define MONO_BLACK GxEPD_BLACK
+#define MONO_WHITE GxEPD_WHITE
+
+MonoColor getOppositeColor(MonoColor color);  // CO2_Gadget_ScreenMono.h
+MonoColor iconColor = GxEPD_BLACK;            // Of the icons that are being drawn
 
 void showBatteryIcon(int32_t posX, int32_t posY, bool forceRedraw) {
     publishMQTTLogData("-->[EINK] Battery Level: " + String(batteryLevel) + "%   Battery voltage: " + String(batteryVoltage) + "V");
-    display.fillRect(posX, posY, display.width() - posX, 16, GxEPD_WHITE);
+    display.fillRect(posX, posY, 32, 16, getOppositeColor(iconColor));
     if (!displayShowBattery) return;
     if (workingOnExternalPower) {
         // display.drawRoundRect(posX + 8, posY, 16 + 6, 16 + 6, 2, GxEPD_BLACK);
-        display.drawBitmap(posX + 16, posY, iconUSB, 16, 16, GxEPD_WHITE, GxEPD_BLACK);
+        display.drawBitmap(posX + 16, posY, iconUSB, 16, 16, getOppositeColor(iconColor), iconColor);
     } else {
-        display.fillRect(posX, posY + 4, 2, 6, GxEPD_BLACK);
-        display.drawRoundRect(posX + 2, posY, 27, 14, 3, GxEPD_BLACK);  // Battery outter rectangle
+        display.fillRect(posX, posY + 4, 2, 6, iconColor);
+        display.drawRoundRect(posX + 2, posY, 27, 14, 3, iconColor);  // Battery outter rectangle
         if (batteryLevel > 80) {
-            display.fillRect(posX + 6, posY + 2, 4, 10, GxEPD_BLACK);
+            display.fillRect(posX + 6, posY + 2, 4, 10, iconColor);
         }
         if (batteryLevel > 60) {
-            display.fillRect(posX + 11, posY + 2, 4, 10, GxEPD_BLACK);
+            display.fillRect(posX + 11, posY + 2, 4, 10, iconColor);
         }
         if (batteryLevel > 40) {
-            display.fillRect(posX + 16, posY + 2, 4, 10, GxEPD_BLACK);
+            display.fillRect(posX + 16, posY + 2, 4, 10, iconColor);
         }
         if (batteryLevel > 20) {
-            display.fillRect(posX + 21, posY + 2, 4, 10, GxEPD_BLACK);
+            display.fillRect(posX + 21, posY + 2, 4, 10, iconColor);
         }
     }
 }
@@ -700,7 +730,7 @@ void showBLEIcon(int32_t posX, int32_t posY, bool forceRedraw) {
 #endif
     if (!bleStatusActive) return;
 
-    display.drawBitmap(posX, posY, iconBluetoothBW, 16, 16, GxEPD_BLACK);
+    display.drawBitmap(posX, posY, iconBluetoothBW, 16, 16, iconColor);
 }
 
 void showBTHomeIcon(int32_t posX, int32_t posY, bool forceRedraw) {
@@ -714,7 +744,7 @@ void showBTHomeIcon(int32_t posX, int32_t posY, bool forceRedraw) {
 #endif
     if (!bthomeStatusActive) return;
 
-    display.drawInvertedBitmap(posX, posY, iconBTHome, 16, 16, GxEPD_BLACK);
+    display.drawInvertedBitmap(posX, posY, iconBTHome, 16, 16, iconColor);
 #endif
 }
 
@@ -732,30 +762,30 @@ void showWiFiIcon(int32_t posX, int32_t posY, bool forceRedraw) {
     // If captivePortalActive = true; draw a filled circle instead of the WiFi icon.  If forceCaptivePortalActive is also true, draw a non filled circle
     if (captivePortalActive) {
         if (forceCaptivePortalActive) {
-            display.drawCircle(posX + 8, posY + 8, 6, GxEPD_BLACK);
+            display.drawCircle(posX + 8, posY + 8, 6, iconColor);
         } else {
-            display.fillCircle(posX + 8, posY + 8, 6, GxEPD_BLACK);
+            display.fillCircle(posX + 8, posY + 8, 6, iconColor);
         }
         return;
     }
 #endif
     int16_t rssi = getWiFiRSSIForStatus();
     if (troubledWIFI) {
-        display.drawBitmap(posX, posY, iconWiFi, 16, 16, GxEPD_BLACK);
+        display.drawBitmap(posX, posY, iconWiFi, 16, 16, iconColor);
         return;
     }
     if (deepSleepData.lastWifiRSSIValid) {
         int16_t signalStrength = abs(rssi);
         if (signalStrength < 60)
-            display.drawInvertedBitmap(posX, posY, iconWiFi, 16, 16, GxEPD_BLACK);
+            display.drawInvertedBitmap(posX, posY, iconWiFi, 16, 16, iconColor);
         else if (signalStrength < 70)
-            display.drawInvertedBitmap(posX, posY, iconWiFiMed, 16, 16, GxEPD_BLACK);
+            display.drawInvertedBitmap(posX, posY, iconWiFiMed, 16, 16, iconColor);
         else if (signalStrength < 80)
-            display.drawInvertedBitmap(posX, posY, iconWiFiMed, 16, 16, GxEPD_BLACK);
+            display.drawInvertedBitmap(posX, posY, iconWiFiMed, 16, 16, iconColor);
         else
-            display.drawInvertedBitmap(posX, posY, iconWiFiLow, 16, 16, GxEPD_BLACK);
+            display.drawInvertedBitmap(posX, posY, iconWiFiLow, 16, 16, iconColor);
     } else {
-        display.drawInvertedBitmap(posX, posY, iconWiFiLow, 16, 16, GxEPD_BLACK);
+        display.drawInvertedBitmap(posX, posY, iconWiFiLow, 16, 16, iconColor);
     }
 }
 
@@ -771,9 +801,9 @@ void showMQTTIcon(int32_t posX, int32_t posY, bool forceRedraw) {
     if (!mqttStatusActive) return;
 
     if (troubledMQTT) {
-        display.drawBitmap(posX, posY, iconMQTT, 16, 16, GxEPD_BLACK);
+        display.drawBitmap(posX, posY, iconMQTT, 16, 16, iconColor);
     } else {
-        display.drawInvertedBitmap(posX, posY, iconMQTT, 16, 16, GxEPD_BLACK);
+        display.drawInvertedBitmap(posX, posY, iconMQTT, 16, 16, iconColor);
     }
 #endif
 }
@@ -790,10 +820,10 @@ void showEspNowIcon(int32_t posX, int32_t posY, bool forceRedraw) {
     if (!espNowStatusActive) return;
 
     if (troubledESPNOW) {
-        display.drawBitmap(posX, posY, iconEspNow, 16, 16, GxEPD_BLACK);
+        display.drawBitmap(posX, posY, iconEspNow, 16, 16, iconColor);
         return;
     }
-    display.drawInvertedBitmap(posX, posY, iconEspNow, 16, 16, GxEPD_BLACK);
+    display.drawInvertedBitmap(posX, posY, iconEspNow, 16, 16, iconColor);
 #endif
 }
 
@@ -863,16 +893,170 @@ static bool holdEinkSplash(bool &forceRedraw) {
     return false;
 }
 
-#ifdef EINKBOARDGDEM0213B74
+// Drawing for CO2_Gadget_ScreenMono.h
+const GFXfont *const monoFonts[] = {&NotoSans_SemiCondensed_Bold10pt7b, &BigFont, &NotoSans_Bold6pt7b};  // By ScreenFont
+#if defined(EINKBOARDGDEM029T94) || defined(EINKBOARD_WEACT_GxEPD2_290_BS)
+#define MONO_BIG_HEIGHT 69
+#define MONO_BIG_DIGIT_WIDTH 54
+#elif defined(EINKBOARDGDEW0213M21) || defined(EINKBOARD_WEACT_GDEH0154D67)
+#define MONO_BIG_HEIGHT 55
+#define MONO_BIG_DIGIT_WIDTH 43
+#else
+#define MONO_BIG_HEIGHT 66
+#define MONO_BIG_DIGIT_WIDTH 52
+#endif
+#define MONO_BIG_MARGIN 5  // Around a value drawn inverted
+const uint8_t monoFontAscent[] = {14, MONO_BIG_HEIGHT, 9};
+const uint8_t monoFontHeight[] = {18, MONO_BIG_HEIGHT, 12};
+#define MONO_DEGREE_WIDTH 6  // The fonts do not have the degree sign: it is drawn as a circle
+
+void drawMonoRect(int16_t x, int16_t y, int16_t width, int16_t height, uint8_t radius, bool fill, MonoColor color) {
+    if (fill) {
+        display.fillRoundRect(x, y, width, height, radius, color);
+    } else {
+        display.drawRoundRect(x, y, width, height, radius, color);
+    }
+}
+
+void drawMonoLine(int16_t x, int16_t y, int16_t x2, int16_t y2, MonoColor color) {
+    display.drawLine(x, y, x2, y2, color);
+}
+
+int16_t getMonoCharWidth(char character, uint8_t font) {
+    const GFXfont *gfxFont = monoFonts[font];
+    return ((character < gfxFont->first) || (character > gfxFont->last)) ? 0 : gfxFont->glyph[character - gfxFont->first].xAdvance;
+}
+
+int16_t getMonoTextWidth(const String &text, uint8_t font) {
+    int16_t width = 0;
+    for (const char character : text) width += (character == '\xB0') ? MONO_DEGREE_WIDTH : getMonoCharWidth(character, font);
+    return width;
+}
+
+void drawMonoText(int16_t x, int16_t y, const String &text, uint8_t font, MonoColor color) {
+    display.setFont(monoFonts[font]);
+    for (const char character : text) {
+        if (character == '\xB0') {  // After \xC2, that takes no room
+            display.drawCircle(x + 2, y + 2, 2, color);
+            x += MONO_DEGREE_WIDTH;
+        } else if (const int16_t width = getMonoCharWidth(character, font)) {
+            display.drawChar(x, y + monoFontAscent[font] - 1, character, color, color, 1);
+            x += width;
+        }
+    }
+}
+
+void drawMonoDigit(int16_t x, int16_t y, char digit, MonoColor color) {
+    display.setFont(&BigFont);
+    display.drawChar(x, y + MONO_BIG_HEIGHT - 1, digit, color, color, 1);
+}
+
+void drawMonoIcon(int16_t x, int16_t y, uint8_t measurement, MonoColor color) {
+    display.drawBitmap(x, y, (measurement == MEASUREMENT_TEMPERATURE) ? iconTempBW : iconHumidityBW, 16, 16, color);
+}
+
+void drawMonoBattery(int16_t x, int16_t y, MonoColor color) {
+    iconColor = color;
+    showBatteryIcon(x, y, true);
+}
+
+// In the same order and distances as on the main screen
+void drawMonoStatusIcons(int16_t x, int16_t y, MonoColor color) {
+    iconColor = color;
+    showBLEIcon(x + elementPosition.bleIconX, y, true);
+#ifdef SUPPORT_BTHOME_BLE
+    showBTHomeIcon(x + elementPosition.bthomeIconX, y, true);
+#endif
+    showWiFiIcon(x + elementPosition.wifiIconX, y, true);
+    showMQTTIcon(x + elementPosition.mqttIconX, y, true);
+    showEspNowIcon(x + elementPosition.espNowIconX, y, true);
+}
+
+// Built-in screens. Same layout as the main one: icons at the top, a big value and the other ones at the bottom
+#define MONO_BIG_Y (16 + (SCREEN_H - 36 - MONO_BIG_HEIGHT) / 2)
+constexpr int16_t MONO_BOTTOM_SMALL_Y = SCREEN_H - 20;
+constexpr uint8_t MONO_BOTTOM_FONT = (SCREEN_W < 250) ? FONT_ROLE_MINI : FONT_ROLE_SMALL;  // Of the particles screen, that has more texts
+constexpr int16_t MONO_BOTTOM_Y = (SCREEN_W < 250) ? SCREEN_H - 14 : MONO_BOTTOM_SMALL_Y;
+
+// type, x, y, x2 (position of the text), y2, color, source, font, align, autoColor, fill, units, icon, radius
+const ScreenItem monoClimateItems[] = {
+    {ITEM_STATUS_ICONS, 0, 0, 0, 0, 0, MEASUREMENT_NONE, 0, 0, 1, 0, 0, 0, 0},
+    {ITEM_BATTERY_ICON, SCREEN_W - 32, 2, 0, 0, 0, MEASUREMENT_NONE, 0, 0, 1, 0, 0, 0, 0},
+    {ITEM_VALUE, (SCREEN_W - 24) / 2, MONO_BIG_Y, 0, 0, 0, MEASUREMENT_TEMPERATURE, FONT_ROLE_BIG, 1, 1, 0, 0, 0, 0},
+    {ITEM_UNITS, SCREEN_W - 4, MONO_BIG_Y, 0, 0, 0, MEASUREMENT_TEMPERATURE, FONT_ROLE_SMALL, 2, 1, 0, 0, 0, 0},
+    {ITEM_VALUE, 4, MONO_BOTTOM_SMALL_Y, 0, 0, 0, MEASUREMENT_CO2, FONT_ROLE_SMALL, 0, 1, 0, 1, 0, 0},
+    {ITEM_VALUE, SCREEN_W - 4, MONO_BOTTOM_SMALL_Y, 0, 0, 0, MEASUREMENT_HUMIDITY, FONT_ROLE_SMALL, 2, 1, 0, 1, 1, 0}};
+const ScreenItem monoParticlesItems[] = {
+    {ITEM_STATUS_ICONS, 0, 0, 0, 0, 0, MEASUREMENT_NONE, 0, 0, 1, 0, 0, 0, 0},
+    {ITEM_BATTERY_ICON, SCREEN_W - 32, 2, 0, 0, 0, MEASUREMENT_NONE, 0, 0, 1, 0, 0, 0, 0},
+    {ITEM_TEXT, (112 + SCREEN_W - 32) / 2, 2, 1, 0, 0, MEASUREMENT_NONE, MONO_BOTTOM_FONT, 1, 1, 0, 0, 0, 0},
+    {ITEM_VALUE, (SCREEN_W - 36) / 2, MONO_BIG_Y, 0, 0, 0, MEASUREMENT_PM25, FONT_ROLE_BIG, 1, 1, 0, 0, 0, 0},
+    {ITEM_TEXT, SCREEN_W - 4, MONO_BIG_Y + MONO_BIG_HEIGHT - 9, 7, 0, 0, MEASUREMENT_NONE, FONT_ROLE_MINI, 2, 1, 0, 0, 0, 0},
+    {ITEM_VALUE, 4, MONO_BOTTOM_Y, 0, 0, 0, MEASUREMENT_TEMPERATURE, MONO_BOTTOM_FONT, 0, 1, 0, 1, 1, 0},
+    {ITEM_VALUE, SCREEN_W / 2 + 4, MONO_BOTTOM_Y, 0, 0, 0, MEASUREMENT_CO2, MONO_BOTTOM_FONT, 1, 1, 0, 1, 0, 0},
+    {ITEM_VALUE, SCREEN_W - 4, MONO_BOTTOM_Y, 0, 0, 0, MEASUREMENT_HUMIDITY, MONO_BOTTOM_FONT, 2, 1, 0, 1, 1, 0}};
+const ScreenItem monoSummaryItems[] = {
+    {ITEM_STATUS_ICONS, 0, 0, 0, 0, 0, MEASUREMENT_NONE, 0, 0, 1, 0, 0, 0, 0},
+    {ITEM_BATTERY_ICON, SCREEN_W - 32, 2, 0, 0, 0, MEASUREMENT_NONE, 0, 0, 1, 0, 0, 0, 0},
+    {ITEM_SUMMARY, 0, 19, 0, 0, 0, MEASUREMENT_NONE, 0, 0, 1, 0, 0, 0, 0}};
+const char monoTexts[] = "\0PM2.5\0ug/m3";
+#define MONO_SCREEN(items) {items, sizeof(items) / sizeof(items[0]), GxEPD_WHITE, monoTexts}
+const ScreenTemplate monoClimateScreen = MONO_SCREEN(monoClimateItems);
+const ScreenTemplate monoParticlesScreen = MONO_SCREEN(monoParticlesItems);
+const ScreenTemplate monoSummaryScreen = MONO_SCREEN(monoSummaryItems);
+
+#include "CO2_Gadget_ScreenMono.h"
+
+// Draws the main screen in the buffer
+void drawEinkMainScreen() {
+    const bool drawAllElements = true;
+    showCO2(co2, elementPosition.co2X, elementPosition.co2Y, drawAllElements);
+    showTemperature(temp, elementPosition.tempXValue, elementPosition.tempYValue, drawAllElements);
+    showHumidity(hum, elementPosition.humidityXValue, elementPosition.humidityYValue, drawAllElements);
+    iconColor = GxEPD_BLACK;
+    showBatteryIcon(elementPosition.batteryIconX, elementPosition.batteryIconY, true);
+    clearStatusIconArea();
+    showWiFiIcon(elementPosition.wifiIconX, elementPosition.wifiIconY, drawAllElements);
+    showMQTTIcon(elementPosition.mqttIconX, elementPosition.mqttIconY, drawAllElements);
+    showBLEIcon(elementPosition.bleIconX, elementPosition.bleIconY, drawAllElements);
+#ifdef SUPPORT_BTHOME_BLE
+    showBTHomeIcon(elementPosition.bthomeIconX, elementPosition.bthomeIconY, drawAllElements);
+#endif
+    showEspNowIcon(elementPosition.espNowIconX, elementPosition.espNowIconY, drawAllElements);
+}
+
+// The current screen. The main one only shows the CO2: without its sensor, the particles
+uint8_t getEinkScreen() {
+    const uint8_t screen = getCurrentScreen();
+    return ((screen == SCREEN_MAIN) && !isMeasurementAvailable(MEASUREMENT_CO2) && isScreenAvailable(SCREEN_PARTICLES)) ? (uint8_t)SCREEN_PARTICLES : screen;
+}
+
+// The carousel and the changes in the settings use a full refresh, that leaves no remains of the previous screen. The
+// buttons use a partial one, that is faster and does not flash
 void displayShowValues(bool forceRedraw = false) {
+#ifdef EINKBOARDGDEM0213B74
+    const uint32_t minMillis = 10000;
+#else
+    const uint32_t minMillis = 15000;
+#endif
     static uint32_t lastDisplayUpdate = 0;
+    RTC_DATA_ATTR static uint8_t shownScreen = SCREEN_MAIN;  // The image stays during a deep sleep
     if (einkDisplayUpdateInProgress) return;
     if (isDownloadingBLE) return;  // Do not update display while downloading BLE data to MyAmbiance
     if (holdEinkSplash(forceRedraw)) return;
-    if (showCalibrationNotice(forceRedraw)) return;
-    if (forceRedraw) {
+    endRequestedScreen();
+    if (showCalibrationNotice(forceRedraw)) {
+        carouselMillis = getCarouselMillis();
+        return;
+    }
+    if (updateCarousel()) forceRedraw = true;
+    const uint8_t screen = getEinkScreen();
+    const bool isNewScreen = (screen != shownScreen);
+    if (forceRedraw || isNewScreen) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);
-    } else if (!thresholdsManager.evaluateThresholds(DISPLAY_SHOW, co2, temp, hum)) {
+    } else if (screen == SCREEN_MAIN) {  // Without the particles
+        if (!thresholdsManager.evaluateThresholds(DISPLAY_SHOW, co2, temp, hum)) return;
+    } else if (!passesThresholds(DISPLAY_SHOW)) {
         return;
     }
     if (redrawDisplayOnNextLoop) {
@@ -883,16 +1067,13 @@ void displayShowValues(bool forceRedraw = false) {
         forceRedraw = true;
         shouldRedrawDisplay = false;
     }
-    // Return if last update less than 15 seconds ago
-    if (!forceRedraw && !einkDisplayUpdateFromDeepSleep && (millis() - lastDisplayUpdate < 10000)) {
-        return;
-    }
-
-    if ((!forceRedraw) && (co2 == 0)) {
-        return;
+    if (!forceRedraw && !isNewScreen) {
+        if (!einkDisplayUpdateFromDeepSleep && (millis() - lastDisplayUpdate < minMillis)) return;
+        if ((co2 == 0) && isMeasurementAvailable(MEASUREMENT_CO2)) return;
     }
 
     lastDisplayUpdate = millis();
+    shownScreen = screen;
 
 #ifdef TIMEDEBUG
     timer.start();
@@ -908,109 +1089,21 @@ void displayShowValues(bool forceRedraw = false) {
 
     if (einkPartialRefreshes >= EINK_FULL_REFRESH_EVERY) forceRedraw = true;
 
-    bool drawAllElements = true;
-
     if (forceRedraw) {
+#ifdef EINKBOARDGDEM0213B74
         display.fillScreen(GxEPD_WHITE);
         display.clearScreen(GxEPD_WHITE);
-    } else {
-        display.setPartialWindow(0, 0, display.width(), display.height());
-        display.fillScreen(GxEPD_WHITE);
-    }
-    showCO2(co2, elementPosition.co2X, elementPosition.co2Y, drawAllElements);
-    showTemperature(temp, elementPosition.tempXValue, elementPosition.tempYValue, drawAllElements);
-    showHumidity(hum, elementPosition.humidityXValue, elementPosition.humidityYValue, drawAllElements);
-    showBatteryIcon(elementPosition.batteryIconX, elementPosition.batteryIconY, true);
-    clearStatusIconArea();
-    showWiFiIcon(elementPosition.wifiIconX, elementPosition.wifiIconY, drawAllElements);
-    showMQTTIcon(elementPosition.mqttIconX, elementPosition.mqttIconY, drawAllElements);
-    showBLEIcon(elementPosition.bleIconX, elementPosition.bleIconY, drawAllElements);
-#ifdef SUPPORT_BTHOME_BLE
-    showBTHomeIcon(elementPosition.bthomeIconX, elementPosition.bthomeIconY, drawAllElements);
-#endif
-    showEspNowIcon(elementPosition.espNowIconX, elementPosition.espNowIconY, drawAllElements);
-
-    refreshPanel(forceRedraw);
-
-#ifdef TIMEDEBUG
-    uint32_t elapsed = timer.read();
-    if (elapsed > 10) {
-        Serial.println("-->[EINK] Time used to showValues: " + String(elapsed));
-    }
-#endif
-}
-
-#else  // ALL OTHER NOT EINKBOARDGDEM0213B74 BOARDS
-
-void displayShowValues(bool forceRedraw = false) {
-    static uint32_t lastDisplayUpdate = 0;
-    if (einkDisplayUpdateInProgress) return;
-    if (isDownloadingBLE) return;  // Do not update display while downloading BLE data to MyAmbiance
-    if (holdEinkSplash(forceRedraw)) return;
-    if (showCalibrationNotice(forceRedraw)) return;
-    if (forceRedraw) {
-        thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);
-    } else {
-        if (!thresholdsManager.evaluateThresholds(DISPLAY_SHOW, co2, temp, hum)) return;
-    }
-    if (redrawDisplayOnNextLoop) {
-        shouldRedrawDisplay = true;
-        redrawDisplayOnNextLoop = false;
-    }
-    if (shouldRedrawDisplay) {
-        forceRedraw = true;
-        shouldRedrawDisplay = false;
-    }
-    // Return if last update less than 15 seconds ago
-    if (!forceRedraw && !einkDisplayUpdateFromDeepSleep && (millis() - lastDisplayUpdate < 15000)) {
-        return;
-    }
-
-    if ((!forceRedraw) && (co2 == 0)) {
-        return;
-    }
-
-    lastDisplayUpdate = millis();
-
-#ifdef TIMEDEBUG
-    timer.start();
-#endif
-
-    if (deepSleepData.cyclesLeftToRedrawDisplay == 0) {
-        deepSleepData.cyclesLeftToRedrawDisplay = deepSleepData.redrawDisplayEveryCycles;
-        forceRedraw = true;
-#ifdef DEBUG_EINK
-        Serial.println("-->[EINK] Forcing full refresh of display");
-#endif
-    }
-
-    if (einkPartialRefreshes >= EINK_FULL_REFRESH_EVERY) forceRedraw = true;
-
-    bool drawAllElements = true;
-
-    if (forceRedraw) {
+#else
         display.setFullWindow();
         display.fillScreen(GxEPD_WHITE);
+#endif
     } else {
         display.setPartialWindow(0, 0, display.width(), display.height());
         display.fillScreen(GxEPD_WHITE);
     }
 
-    // testRedrawValues(true);
-    showCO2(co2, elementPosition.co2X, elementPosition.co2Y, drawAllElements);
-    showTemperature(temp, elementPosition.tempXValue, elementPosition.tempYValue, drawAllElements);
-    showHumidity(hum, elementPosition.humidityXValue, elementPosition.humidityYValue, drawAllElements);
-    showBatteryIcon(elementPosition.batteryIconX, elementPosition.batteryIconY, true);
-    clearStatusIconArea();
-    showWiFiIcon(elementPosition.wifiIconX, elementPosition.wifiIconY, drawAllElements);
-    showMQTTIcon(elementPosition.mqttIconX, elementPosition.mqttIconY, drawAllElements);
-    showBLEIcon(elementPosition.bleIconX, elementPosition.bleIconY, drawAllElements);
-#ifdef SUPPORT_BTHOME_BLE
-    showBTHomeIcon(elementPosition.bthomeIconX, elementPosition.bthomeIconY, drawAllElements);
-#endif
-    showEspNowIcon(elementPosition.espNowIconX, elementPosition.espNowIconY, drawAllElements);
-    // display.hibernate();
-
+    setDisplayRotation(1);
+    if (!drawMonoScreen(screen)) drawEinkMainScreen();
     refreshPanel(forceRedraw);
 
 #ifdef TIMEDEBUG
@@ -1020,7 +1113,6 @@ void displayShowValues(bool forceRedraw = false) {
     }
 #endif
 }
-#endif
 
 #endif  // SUPPORT_EINK
 #endif  // CO2_Gadget_EINK_h

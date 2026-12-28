@@ -227,6 +227,21 @@ enum Measurement : uint8_t {
 RTC_DATA_ATTR uint8_t displayMainValue = MEASUREMENT_AUTO;
 RTC_DATA_ATTR uint8_t displaySecondaryValues[DISPLAY_SECONDARY_VALUES] = {MEASUREMENT_AUTO, MEASUREMENT_AUTO, MEASUREMENT_AUTO};  // Left, center, right
 
+// Displays with several screens
+#if defined(SUPPORT_TFT) || defined(SUPPORT_EINK)
+#define SUPPORT_SCREENS
+#endif
+#ifdef SUPPORT_EINK
+#define SCREEN_DISPLAY "eink"   // Name in the screen files and in the web API
+#define SCREEN_ONE_COLOR        // Black and white
+#define SCREEN_SECONDS 300      // Usual time in the carousel
+#define SCREEN_MIN_SECONDS 180  // The makers of the panels advise not to refresh them more often than this
+#else
+#define SCREEN_DISPLAY "tft"
+#define SCREEN_SECONDS 10
+#define SCREEN_MIN_SECONDS 1
+#endif
+
 // Built-in screens of the display. Stored in the preferences: do not change the numbers. The installed ones go after them
 enum DisplayScreen : uint8_t {
     SCREEN_MAIN = 0,
@@ -237,7 +252,7 @@ enum DisplayScreen : uint8_t {
 };
 enum ScreenCount : uint8_t {
     BUILT_IN_SCREENS = 4,
-#if defined(SUPPORT_SCREEN_FILES) && defined(SUPPORT_TFT)
+#if defined(SUPPORT_SCREEN_FILES) && defined(SUPPORT_SCREENS)
     USER_SCREENS = 8,  // Installed from JSON files. Up to 8: one bit each in installedScreens
 #else
     USER_SCREENS = 0,
@@ -250,7 +265,7 @@ struct ScreenUse {
     uint16_t seconds;  // In the carousel (0 = only with the buttons)
 };
 // All the screens, in the order of the buttons and the carousel. Complete after loading the preferences
-RTC_DATA_ATTR ScreenUse screenList[DISPLAY_SCREENS] = {{SCREEN_MAIN, 10}, {SCREEN_CLIMATE, 10}, {SCREEN_PARTICLES, 10}, {SCREEN_SUMMARY, 10}};
+RTC_DATA_ATTR ScreenUse screenList[DISPLAY_SCREENS] = {{SCREEN_MAIN, SCREEN_SECONDS}, {SCREEN_CLIMATE, SCREEN_SECONDS}, {SCREEN_PARTICLES, SCREEN_SECONDS}, {SCREEN_SUMMARY, SCREEN_SECONDS}};
 volatile uint8_t installedScreens = 0;         // Installed and valid: bit 0 is the first one after the built-in ones
 volatile uint8_t installedScreensWithCO2 = 0;  // Those that show the CO2
 RTC_DATA_ATTR uint8_t displayNormalScreen = SCREEN_MAIN;             // The one that stays on the display
@@ -258,7 +273,10 @@ RTC_DATA_ATTR bool displayCarousel = false;                          // Change t
 RTC_DATA_ATTR bool carouselStayOnCO2 = true;                         // Do not leave the CO2 while it is above the red threshold
 RTC_DATA_ATTR uint8_t carouselScreen = SCREEN_MAIN;
 RTC_DATA_ATTR bool carouselHeld = false;                             // Staying on the CO2
-uint32_t carouselMillis = 0;                                         // When the current screen of the carousel started
+#ifdef SUPPORT_EINK
+RTC_DATA_ATTR
+#endif
+uint32_t carouselMillis = 0;                                         // When the current screen of the carousel started (getCarouselMillis)
 uint8_t requestedScreen = SCREEN_NONE;                               // Chosen with the buttons, until displayReturnTime
 uint32_t requestedScreenMillis = 0;
 uint16_t displayReturnTime = 30;                                     // Seconds to go back to the normal screen (0 = never)
@@ -743,7 +761,9 @@ bool getCalibrationNotice(String &line1, String &line2, String &line3, bool coun
 /*********                                                                                   *********/
 /*****************************************************************************************************/
 #if defined SUPPORT_EINK
+#include "CO2_Gadget_Measurements.h"
 #include <CO2_Gadget_EINK.h>
+#include "CO2_Gadget_ScreenUpload.h"
 #endif
 
 /*****************************************************************************************************/

@@ -36,14 +36,16 @@ void IRAM_ATTR buttonDownISR() {
 
 // Short press: moves in the menu or, outside of it, changes the screen
 void shortPress(navCmds menuCommand, int8_t screenStep) {
-#ifdef SUPPORT_TFT
+#ifdef SUPPORT_SCREENS
     if (!menuInitialized || nav.sleepTask) {
+#ifndef SUPPORT_EINK  // Always on
         // With the display off, a press only turns it on
         if (actualDisplayBrightness == 0) {
             shouldWakeUpDisplay = true;
             return;
         }
         if ((displayWokenMillis != 0) && (millis() - displayWokenMillis < 700)) return;  // Turned on by this same press
+#endif
         lastTimeButtonPressed = millis();
         restartTimerToDeepSleep();
         changeScreen(screenStep);
