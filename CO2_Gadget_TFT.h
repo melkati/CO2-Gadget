@@ -1239,6 +1239,7 @@ bool mustRedrawFile() {
         const ScreenItem &item = screenFile->items[i];
         const ScreenItemState &state = screenFile->state[i];
         if (state.hidden != isItemHidden(item)) return true;
+        if (state.hidden) continue;  // Not drawn, so its color is not stored
         if ((item.type >= ITEM_LINE) && item.autoColor && (state.color != getItemColor(item))) return true;
     }
     return false;
