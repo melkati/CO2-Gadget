@@ -1991,43 +1991,6 @@ void initWebServer() {
         request->send(200, "application/json", response);
     });
 
-    /**
-     * @endpoint GET /getCircularBufferConfig
-     * @description Returns the current buffer configuration.
-     * @response JSON - The current configuration including sample interval and buffer capacity.
-     */
-    server.on("/getCircularBufferConfig", HTTP_GET, [](AsyncWebServerRequest *request) {
-        String response = getBufferConfig();
-        request->send(200, "application/json", response);
-    });
-
-    /**
-     * @endpoint POST /updateCircularBufferConfig
-     * @description Updates the buffer configuration.
-     * @body sensorSampleInterval (optional) - The new sample interval in seconds.
-     * @body movingAverageInterval (optional) - The new moving average interval in seconds.
-     * @body longTermBufferCapacity (optional) - The new capacity of the long-term buffer.
-     * @response JSON - The updated buffer configuration.
-     */
-    server.on("/updateCircularBufferConfig", HTTP_POST, [](AsyncWebServerRequest *request) {
-        uint16_t newSensorSampleInterval = sensorSampleInterval;
-        uint16_t newMovingAverageInterval = movingAverageInterval;
-        uint16_t newLongTermBufferCapacity = longTermBufferCapacity;
-
-        if (request->hasParam("sensorSampleInterval", true)) {
-            newSensorSampleInterval = request->getParam("sensorSampleInterval", true)->value().toInt();
-        }
-        if (request->hasParam("movingAverageInterval", true)) {
-            newMovingAverageInterval = request->getParam("movingAverageInterval", true)->value().toInt();
-        }
-        if (request->hasParam("longTermBufferCapacity", true)) {
-            newLongTermBufferCapacity = request->getParam("longTermBufferCapacity", true)->value().toInt();
-        }
-
-        String response = updateBufferConfig(newSensorSampleInterval, newMovingAverageInterval, newLongTermBufferCapacity);
-        request->send(200, "application/json", response);
-    });
-
     server.on("/charts.js", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (request != nullptr) {
             serveGzippedFile(request, "/charts.js.gz", "application/javascript");

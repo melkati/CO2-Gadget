@@ -237,8 +237,6 @@ the broker, so "Send Data via MQTT on Wakeup" and "Connect to WiFi Every (Cycles
 | Endpoint | Description |
 |---|---|
 | `GET /circularBufferData` | History, one value per interval. Without parameters: CO₂. Optional: `measurement=pm25`, and `start` and `end` (indexes) for only a part of it |
-| `GET /getCircularBufferConfig` | Returns JSON: `sensorSampleInterval`, `movingAverageInterval` (seconds) and `longTermBufferCapacity` (values) |
-| `POST /updateCircularBufferConfig` | Changes those three values until the next restart. Form parameters, with the same names |
 
 Answer of `/circularBufferData`:
 

@@ -32,6 +32,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Removed
 - **API: `/setPreferencesValue`**: it answered OK, but stored whole numbers with a type that the firmware does not read, so the setting did not change. Use [`/savePreferences`](docs/api-reference.md#save-multiple-preferences-post) instead, which also accepts a single setting. The web pages did not use it. (`CO2_Gadget_WIFI.h`, `CO2_Gadget_Preferences.h`)
+- **API: `/getCircularBufferConfig` and `/updateCircularBufferConfig`**: the second one changed the history of the charts until the next restart, without checking the values, and some of them restarted the device. The web pages did not use them. The history stays as it was by default: one value per minute, 24 hours. (`CO2_Gadget_CircularBufferManager.h`, `CO2_Gadget_WIFI.h`)
 
 ### Fixed
 - **TFT displays: 100% of humidity was cut** (#335): the last pixels were outside the display when it was the value on the right. (`CO2_Gadget_TFT.h`, `docs/screens/examples/`)
