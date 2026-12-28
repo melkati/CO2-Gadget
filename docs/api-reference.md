@@ -283,7 +283,7 @@ The built-in screens are `main`, `climate`, `particles` and `summary`. On boards
 
 Without `SUPPORT_SCREEN_FILES` there is only the first one. The order and the settings are changed with [`/savePreferences`](#save-multiple-preferences-post).
 
-`/api/screens` gives `display`, `size` (width and height), `lowPower` (`true`: the installed screens are not used), `maxInstalled` (`0` without `SUPPORT_SCREEN_FILES`), `maxSize` (bytes of a file), `available` (free bytes for files), `normal` (the normal screen), `returnTime` (seconds), `carousel`, `stayOnCO2` and `screens`, in their order. Each screen has:
+`/api/screens` gives `display`, `size` (width and height), `lowPower` (`true`: the installed screens are not used), `maxInstalled` (`0` without `SUPPORT_SCREEN_FILES`), `format` (the newest version of the format that the firmware reads), `maxSize` (bytes of a file), `available` (free bytes for files), `normal` (the normal screen), `returnTime` (seconds), `carousel`, `stayOnCO2` and `screens`, in their order. Each screen has:
 
 | Property | Meaning |
 |---|---|
@@ -339,7 +339,7 @@ These are HTML pages served from SPIFFS (gzipped, with iOS fallback):
 | `/calibration.html` | Live CO₂ readings and FRC calibration form |
 | `/charts.html` | Historical data with interactive Highcharts graphs and CSV/JSON/PNG/SVG export |
 | `/low_power.html` | Deep sleep threshold configuration (4-tab interface) |
-| `/screens.html` | Install, download and delete [screens in JSON files](screens.md) (linked from Preferences). Only on TFT boards built with `SUPPORT_SCREEN_FILES` |
+| `/screens.html` | Install, download and delete [screens in JSON files](screens.md) (linked from Preferences). Accepts [links of the gallery](screens.md#from-the-gallery): `#install=<id>`. Only on TFT boards built with `SUPPORT_SCREEN_FILES` |
 | `/ota.html` | OTA firmware upload (linked from Preferences → Maintenance). `/update` and `/ota/*` answer `403` while OTA is off (device menu: WIFI Config → OTA Enable) |
 
 All pages support dark/light mode (auto-detected + manual toggle, persisted in `localStorage`).
