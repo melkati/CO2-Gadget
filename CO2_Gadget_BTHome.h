@@ -743,22 +743,34 @@ bool clearBTHomeAdvertisementData() {
 }
 
 void ensureBTHomeAdvertisingActive() {
+    static uint32_t lastAttemptMs = 0;
+    static bool attempted = false;
     if (!activeBTHome || !bleInitialized || sensorDataLost) {
+        attempted = false;
         return;
     }
 
     NimBLEAdvertising *advertising = NimBLEDevice::getAdvertising();
     if (advertising->isAdvertising()) {
+        attempted = false;
         return;
     }
 
-    Serial.println("-->[BLE ] BTHome advertising was stopped; restarting.");
-    if (sensirionBLEInitialized) {
-        advertising->start();
-        updateBTHomeAdvertisementData(false);
-    } else {
-        updateBTHomeAdvertisementData(false);
+    const bool recoverSensirion = activeBLE && sensirionBLEInitialized;
+    const bool validBTHome = isValidBTHomeMeasurement();
+    if (!recoverSensirion && !validBTHome) {
+        attempted = false;
+        return;
     }
+
+    const uint32_t nowMs = millis();
+    if (attempted && uint32_t(nowMs - lastAttemptMs) < 1000) return;
+    attempted = true;
+    lastAttemptMs = nowMs;
+
+    Serial.println("-->[BLE ] Advertising was stopped; restarting.");
+    if (recoverSensirion) advertising->start();
+    if (validBTHome) updateBTHomeAdvertisementData(false);
 }
 
 #endif  // SUPPORT_BLE && SUPPORT_BTHOME_BLE

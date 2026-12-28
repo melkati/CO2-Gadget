@@ -248,38 +248,12 @@ function collectThresholdsData() {
     return thresholdsData;
 }
 
-function showSavingPopup() {
-    // Show the popup
-    document.getElementById("popup").style.display = "block";
-    console.log("Show popup");
-
-    // After 2 seconds, hide the popup
-    setTimeout(function () {
-        // Oculta el popup
-        document.getElementById("popup").style.display = "none";
-        console.log("Hide popup");
-    }, 2000);
-}
-
 function saveThresholdsToServer() {
     // Collect Thresholds data from the form
     var ThresholdsData = collectThresholdsData();
     console.log("Sending Thresholds to server:", ThresholdsData);
 
-    // Send the preferences data to the server
-    var xhr = new XMLHttpRequest();
-    xhr.open("POST", "/saveThresholds", true);
-    xhr.setRequestHeader("Content-Type", "application/json;charset=UTF-8");
-    xhr.send(JSON.stringify(ThresholdsData));
-
-    // Handle the response from the server
-    xhr.onload = function () {
-        if (xhr.status === 200) {
-            console.log("Thresholds updated successfully!");
-        } else {
-            alert("Error updating thresholds. Please try again.");
-        }
-    };
+    return postSettings("/saveThresholds", ThresholdsData);
 }
 
 function savePreferencesToServer() {
@@ -298,21 +272,7 @@ function savePreferencesToServer() {
     if (!featuresLoaded || features.SUPPORT_ESPNOW) lowPowerData.actESPnowWake = document.getElementById("actESPnowWake").checked;
 
     console.log("Sending Low Power preferences to server:", lowPowerData);
-    fetch('/savePreferences', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(lowPowerData)
-    })
-        .then(response => {
-            if (response.ok) {
-                if (preferencesDebug) console.log("Low Power Lreferences updated successfully!");
-            } else {
-                alert("Error updating preferences. Please try again.");
-            }
-        })
-        .catch(error => console.error('Error saving Low Power preferences:', error));
+    return postSettings('/savePreferences', lowPowerData);
 }
 
 function saveLowPowerToServer() {
@@ -324,10 +284,7 @@ function saveLowPowerToServer() {
         console.warn("The settings have not loaded, nothing is saved.");
         return;
     }
-    // Show a popup to indicate that the preferences are being saved
-    showSavingPopup();
-    saveThresholdsToServer();
-    savePreferencesToServer();
+    showSavingResult(Promise.all([saveThresholdsToServer(), savePreferencesToServer()]));
 }
 
 document.addEventListener("DOMContentLoaded", function () {
