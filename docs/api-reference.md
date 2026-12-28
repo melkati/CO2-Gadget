@@ -77,39 +77,34 @@ Returns JSON object with all current settings (sensor type, thresholds, WiFi con
 
 `tempOffset` is the temperature offset (°C, subtracted from the readings). `tempOffsetLP` is the one used in low power mode; an empty string means that it is not set and `tempOffset` is used in both modes.
 
-### Set Individual Preference (GET)
+### Change a Setting (GET)
 ```
 GET /settings?Parameter=Value
 ```
-Sets a single preference and applies it immediately where possible.
+Changes a setting and applies it immediately. Only the parameters of this table exist, and their names are case sensitive. Send one per request, except the three of `showTemp`.
 
-**Common parameters:**
-| Parameter | Value | Description |
-|---|---|---|
-| `MeasurementInterval` | 10–3600 | Sensor sampling interval (seconds) |
-| `CalibrateCO2` | 400–2000 | Forced Re-Calibration target (PPM). The range depends on the sensor, see [Calibration](#calibration) |
-| `Brightness` | 0–255 | Display brightness |
-| `TimeToOff` | 0–3600 | Display auto-off timeout (seconds, 0=always on) |
-| `OffOnUSB` | true/false | Turn display off when on external power (battery voltage; on ESP32-S3 with native USB, also a connected PC) |
-| `Orientation` | Normal/Reversed | Display orientation |
-| `ShowTemperature` | true/false | Show temperature on display |
-| `ShowHumidity` | true/false | Show humidity on display |
-| `ShowBattery` | true/false | Show battery on display |
-| `ShowStatusIcons` | true/false | Show WiFi/BLE/MQTT icons on display |
-| `WakeOnCO2Alert` | true/false | Auto-wake display on CO₂ orange threshold |
-| `LowPowerMode` | 0/1 | 0=HIGH_PERFORMANCE, 1=LOW_POWER |
-| `CO2OrangeRange` | 400–5000 | Orange threshold (PPM) |
-| `CO2RedRange` | 400–5000 | Red threshold (PPM) |
-| `TempUnit` | Celsius/Fahrenheit | Display temperature unit |
-| `TempOffset` | 0–50 | Temperature offset (°C) |
-| `BatteryFull` | 3000–5000 | Full battery voltage (mV) |
-| `BatteryEmpty` | 2000–4000 | Empty battery voltage (mV) |
-| `VoltageRef` | 800–1200 | ADC voltage reference (mV) |
-| `BuzzerMode` | 0/1/2 | 0=OFF, 1=One time, 2=Every N seconds |
-| `BuzzerTone` | 300–2000 | Buzzer frequency (Hz) |
-| `BuzzerSpan` | 50–300 | Buzzer duration (ms) |
-| `NeopixBright` | 0–255 | NeoPixel brightness |
-| `HistoryInterval` | 10–3600 | Circular buffer sampling interval (seconds) |
+| Parameter | Value | Description | Saved |
+|---|---|---|---|
+| `MeasurementInterval` | Depends on the sensor, see below | Measurement interval (seconds) | Yes |
+| `CalibrateCO2` | 400–2000 | Request a calibration to this value (ppm). The range depends on the sensor, see [Calibration](#calibration) | When the calibration is applied |
+| `ToggleDisplayReverse` | None | Rotate the display 180° from its current position | No |
+| `setDisplayBrightness` | 0–255 (T-Display-S3: 0–16) | Display brightness, on TFT and OLED displays. The range is not checked | No |
+| `showTemp`, `showHumidity`, `showBattery` | `true`/`false` or `1`/`0` | Show each value on the display. Always send the three together | No |
+| `displayShowBatteryVoltage` | `true`/`false` | Show the battery voltage on the display | No |
+| `SetVRef` | Number | ADC reference voltage (mV) | No |
+
+Those not saved are for trying a value: they last until the device restarts. They are also stored if the settings are saved before that, from the web page, `/savePreferences` or the menu of the device. To keep any other setting, use [`/savePreferences`](#save-multiple-preferences-post).
+
+`MeasurementInterval` accepts these values, in whole seconds, for the sensor detected:
+
+| Sensor | Seconds |
+|---|---|
+| SCD30 | 2–1800 |
+| SCD40, SCD41 | 5–3600 |
+| CM1106, CM1106SL-NS | 2–600 |
+| MH-Z19, Senseair S8, or no CO₂ sensor | 2–3600 |
+
+It answers `200` if the interval is applied and saved, `400` without changing anything if the value is not valid, and `500` if it is applied but cannot be saved. `/getActualSettingsAsJson` gives the limits of the device in `measurementIntervalMin` and `measurementIntervalMax`.
 
 ### Get BTHome Bind Key (POST)
 ```
@@ -126,15 +121,19 @@ Returns the BTHome AES-CCM bind key (32 hex characters). Requires a confirmation
 POST /savePreferences
 Content-Type: application/json
 
-{"MeasurementInterval": 30, "CO2OrangeRange": 800, "CO2RedRange": 1200}
+{"measurementInterval": 30, "co2OrangeRange": 800, "co2RedRange": 1200}
 ```
-Returns `200 OK` on success.
+The names are those of `/getActualSettingsAsJson`, not those of `/settings`, and they are case sensitive: unknown ones are ignored. Send only the settings to change. A `measurementInterval` out of the range of the sensor is set to the nearest limit.
+
+Returns `200 OK` on success, `400` if the body is not valid JSON and `500` if the preferences are not saved: the storage cannot be opened, or `bthomeBindKey` is not a valid key.
 
 On TFT displays, `dispMain`, `dispLeft`, `dispCenter` and `dispRight` choose the values on the screen: `0` automatic, `1` CO₂, `2` temperature, `3` humidity, `4` PM2.5, `5` none (not for `dispMain`).
 
 The home page follows them. `/getLiveData` gives the result in `shown`, with the automatic values already decided and without those that have no sensor: the main value first, then the left, center and right ones, for example `["temp", "co2", "hum"]`. The names are those of the values in the same response (`co2`, `temp`, `hum`, `pm25`). `shown` is left out when the four settings are automatic and `showTemp` and `showHumidity` are on, and on boards without a TFT display: the home page then uses its default layout.
 
 Also on TFT displays, `dispScreen` is the screen that stays on the display: `0` main, `1` climate, `2` particles, `3` summary. `scrClimate`, `scrParticles` and `scrSummary` say if the buttons can show each of the others: `0` yes, `1` disabled. `dispReturn` is the time in seconds to go back to the normal screen (0 to 3600, `0` = never).
+
+`dispCarousel` (`0` or `1`) turns on the carousel of the TFT display. `secMain`, `secClimate`, `secParticles` and `secSummary` are the seconds of each screen in it (0 to 3600, `0` = not in the carousel); a disabled screen is never in it. With `carouselCO2` (`0` or `1`), the display stays on the CO₂ while it is above the red threshold (`co2RedRange`).
 
 BTHome sensor selection is accepted as a partial JSON object `{"bthomeSensors": {"co2": true, "pm25": false}}` — only changed keys are applied.
 
@@ -210,7 +209,8 @@ waiting; if its value is not valid, it is ignored.
 With long measurement or sleep intervals the limit is longer. Stable means a spread of 30 ppm at most (or 5 %)
 and a drift of 10 ppm at most (or 2 %), whichever is greater. The readings are kept across deep sleep cycles.
 They are discarded when the sensor starts or is calibrated, when readings are missing, and when the altitude,
-the pressure (more than 5 mbar) or the measurement interval changes.
+the temperature offset, the automatic self-calibration, the pressure (more than 5 mbar) or the measurement
+interval changes.
 
 ### Calibration over MQTT
 
@@ -275,7 +275,7 @@ Answer of `/circularBufferData`:
 | Endpoint | Description |
 |---|---|
 | `/restart` | Reboot the ESP32 |
-| `/goLowPower` | Immediately enter deep sleep |
+| `/goLowPower` | Enter deep sleep as soon as the reply is sent |
 | `/setPreferencesValue?key=val` | Set a single NVS preference (low-level) |
 
 ---

@@ -5,7 +5,7 @@
 let supportBTHomeBLE = false;
 // [BTHOME-SENSEL] descriptor list + budget provided by the device for the sensor-selection UI.
 let bthomeSensorDescriptors = [];
-const displayValueIds = ["dispMain", "dispLeft", "dispCenter", "dispRight", "dispScreen", "scrClimate", "scrParticles", "scrSummary", "dispReturn"];
+const displayValueIds = ["dispMain", "dispLeft", "dispCenter", "dispRight", "dispScreen", "scrClimate", "scrParticles", "scrSummary", "dispReturn", "dispCarousel", "secMain", "secClimate", "secParticles", "secSummary", "carouselCO2"];
 let bthomeBudgetMax = 24;
 
 function restoreBTHomeSensorSelection(descriptors, selection) {
@@ -119,7 +119,8 @@ function populateFormWithPreferences(preferences) {
     setFormValue("dns1", preferences.dns1);
     setFormValue("dns2", preferences.dns2);
     setFormValue("selCO2Sensor", preferences.selCO2Sensor);
-    setFormCheckbox("autoSelfCalibration", preferences.autoSelfCal);
+    // Backups made up to 0.18 have it as autoSelfCalibration
+    setFormCheckbox("autoSelfCal", preferences.autoSelfCal ?? preferences.autoSelfCalibration);
     setFormValue("customCalValue", preferences.customCalValue);
     setFormValue("co2OrangeRange", preferences.co2OrangeRange);
     setFormValue("co2RedRange", preferences.co2RedRange);
@@ -128,6 +129,12 @@ function populateFormWithPreferences(preferences) {
     setFormCheckbox("showFahrenheit", preferences.showFahrenheit);
     setFormValue("altitudeMeters", preferences.altitudeMeters);
     setFormValue("measurementInterval", preferences.measurementInterval);
+    // Limits of the connected sensor. A backup does not have them
+    if (preferences.measurementIntervalMin !== undefined) {
+        const intervalInput = document.getElementById("measurementInterval");
+        intervalInput.min = preferences.measurementIntervalMin;
+        intervalInput.max = preferences.measurementIntervalMax;
+    }
     setFormCheckbox("outModeRelay", preferences.outModeRelay);
     setFormValue("channelESPNow", preferences.channelESPNow);
     setFormValue("boardIdESPNow", preferences.boardIdESPNow);
@@ -627,7 +634,7 @@ function collectPreferencesData() {
         setValue("tempOffset");
         if (!featuresLoaded || features.SUPPORT_LOW_POWER) setValue("tempOffsetLP");
         setValue("altitudeMeters");
-        setValue("autoSelfCalibration", 'checked');
+        setValue("autoSelfCal", 'checked');
         setValue("co2OrangeRange");
         setValue("co2RedRange");
         setValue("DisplayBright");
@@ -716,20 +723,6 @@ function collectPreferencesData() {
 }
 
 /**
- * Shows a popup message indicating that preferences are being saved.
- */
-function showSavingPopup() {
-    const popup = document.getElementById("popup");
-    popup.style.display = "block";
-    console.log("Show popup");
-
-    setTimeout(() => {
-        popup.style.display = "none";
-        console.log("Hide popup");
-    }, 2000);
-}
-
-/**
  * Saves preferences to the server.
  */
 function savePreferences() {
@@ -737,28 +730,19 @@ function savePreferences() {
         console.warn("The settings have not loaded, nothing is saved.");
         return;
     }
+    const intervalInput = document.getElementById("measurementInterval");
+    if (!intervalInput.checkValidity()) {
+        alert(`Not saved. The Measurement Interval must be a whole number of seconds between ${intervalInput.min || 2} and ${intervalInput.max || 3600}.`);
+        return;
+    }
     const preferencesData = collectPreferencesData();
-    showSavingPopup();
     if (preferencesDebug) console.log("Sending preferences to server:", preferencesData);
 
-    fetch('/savePreferences', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(preferencesData)
-    })
-        .then(response => {
-            if (response.ok) {
-                console.log("Preferences updated successfully!");
-                if (preferencesData.bthomeBindKey) {
-                    setBTHomeKeyStatus('Bind key saved. Update Home Assistant if this key changed.');
-                }
-            } else {
-                alert("Error updating preferences. Please try again.");
-            }
-        })
-        .catch(error => console.error('Error saving preferences:', error));
+    showSavingResult(postSettings('/savePreferences', preferencesData)).then(saved => {
+        if (saved && preferencesData.bthomeBindKey) {
+            setBTHomeKeyStatus('Bind key saved. Update Home Assistant if this key changed.');
+        }
+    });
 }
 
 /**
@@ -807,7 +791,15 @@ function handleFileSelection(event) {
         reader.readAsText(file, 'UTF-8');
         reader.onload = (evt) => {
             const preferencesData = evt.target.result;
-            restorePreferencesFromData(preferencesData);
+            try {
+                restorePreferencesFromData(preferencesData);
+            } catch (error) {
+                console.error("Error restoring the backup:", error);
+                hidePopup();
+                alert("This file is not a valid backup of the preferences.");
+                return;
+            }
+            showPopup("Backup loaded in the form. Press Save to keep it.", 10000);
         };
         reader.onerror = (evt) => {
             console.error("Error reading file:", evt.target.error);
@@ -932,16 +924,6 @@ function handlePasswordFields() {
     } else {
         inputField.setAttribute('readonly', 'readonly');
     }
-}
-
-function showPopup(text) {
-    const popup = document.getElementById("popup");
-    popup.textContent = text;
-    popup.style.display = "block";
-    setTimeout(() => {
-        popup.style.display = "none";
-        popup.textContent = "";  // showSavingPopup() uses the same element
-    }, 5000);
 }
 
 function calibrateSensor(calibrationValue) {

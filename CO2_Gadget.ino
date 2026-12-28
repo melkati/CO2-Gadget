@@ -45,7 +45,7 @@
 void reverseButtons(bool reversed);                 // Defined in CO2_Gadget_Buttons.h
 void outputsLoop();                                 // Defined in CO2_Gadget_Outputs.h
 void publishMQTTLogData(String logData);            // Defined in CO2_Gadget_MQTT.h
-void putPreferences();                              // Defined in CO2_Gadget_Preferences.h
+bool putPreferences();                              // Defined in CO2_Gadget_Preferences.h
 void menuLoop();                                    // Defined in CO2_Gadget_Menu.h
 void setBLEHistoryInterval(uint64_t interval);      // Defined in CO2_Gadget_BLE.h
 void refreshBLEOutputs(const char* reason, bool forcePublish = true);  // Defined in CO2_Gadget_BLE.h
@@ -238,6 +238,12 @@ enum ScreenUse : uint8_t {
 };
 RTC_DATA_ATTR uint8_t displayNormalScreen = SCREEN_MAIN;             // The one that stays on the display
 RTC_DATA_ATTR uint8_t displayScreenUse[DISPLAY_SCREENS] = {SCREEN_ON_DEMAND, SCREEN_ON_DEMAND, SCREEN_ON_DEMAND, SCREEN_ON_DEMAND};  // The main screen is always on demand
+RTC_DATA_ATTR bool displayCarousel = false;                          // Change the screen from time to time
+RTC_DATA_ATTR uint16_t carouselSeconds[DISPLAY_SCREENS] = {10, 10, 10, 10};  // Time of each screen in the carousel (0 = not in it)
+RTC_DATA_ATTR bool carouselStayOnCO2 = true;                         // Do not leave the CO2 while it is above the red threshold
+RTC_DATA_ATTR uint8_t carouselScreen = SCREEN_MAIN;
+RTC_DATA_ATTR bool carouselHeld = false;                             // Staying on the CO2
+uint32_t carouselMillis = 0;                                         // When the current screen of the carousel started
 uint8_t requestedScreen = SCREEN_NONE;                               // Chosen with the buttons, until displayReturnTime
 uint32_t requestedScreenMillis = 0;
 uint16_t displayReturnTime = 30;                                     // Seconds to go back to the normal screen (0 = never)
@@ -289,8 +295,9 @@ volatile uint64_t lastTimeButtonPressed = 0;  // Last time stamp button up was p
 uint32_t displayWokenMillis = 0;              // Last time the display was turned on by a button or an alert
 
 // Variables for color and output ranges
-uint16_t co2OrangeRange = 700;
-uint16_t co2RedRange = 1000;
+// In RTC memory: timer wakes do not load the preferences
+RTC_DATA_ATTR uint16_t co2OrangeRange = 700;
+RTC_DATA_ATTR uint16_t co2RedRange = 1000;
 
 // Variables for Improv-Serial
 bool waitingForImprov = true;
@@ -299,6 +306,7 @@ uint16_t timeToWaitForImprov = 0;  // Time in seconds to wait for improv serial
 // Variables for deep sleep
 bool interactiveMode = false;
 bool deepSleepEnabled = false;
+volatile bool pendingDeepSleep = false;  // Set by the web server, whose handlers run in another task
 uint64_t startTimerToDeepSleep = 0;
 uint64_t lastTimeDeepSleep = 0;
 
@@ -1540,7 +1548,7 @@ void loop() {  // Old loop function. Not used anymore. Just for reference
     // The web handlers run in another task and only change the stored mode: apply it here,
     // before the sensors are read, because it can use the I2C sensor.
     if (deepSleepEnabled != (deepSleepData.lowPowerMode != HIGH_PERFORMANCE)) applyLowPowerModeRuntimeState();
-    applyOffsetsToSensors();
+    applyChangedSettingsToSensors();
     if (deepSleepEnabled) {
         // if ((showDebug) && (!inMenu)) Serial.println("-->[MAIN] Reading sensors in interactive mode (will go into low power mode)");
         sensorsLoop();
@@ -1552,6 +1560,7 @@ void loop() {  // Old loop function. Not used anymore. Just for reference
     sensorDataLoop();
     outputsLoop();
     processPendingCommands();
+    if (pendingDeepSleep) toDeepSleep();
     readingsLoop();
     OTALoop();
     adjustBrightnessLoop();
