@@ -427,6 +427,28 @@ void initSensorsLowPower() {
 
 uint16_t cm1106PeriodSeconds = 0;  // Real measurement period of the CM1106, 0 if unknown
 
+// Measurement intervals, in seconds, accepted for the detected CO2 sensor.
+struct IntervalRange {
+    uint16_t minSeconds;
+    uint16_t maxSeconds;
+};
+
+IntervalRange getMeasurementIntervalRange() {
+    switch (deepSleepData.co2Sensor) {
+        case CO2Sensor_SCD30:       return {2, 1800};  // Limits of the sensor
+        case CO2Sensor_SCD40:
+        case CO2Sensor_SCD41:       return {5, 3600};  // It measures every 5 s
+        case CO2Sensor_CM1106:
+        case CO2Sensor_CM1106SL_NS: return {2, 600};   // Its driver rejects longer periods
+        default:                    return {2, 3600};
+    }
+}
+
+uint16_t limitMeasurementInterval(int32_t seconds) {
+    const IntervalRange range = getMeasurementIntervalRange();
+    return constrain(seconds, (int32_t)range.minSeconds, (int32_t)range.maxSeconds);
+}
+
 /**
  * @brief Apply the current measurementInterval to the active CO2 sensor.
  *
@@ -564,6 +586,13 @@ void initSensors() {
 
     printSensorsDetected();
     storeSensorSelectedInRTC();
+
+    // The stored interval may come from another sensor, or from a version that did not check it
+    const uint16_t validInterval = limitMeasurementInterval(measurementInterval);
+    if (validInterval != measurementInterval) {
+        measurementInterval = validInterval;
+        applyMeasurementIntervalToSensors();
+    }
 
     // Once the sensor is registered and its model is known. initSensors() runs on cold boot
     // or when another sensor is selected; deep sleep wakes keep the setting stored in it.
