@@ -1453,7 +1453,9 @@ void addDrawnArea(int32_t left, int32_t top, int32_t right, int32_t bottom) {
 }
 
 // Column by column, each one with its background, so it does not flicker when it moves
-void drawChart(TFT_eSPI &target, const ScreenItem &item, uint16_t orange, uint16_t red) {
+void drawChart(TFT_eSPI &target, const ScreenItem &item) {
+    uint16_t orange, red;
+    getHistoryLimits(item.source, orange, red);
     const HistoryChart chart(item.source, item.hours, item.x2 - item.x + 1, item.y2 - item.y + 1);
     uint16_t previous = 0;
     for (uint16_t column = 0; column < chart.columns; column++) {
@@ -1473,15 +1475,30 @@ void drawChart(TFT_eSPI &target, const ScreenItem &item, uint16_t orange, uint16
     }
 }
 
+// Changes with a new value in the history or other thresholds
+uint32_t getChartId(const ScreenItem &item) {
+    uint16_t orange, red;
+    getHistoryLimits(item.source, orange, red);
+    return getHistoryId() + orange * 65536UL + red;
+}
+
+// The time also passes in a chart when the readings do not change enough to draw them again
+bool isChartOutdated() {
+    if (screenFile == nullptr) return false;
+    for (uint8_t i = 0; i < screenFile->screen.itemCount; i++) {
+        const ScreenItem &item = screenFile->items[i];
+        if ((item.type == ITEM_CHART) && !isItemHidden(item) && (screenFile->state[i].text != getChartId(item))) return true;
+    }
+    return false;
+}
+
 void drawFileItem(TFT_eSprite *canvas, uint8_t index, bool forceRedraw) {
     const ScreenItem &item = screenFile->items[index];
     ScreenItemState &state = screenFile->state[index];
     if (item.type == ITEM_CHART) {
-        uint16_t orange, red;
-        getHistoryLimits(item.source, orange, red);
-        const uint32_t shown = getHistoryId() + orange * 65536UL + red;
+        const uint32_t shown = getChartId(item);
         if (!forceRedraw && (shown == state.text)) return;
-        drawChart(canvas ? *canvas : tft, item, orange, red);
+        drawChart(canvas ? *canvas : tft, item);
         if (canvas != nullptr) return;
         if (!forceRedraw) addDrawnArea(item.x, item.y, item.x2 + 1, item.y2 + 1);
         state.text = shown;
@@ -1662,7 +1679,11 @@ void displayShowValues(bool forceRedraw = false) {
     if (forceRedraw) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);
     } else {
+#ifdef SUPPORT_SCREEN_FILES
+        if (!passesThresholds(DISPLAY_SHOW) && !isChartOutdated()) return;
+#else
         if (!passesThresholds(DISPLAY_SHOW)) return;
+#endif
     }
     uint8_t currentDatum = tft.getTextDatum();
     if (redrawDisplayOnNextLoop) {
