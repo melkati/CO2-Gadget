@@ -14,6 +14,10 @@ The browser gets the file, not the device, so it needs an Internet connection. W
 
 The button opens `http://<device>/screens.html#install=<id>`. The link only has the `id` of the screen: the files always come from the address in `GALLERY_URL`, in `webserver/screens.js`. The gallery does not send the address of the device anywhere.
 
+### With the editor
+
+The [screen editor](https://co2gadget-screens.emariete.com/editor.html) makes a screen in the browser, without writing the JSON: it starts empty, with a copy of a screen of the gallery or with your file. It shows the screen as the device draws it, also with long values or without a sensor, and makes the same checks as the device. Download the file and install it as explained [above](#using-a-file).
+
 ### Order and settings
 
 The same page has the list of all the screens. There you choose:
