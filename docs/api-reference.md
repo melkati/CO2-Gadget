@@ -30,7 +30,7 @@ out `co2`; the other endpoints keep sending `0`.
 | Endpoint | Returns |
 |---|---|
 | `/status` | JSON: `co2`, `temp`, `hum`, `battery`, `rssi`, `uptime`, `freeHeap`, `minFreeHeap`, `lastResetReason`, `wifiStatus`, `mqttStatus`, `bleStatus`, `bthomeStatus`, `espNowStatus` |
-| `/getVersion` | JSON: `version` (firmware), `build` (timestamp) |
+| `/getVersion` | JSON: `firmVerMajor`, `firmVerMinor`, `firmRevision`, `firmBranch`, `firmFlavour`, `firmBuildDate`, `firmBuildTime` |
 | `/getFeaturesAsJson` | JSON: enabled features as boolean flags |
 | `/getFreeHeap` | Free heap memory in bytes |
 | `/getMinFreeHeap` | Minimum free heap since boot |
@@ -39,7 +39,7 @@ out `co2`; the other endpoints keep sending `0`.
 | `/getCaptivePortalStatusAsJson` | JSON with current captive portal state and remaining timeout |
 | `/getWifiNetworksAsJson` | JSON list of visible 2.4 GHz WiFi networks |
 | `/getMeasurementInterval` | Current measurement interval in seconds |
-| `/pingServer` | `"pong"` |
+| `/pingServer` | Plain text: `Server is running` |
 
 ### Concurrency & Heap Protection
 - Concurrent requests are capped at `WEB_MAX_REQUESTS_IN_FLIGHT` (default `3`), and static `.gz` assets are serialized one at a time.
@@ -81,15 +81,15 @@ Returns JSON object with all current settings (sensor type, thresholds, WiFi con
 ```
 GET /settings?Parameter=Value
 ```
-Changes a setting and applies it immediately. Only the parameters of this table exist, and their names are case sensitive. Send one per request, except the three of `showTemp`.
+Changes a setting and applies it immediately. Only the parameters of this table exist, and their names are case sensitive. Send one per request, except `showTemp`, `showHumidity` and `showBattery`, which can go together. A request without any parameter of this table answers `400`.
 
 | Parameter | Value | Description | Saved |
 |---|---|---|---|
 | `MeasurementInterval` | Depends on the sensor, see below | Measurement interval (seconds) | Yes |
 | `CalibrateCO2` | 400–2000 | Request a calibration to this value (ppm). The range depends on the sensor, see [Calibration](#calibration) | When the calibration is applied |
 | `ToggleDisplayReverse` | None | Rotate the display 180° from its current position | No |
-| `setDisplayBrightness` | 0–255 (T-Display-S3: 0–16) | Display brightness, on TFT and OLED displays. The range is not checked | No |
-| `showTemp`, `showHumidity`, `showBattery` | `true`/`false` or `1`/`0` | Show each value on the display. Always send the three together | No |
+| `setDisplayBrightness` | 1–255 (T-Display-S3: 1–16) | Display brightness, on TFT and OLED displays. Other values answer `400` and change nothing | No |
+| `showTemp`, `showHumidity`, `showBattery` | `true`/`false` or `1`/`0` | Show each value on the display. Those not sent do not change | No |
 | `displayShowBatteryVoltage` | `true`/`false` | Show the battery voltage on the display | No |
 | `SetVRef` | Number | ADC reference voltage (mV) | No |
 
@@ -112,7 +112,7 @@ POST /getBTHomeBindKey
 ```
 Returns the BTHome AES-CCM bind key (32 hex characters). Requires a confirmation prompt on the client; response includes `Cache-Control: no-store` headers.
 ```json
-{"bindKey": "a1b2c3d4e5f67890..."}
+{"bthomeBindKey": "a1b2c3d4e5f67890..."}
 ```
 **Security note:** The bind key is deliberately excluded from `/getActualSettingsAsJson` and is only accessible via this dedicated endpoint.
 
@@ -276,7 +276,7 @@ Answer of `/circularBufferData`:
 |---|---|
 | `/restart` | Reboot the ESP32 |
 | `/goLowPower` | Enter deep sleep as soon as the reply is sent |
-| `/setPreferencesValue?key=val` | Set a single NVS preference (low-level) |
+| `/setPreferencesValue?key=NAME&value=VALUE` | Set a single NVS preference (low-level) |
 
 ---
 
