@@ -119,7 +119,8 @@ function populateFormWithPreferences(preferences) {
     setFormValue("dns1", preferences.dns1);
     setFormValue("dns2", preferences.dns2);
     setFormValue("selCO2Sensor", preferences.selCO2Sensor);
-    setFormCheckbox("autoSelfCalibration", preferences.autoSelfCal);
+    // Backups made up to 0.18 have it as autoSelfCalibration
+    setFormCheckbox("autoSelfCal", preferences.autoSelfCal ?? preferences.autoSelfCalibration);
     setFormValue("customCalValue", preferences.customCalValue);
     setFormValue("co2OrangeRange", preferences.co2OrangeRange);
     setFormValue("co2RedRange", preferences.co2RedRange);
@@ -627,7 +628,7 @@ function collectPreferencesData() {
         setValue("tempOffset");
         if (!featuresLoaded || features.SUPPORT_LOW_POWER) setValue("tempOffsetLP");
         setValue("altitudeMeters");
-        setValue("autoSelfCalibration", 'checked');
+        setValue("autoSelfCal", 'checked');
         setValue("co2OrangeRange");
         setValue("co2RedRange");
         setValue("DisplayBright");
