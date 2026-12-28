@@ -57,11 +57,14 @@ struct ScreenTemplate {
 
 #ifdef SUPPORT_SCREEN_FILES
 
+#include <esp_rom_crc.h>
+
 #define SCREEN_FILE_FORMAT 1
 #define SCREEN_FILE_MAX_SIZE 4096  // Bytes
 #define SCREEN_FILE_MAX_ITEMS 32
 #define SCREEN_FILE_MAX_TEXT 32     // Characters of each text
 #define SCREEN_FILE_TEXTS_SIZE 257  // Bytes of all the texts, and an empty one
+#define SCREEN_SHORT_NAME_SIZE 17   // Bytes of the name for the menu
 
 const char screenFileNoMemory[] = "memory";  // The only error that can go away by itself
 
@@ -76,9 +79,14 @@ struct ScreenItemState {
 
 struct ScreenFile {
     ScreenTemplate screen;
+    char name[SCREEN_SHORT_NAME_SIZE];
     ScreenItemState state[SCREEN_FILE_MAX_ITEMS];
     ScreenItem items[SCREEN_FILE_MAX_ITEMS];
     char texts[SCREEN_FILE_TEXTS_SIZE];
+
+    void setTemplate(uint8_t itemCount, uint16_t background) {
+        screen = {items, itemCount, background, texts};
+    }
 };
 
 // Lists of names. The position of each one is its number in the firmware
@@ -151,6 +159,16 @@ struct ScreenReader {
     }
 };
 
+// The beginning of a name, for the menu, whose font only has ASCII characters
+void setShortName(char *shortName, const char *name) {
+    size_t length = 0;
+    for (; *name && (length < SCREEN_SHORT_NAME_SIZE - 1); name++) {
+        if ((*name & 0xC0) == 0x80) continue;  // The rest of a character of several bytes
+        shortName[length++] = ((*name >= ' ') && (*name <= '~')) ? *name : '?';
+    }
+    shortName[length] = 0;
+}
+
 // Turns the JSON into a screen for a display of width x height. Returns nullptr if it is valid; if not, the
 // name of the wrong value, and in wrongItem the item that has it (-1 if it is outside the items).
 // The JSON is not const because that would add another copy of the JSON reader to the firmware (1.3 KB).
@@ -166,14 +184,14 @@ const char *parseScreenFile(String &json, int width, int height, ScreenFile &fil
     for (const char *c = reader.text("id", 16, true); *c; c++) {
         if (!islower(*c) && !isdigit(*c) && (*c != '-')) reader.fail("id");
     }
-    reader.text("name", 32, true);
+    setShortName(file.name, reader.text("name", 32, true));
     reader.text("author", 64, false);
     reader.text("license", 64, false);
     reader.name("display", "tft\0", -1);
     JsonVariantConst size = reader.object["size"];
     if ((size.size() != 2) || !size[0].is<int>() || !size[1].is<int>() || (size[0] != width) || (size[1] != height)) reader.fail("size");
     bool isAuto;
-    file.screen.background = reader.color("background", 1, isAuto);
+    const uint16_t background = reader.color("background", 1, isAuto);
     if (isAuto) reader.fail("background");
     JsonArrayConst items = reader.object["items"].as<JsonArrayConst>();
     if ((items.size() == 0) || (items.size() > SCREEN_FILE_MAX_ITEMS)) reader.fail("items");
@@ -236,11 +254,73 @@ const char *parseScreenFile(String &json, int width, int height, ScreenFile &fil
             !((item.type == ITEM_TEXT) && text && (text[strspn(text, isBig ? "0123456789.-" : "mp")] == 0))) reader.fail("font");
         if (reader.error) return reader.error;
     }
-    file.screen.items = file.items;
-    file.screen.itemCount = wrongItem + 1;
-    file.screen.texts = file.texts;
+    file.setTemplate(wrongItem + 1, background);
     return nullptr;
 }
+
+// The installed screens in low power mode, in RTC memory: the timer wakes do not read the files. Not initialized, so
+// it takes no flash, and it is only valid with its checksum. Each screen is a KeptScreen, its items and its texts
+#define KEPT_SCREENS_SIZE 2048  // Bytes. A screen usually takes from 100 to 350, and 800 at most
+
+struct KeptScreen {
+    uint8_t id;
+    uint8_t itemCount;
+    uint16_t textsSize;
+    uint16_t background;
+    char name[SCREEN_SHORT_NAME_SIZE];
+};
+
+struct KeptScreens {
+    uint32_t checksum;      // Of all the rest
+    uint32_t listChecksum;  // Of the list of screens it was made with, or 0 to make it again
+    uint16_t used;          // Bytes of data
+    uint8_t installed;      // As installedScreens
+    uint8_t withCO2;
+    uint8_t data[KEPT_SCREENS_SIZE - 12];
+
+    uint32_t getChecksum() const {
+        return esp_rom_crc32_le(KEPT_SCREENS_SIZE, (const uint8_t *)&listChecksum, offsetof(KeptScreens, data) - offsetof(KeptScreens, listChecksum) + used);
+    }
+
+    bool isValid() const {
+        return (used <= sizeof(data)) && (checksum == getChecksum());
+    }
+
+    // Returns false if it does not fit. The order of the calls is the priority
+    bool add(uint8_t id, const ScreenFile &file) {
+        KeptScreen kept = {id, file.screen.itemCount, 1, file.screen.background, {}};
+        memcpy(kept.name, file.name, sizeof(kept.name));
+        for (uint8_t i = 0; i < kept.itemCount; i++) {
+            const ScreenItem &item = file.items[i];
+            if ((item.type == ITEM_TEXT) || (item.type == ITEM_VALUE)) kept.textsSize = max((int)kept.textsSize, item.x2 + (int)strlen(file.texts + item.x2) + 1);
+        }
+        const size_t itemsSize = kept.itemCount * sizeof(ScreenItem);
+        if (used + sizeof(kept) + itemsSize + kept.textsSize > sizeof(data)) return false;
+        memcpy(data + used, &kept, sizeof(kept));
+        memcpy(data + used + sizeof(kept), file.items, itemsSize);
+        memcpy(data + used + sizeof(kept) + itemsSize, file.texts, kept.textsSize);
+        used += sizeof(kept) + itemsSize + kept.textsSize;
+        return true;
+    }
+
+    // Reads the screen at a position, and moves it to the next one. Without a file, only its header. Returns false at the end
+    bool read(size_t &position, KeptScreen &kept, ScreenFile *file = nullptr) const {
+        if (position + sizeof(kept) > used) return false;
+        memcpy(&kept, data + position, sizeof(kept));
+        const size_t itemsSize = kept.itemCount * sizeof(ScreenItem);
+        const uint8_t *items = data + position + sizeof(kept);
+        position += sizeof(kept) + itemsSize + kept.textsSize;
+        if ((position > used) || (kept.itemCount > SCREEN_FILE_MAX_ITEMS) || (kept.textsSize > SCREEN_FILE_TEXTS_SIZE)) return false;
+        if (file != nullptr) {
+            memcpy(file->items, items, itemsSize);
+            memcpy(file->texts, items + itemsSize, kept.textsSize);
+            memcpy(file->name, kept.name, sizeof(kept.name));
+            file->setTemplate(kept.itemCount, kept.background);
+        }
+        return true;
+    }
+};
+static_assert(sizeof(KeptScreens) == KEPT_SCREENS_SIZE, "KeptScreens must not have gaps");
 
 #endif  // SUPPORT_SCREEN_FILES
 #endif  // CO2_Gadget_ScreenFile_h

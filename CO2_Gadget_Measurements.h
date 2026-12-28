@@ -77,8 +77,8 @@ bool isScreenAvailable(uint8_t screen) {
             return hasParticleSensor() && (deepSleepData.lowPowerMode == HIGH_PERFORMANCE);  // Not measured in low power mode
         default:
             if (screen < BUILT_IN_SCREENS) return true;
-            // An installed one is always shown: the user chose what it has. The files are not used in low power mode
-            return (screen < DISPLAY_SCREENS) && (installedScreens & (1 << (screen - BUILT_IN_SCREENS))) && (deepSleepData.lowPowerMode == HIGH_PERFORMANCE);
+            // An installed one is always shown: the user chose what it has
+            return (screen < DISPLAY_SCREENS) && (installedScreens & (1 << (screen - BUILT_IN_SCREENS)));
     }
 }
 

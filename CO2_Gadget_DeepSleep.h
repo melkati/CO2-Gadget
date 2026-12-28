@@ -487,6 +487,9 @@ void toDeepSleep() {
     Serial.println("");
 #endif
     prepareServicesForDeepSleep();
+#if defined(SUPPORT_TFT) && defined(SUPPORT_SCREEN_FILES)
+    keepScreens();  // Without the radios there is more memory to read the files
+#endif
     Serial.flush();
     esp_deep_sleep_disable_rom_logging();
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);

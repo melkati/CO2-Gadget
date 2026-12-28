@@ -560,6 +560,7 @@ void setDisplayReverse(bool reverse) {
 
 #ifdef SUPPORT_SCREEN_FILES
 void findInstalledScreens();
+void restoreKeptScreens();
 #endif
 
 void initDisplay(bool fastMode = false) {
@@ -587,6 +588,9 @@ void initDisplay(bool fastMode = false) {
     } else {
         tft.fillScreen(TFT_BLACK);
         initBacklight();
+#ifdef SUPPORT_SCREEN_FILES
+        restoreKeptScreens();
+#endif
     }
     spr.setColorDepth(16);
     spr.setTextWrap(false);
@@ -1157,6 +1161,9 @@ uint8_t screenFileOwner = SCREEN_NONE;       // Screen whose file was looked for
 uint32_t screenFileRetryMillis = 0;          // When there was not enough memory to read it, or 0
 
 volatile bool screenFilesChanged = false;    // Set by the web server when a file is installed or deleted
+char installedScreenNames[USER_SCREENS][SCREEN_SHORT_NAME_SIZE] = {"Own 1", "Own 2", "Own 3", "Own 4", "Own 5", "Own 6", "Own 7", "Own 8"};  // For the menu
+RTC_NOINIT_ATTR KeptScreens keptScreens;
+bool useScreenFiles = false;                 // Since a start or a change of the files. If not, after a deep sleep, keptScreens
 
 // While a file is being replaced, the new one has another name (CO2_Gadget_ScreenUpload.h)
 String getScreenFilePath(uint8_t screenId, bool isNew) {
@@ -1200,12 +1207,19 @@ void setInstalledScreen(uint8_t screenId, const ScreenFile *screen) {
     for (uint8_t i = 0; screen && (i < screen->screen.itemCount); i++) {
         if ((screen->items[i].type == ITEM_VALUE) && (screen->items[i].source == MEASUREMENT_CO2)) hasCO2 = true;
     }
+    char *name = installedScreenNames[screenId - BUILT_IN_SCREENS];
+    if (screen) {
+        memcpy(name, screen->name, SCREEN_SHORT_NAME_SIZE);
+    } else {
+        snprintf(name, SCREEN_SHORT_NAME_SIZE, "Own %d", screenId - BUILT_IN_SCREENS + 1);
+    }
     installedScreensWithCO2 = hasCO2 ? (installedScreensWithCO2 | bit) : (installedScreensWithCO2 & ~bit);
     installedScreens = screen ? (installedScreens | bit) : (installedScreens & ~bit);
 }
 
 // Checks all the files, at the start
 void findInstalledScreens() {
+    useScreenFiles = true;
     if (!SPIFFS.begin()) return;
     for (uint8_t i = BUILT_IN_SCREENS; i < DISPLAY_SCREENS; i++) {
         if (!isScreenInstalled(i)) continue;
@@ -1220,15 +1234,82 @@ void findInstalledScreens() {
     }
 }
 
+uint32_t getScreenListChecksum() {
+    return esp_rom_crc32_le(displayNormalScreen, (const uint8_t *)screenList, sizeof(screenList)) | 1;
+}
+
+// Before a deep sleep: keeps the installed screens for the next wakes, only if something changed
+void keepScreens() {
+    if (!useScreenFiles && !screenFilesChanged && keptScreens.isValid() && (keptScreens.listChecksum == getScreenListChecksum())) return;
+    keptScreens.used = keptScreens.installed = keptScreens.withCO2 = 0;
+    keptScreens.listChecksum = getScreenListChecksum();
+    // If they do not all fit, first the normal one, then the shown ones in their order, and the hidden ones at the end
+    for (uint8_t step = 0; SPIFFS.begin() && (step < 3); step++) {
+        for (const ScreenUse &use : screenList) {
+            const uint8_t useStep = (use.id == displayNormalScreen) ? 0 : (use.seconds != SCREEN_HIDDEN) ? 1 : 2;
+            if ((use.id < BUILT_IN_SCREENS) || (useStep != step) || !isScreenInstalled(use.id)) continue;
+            String path = getScreenFilePath(use.id, true);
+            if (!SPIFFS.exists(path)) path = getScreenFilePath(use.id, false);
+            ScreenFile *screen = nullptr;
+            int wrongItem;
+            const char *error = readScreenFile(path, screen, wrongItem);
+            if (error == screenFileNoMemory) keptScreens.listChecksum = 0;  // Try again before the next sleep
+            if (screen == nullptr) continue;
+            const uint8_t bit = 1 << (use.id - BUILT_IN_SCREENS);
+            setInstalledScreen(use.id, screen);
+            if (keptScreens.add(use.id, *screen)) {
+                keptScreens.installed |= bit;
+                keptScreens.withCO2 |= installedScreensWithCO2 & bit;
+            } else {
+                Serial.printf("-->[TFT ] Screen file %s not kept for low power mode: no room\n", path.c_str());
+            }
+            free(screen);
+        }
+    }
+    keptScreens.checksum = keptScreens.getChecksum();
+}
+
+// After a deep sleep. If something is wrong there are no installed screens, so the built-in ones are used
+void restoreKeptScreens() {
+    if (useScreenFiles) return;
+    const bool isValid = keptScreens.isValid();
+    installedScreens = isValid ? keptScreens.installed : 0;
+    installedScreensWithCO2 = isValid ? keptScreens.withCO2 : 0;
+    KeptScreen kept;
+    size_t position = 0;
+    while (isValid && keptScreens.read(position, kept)) {
+        if ((kept.id >= BUILT_IN_SCREENS) && (kept.id < DISPLAY_SCREENS)) memcpy(installedScreenNames[kept.id - BUILT_IN_SCREENS], kept.name, SCREEN_SHORT_NAME_SIZE);
+    }
+}
+
+ScreenFile *loadKeptScreen(uint8_t screenId) {
+    if (!keptScreens.isValid()) return nullptr;
+    ScreenFile *screen = (ScreenFile *)calloc(1, sizeof(ScreenFile));
+    KeptScreen kept;
+    size_t position = 0;
+    while (screen && keptScreens.read(position, kept, screen)) {
+        if (kept.id == screenId) return screen;
+    }
+    free(screen);
+    return nullptr;
+}
+
 // Reads the file of an installed screen. Only one is in memory at a time
 void loadScreenFile(uint8_t screenId) {
     if (!screenFilesChanged && (screenId == screenFileOwner) && ((screenFileRetryMillis == 0) || (millis() - screenFileRetryMillis < 10000))) return;
+    if (screenFilesChanged) useScreenFiles = true;
     screenFilesChanged = false;
     screenFileRetryMillis = 0;
     free(screenFile);
     screenFile = nullptr;
     screenFileOwner = screenId;
-    if ((screenId < BUILT_IN_SCREENS) || !SPIFFS.begin()) return;
+    if (screenId < BUILT_IN_SCREENS) return;
+    if (!useScreenFiles) {
+        screenFile = loadKeptScreen(screenId);
+        if (screenFile == nullptr) screenFileRetryMillis = millis() | 1;
+        return;
+    }
+    if (!SPIFFS.begin()) return;
     String path = getScreenFilePath(screenId, true);
     if (!SPIFFS.exists(path)) path = getScreenFilePath(screenId, false);
     if (!SPIFFS.exists(path)) return;
