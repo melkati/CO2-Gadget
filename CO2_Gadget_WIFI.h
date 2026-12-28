@@ -1609,6 +1609,15 @@ void initWebServer() {
 
     server.on("/settings", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (request != nullptr) {
+            static const char *const knownParams[] = {"MeasurementInterval", "CalibrateCO2", "ToggleDisplayReverse", "setDisplayBrightness", "showTemp", "showHumidity", "showBattery", "displayShowBatteryVoltage", "SetVRef"};
+            bool hasKnownParam = false;
+            for (const char *name : knownParams) {
+                if (request->hasParam(name)) hasKnownParam = true;
+            }
+            if (!hasKnownParam) {
+                request->send(400, "text/plain", "Error. No known parameter received");
+                return;
+            }
             String inputString;
             // <CO2-GADGET_IP>/settings?MeasurementInterval=100
             if (request->hasParam("MeasurementInterval")) {
@@ -1667,22 +1676,39 @@ void initWebServer() {
             // <CO2-GADGET_IP>/settings?setDisplayBrightness
             if (request->hasParam("setDisplayBrightness")) {
 #if defined(SUPPORT_OLED) || defined(SUPPORT_TFT)
+#ifdef LILYGO_T_DISPLAY_S3
+                const long maxBrightness = 16;
+#else
+                const long maxBrightness = 255;
+#endif
                 inputString = request->getParam("setDisplayBrightness")->value();
-                Serial.println("-->[WEBS] Set display brightness");
-                DisplayBrightness = inputString.toInt();
-                setDisplayBrightness(DisplayBrightness);
-                if (inMenu) isMenuDirty = true;
+                const long brightness = inputString.toInt();
+                if (checkStringIsNumerical(inputString) && brightness >= 1 && brightness <= maxBrightness) {
+                    Serial.println("-->[WEBS] Set display brightness");
+                    DisplayBrightness = brightness;
+                    setDisplayBrightness(DisplayBrightness);
+                    if (inMenu) isMenuDirty = true;
+                    request->send(200, "text/plain", "OK. Set Display brightness");
+                } else {
+                    request->send(400, "text/plain", "Error. setDisplayBrightness must be between 1 and " + String(maxBrightness));
+                }
 #else
                 Serial.println("-->[WEBS] Display brightness not supported");
-#endif
                 request->send(200, "text/plain", "OK. Set Display brightness");
+#endif
             };
             // <CO2-GADGET_IP>/settings?showTemp=${inputShowTemp}&showHumidity=${inputShowHumidity}&showBattery=${inputShowBattery}
             if (request->hasParam("showTemp") || request->hasParam("showHumidity") || request->hasParam("showBattery")) {
-                displayShowTemperature = (request->getParam("showTemp")->value() == "true" || request->getParam("showTemp")->value() == "1");
-                displayShowHumidity = (request->getParam("showHumidity")->value() == "true" || request->getParam("showHumidity")->value() == "1");
-                displayShowBattery = (request->getParam("showBattery")->value() == "true" || request->getParam("showBattery")->value() == "1");
-                Serial.println("-->[WEBS] showTemp(" + request->getParam("showTemp")->value() + ") - showHumidity(" + request->getParam("showHumidity")->value() + ") - showBAttery(" + request->getParam("showBattery")->value() + ") in display");
+                // Change only the parameters sent: getParam() returns nullptr for the others
+                auto updateIfSent = [request](const char *name, volatile bool &setting) {
+                    if (!request->hasParam(name)) return;
+                    const String &value = request->getParam(name)->value();
+                    setting = (value == "true" || value == "1");
+                };
+                updateIfSent("showTemp", displayShowTemperature);
+                updateIfSent("showHumidity", displayShowHumidity);
+                updateIfSent("showBattery", displayShowBattery);
+                Serial.printf("-->[WEBS] showTemp(%d) - showHumidity(%d) - showBattery(%d) in display\n", displayShowTemperature, displayShowHumidity, displayShowBattery);
                 if (!inMenu) {
 #ifdef DEBUG_CAPTIVE_PORTAL
                     Serial.println("-->[WEBS] Set shouldRedrawDisplay to true");
@@ -1710,8 +1736,8 @@ void initWebServer() {
                 if (checkStringIsNumerical(inputString)) {
                     // Serial.printf("-->[WEBS] Received /settings command SetVRef with parameter %s\n", inputString);
                     Serial.println("-->[WEBS] Received /settings command SetVRef with parameter: " + inputString);
-                    battery.begin(vRef, voltageDividerRatio, &asigmoidal);
                     vRef = inputString.toFloat();
+                    battery.begin(vRef, voltageDividerRatio, &asigmoidal);
                     request->send(200, "text/plain", "OK. Setting VRef to " + inputString);
                 } else {
                     request->send(400, "text/plain", "Error. VRef must have a number as parameter.");
