@@ -182,4 +182,6 @@ With the carousel on (`displayCarousel`), `getNormalScreen()` returns its curren
 
 Three notices take over the values screen on all the displays: no sensor data, calibration, and waiting for the first reading, in that order of priority. `getCalibrationNotice()` in `CO2_Gadget.ino` returns their text and each driver draws it in `showCalibrationNotice()`. E-ink displays get texts without a running time, not to refresh every second.
 
+On a normal e-ink boot, the values screen waits at least seven seconds after the splash refresh finishes before drawing readings or notices. Sensor and network startup continue during this time. Deep-sleep wakes skip the hold.
+
 `GxEPD2Out.h` provides an ArduinoMenu-compatible output driver for e-ink displays with partial refresh support.

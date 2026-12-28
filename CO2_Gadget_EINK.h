@@ -554,6 +554,10 @@ void initDisplayFromDeepSleep(bool forceRedraw = false) {
     }
 }
 
+static constexpr uint32_t EINK_SPLASH_HOLD_MS = 7000;
+static uint32_t einkSplashShownMs = 0;
+static bool einkSplashHolding = false;
+
 void initDisplay(bool fastMode = false) {
 #ifdef DEBUG_EINK
     if (fastMode) {
@@ -585,7 +589,9 @@ void initDisplay(bool fastMode = false) {
     // display.setFullWindow();
     // display.setPartialWindow(0, 0, display.width(), display.height());
     setElementLocations();
+    einkSplashHolding = !fastMode && esp_reset_reason() != ESP_RST_DEEPSLEEP;
     displaySplashScreen();
+    einkSplashShownMs = millis();  // Count from the end of the panel refresh.
 }
 
 void showBatteryIcon(int32_t posX, int32_t posY, bool forceRedraw) {
@@ -849,11 +855,20 @@ bool showCalibrationNotice(bool &forceRedraw) {
     return true;
 }
 
+static bool holdEinkSplash(bool &forceRedraw) {
+    if (!einkSplashHolding) return false;
+    if (millis() - einkSplashShownMs < EINK_SPLASH_HOLD_MS) return true;
+    einkSplashHolding = false;
+    forceRedraw = true;  // Replace the logo even if display thresholds would skip the update.
+    return false;
+}
+
 #ifdef EINKBOARDGDEM0213B74
 void displayShowValues(bool forceRedraw = false) {
     static uint32_t lastDisplayUpdate = 0;
     if (einkDisplayUpdateInProgress) return;
     if (isDownloadingBLE) return;  // Do not update display while downloading BLE data to MyAmbiance
+    if (holdEinkSplash(forceRedraw)) return;
     if (showCalibrationNotice(forceRedraw)) return;
     if (forceRedraw) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);
@@ -931,6 +946,7 @@ void displayShowValues(bool forceRedraw = false) {
     static uint32_t lastDisplayUpdate = 0;
     if (einkDisplayUpdateInProgress) return;
     if (isDownloadingBLE) return;  // Do not update display while downloading BLE data to MyAmbiance
+    if (holdEinkSplash(forceRedraw)) return;
     if (showCalibrationNotice(forceRedraw)) return;
     if (forceRedraw) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);
