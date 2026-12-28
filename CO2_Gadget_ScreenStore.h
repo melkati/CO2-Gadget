@@ -86,7 +86,8 @@ void setInstalledScreen(uint8_t screenId, const ScreenFile *screen) {
     const uint8_t bit = 1 << (screenId - BUILT_IN_SCREENS);
     bool hasCO2 = false;
     for (uint8_t i = 0; screen && (i < screen->screen.itemCount); i++) {
-        if ((screen->items[i].type == ITEM_VALUE) && (screen->items[i].source == MEASUREMENT_CO2)) hasCO2 = true;
+        const ScreenItem &item = screen->items[i];
+        if ((item.source == MEASUREMENT_CO2) && ((item.type == ITEM_CHART) || ((item.type == ITEM_VALUE) && (item.stat == STAT_NONE)))) hasCO2 = true;
     }
     char *name = installedScreenNames[screenId - BUILT_IN_SCREENS];
     if (screen) {
