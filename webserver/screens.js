@@ -245,6 +245,7 @@ async function loadScreens() {
     document.getElementById("displaySize").textContent = `${types[device.display] || device.display}, ${device.size.join("x")}`;
     // An e-ink display must not change often
     if (device.minSeconds > 1) document.getElementById("minSecondsNote").textContent = `This display needs at least ${device.minSeconds} seconds for each one. `;
+    document.getElementById("mainValuesNote").hidden = (device.display !== "tft");  // Fixed on the others
     document.getElementById("lowPowerNote").classList.toggle("hidden", !device.lowPower);
     document.getElementById("installCard").classList.toggle("hidden", !device.maxInstalled);
     document.getElementById("returnTime").value = device.returnTime;
