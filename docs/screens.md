@@ -36,11 +36,95 @@ To include screens in your own builds, save them in `data/screens/` as `1.json` 
 
 ### When it is used
 
-The device checks the files when it starts. One that is not valid is skipped, and the serial port says what is wrong, for example `Wrong: color in item 3`. In low power mode only the built-in screens are used.
+The device checks the files when it starts. One that is not valid is skipped, and the serial port says what is wrong, for example `Wrong: color in item 3`.
 
 The file is read when the display changes to its screen, and only one is in memory at a time.
 
 A file always shows the measurements written in it. The main and secondary values of the preferences, and the options to hide the temperature and humidity, are only for the built-in screens.
+
+### Low power mode
+
+The installed screens are also used in low power mode. The device keeps them in a memory that survives the sleep, so it does not read the files on each wake:
+
+- They share 2 KB, and each one usually takes from 100 to 350 bytes. If they do not all fit, the normal screen goes first, then the others in the order of the list, and the hidden ones at the end. The serial port says which ones are left out.
+- The particle sensors do not work in this mode, so their values are not drawn.
+- If that memory is damaged, the device uses the built-in screens until it has read the files again, before its next sleep.
+
+## Asking an AI assistant for a screen
+
+Copy this text into any assistant, change the first lines and paste the answer into a file with the extension `.json`. Then install it as explained [above](#using-a-file): the device checks it, and if something is wrong, tell the assistant the message of the page.
+
+The assistant does not see the display. If something overlaps or is not in its place, tell it what you see.
+
+```text
+Create a screen for a CO2 Gadget, an air quality monitor with a small color display.
+
+What I want: [describe it: which values, which one is the biggest, texts, colors, style]
+Display size: [240x135, 320x170 or 320x240]
+Name of the screen: [name]
+Author: [your name]
+
+Answer only with one JSON file, without comments. Follow these rules strictly. The device rejects
+the file if a value is wrong.
+
+FILE
+- Properties: "format": 1, "id" (1 to 16 lowercase letters, digits or hyphens), "name" (up to 32
+  characters), "author", "license" ("CC-BY-4.0" unless I say another one), "display": "tft",
+  "size": [width, height], "background" (a color) and "items" (1 to 32, drawn in order).
+- 4096 bytes at most.
+
+ITEMS
+All have "type", "x" and "y", whole numbers in pixels. The origin is the top left corner, and
+everything must fit in the display.
+- "value": the number of a measurement. Needs "source". Optional: "font", "align", "color". With the
+  small font also "label" (text before the number), "units": true (units after it) and "icon": true
+  (only temperature and humidity).
+- "units": only the units. Needs "source". Optional: "font", "align", "color".
+- "text": a fixed text. Needs "text". Optional: "font", "align", "color", "source".
+- "line": from x, y to "x2", "y2". Optional: "color", "source".
+- "rect": x, y is its top left corner. Needs "width" and "height". Optional: "radius" (up to half of
+  the shortest side), "fill" (true or false), "color", "source".
+- "icons": status icons, 120x22 pixels. "battery": 34x20 pixels. "batteryVoltage": small text.
+  These three only have x and y.
+
+PROPERTIES
+- "source": "co2" (ppm), "temperature" (°C or °F), "humidity" (%), "pm1", "pm25", "pm4" or "pm10"
+  (ug/m3). An item whose source the device does not have is not drawn.
+- "align": "left" (default), "center" or "right": which point of the text is x. y is always its top.
+- "color": black, white, lightgrey, darkgrey, red, orange, yellow, green, cyan, skyblue, blue,
+  magenta, "#RRGGBB", or "auto": the color of the level of its source (green, orange or red for the
+  CO2). "auto" needs a "source", and is the default for "value" and "units". The others are white.
+- Texts and labels: 1 to 32 characters, only ASCII and °. No accents, ñ, µ or ³. 250 bytes in all.
+
+FONTS
+- "small" (default): 21 pixels high, and about 12 wide per character. "10000ppm" is 101 wide,
+  "22.5°C" 61 and "100%" 51. An icon adds 18.
+- "big": only for a "value" without label, units or icon. On 240x135 it is 73 high and 49 wide per
+  digit. On the other sizes, 101 high and 65 wide.
+- "mini": 16 high. Only for the "units" of "co2".
+
+LAYOUT
+- Leave space for the longest value: the CO2 can have 4 digits in the big font, and 5 in the small one.
+  With the big font, align the value to the right and put its units after it.
+- A text takes its background from the last filled "rect" before it in the list that contains its x, y.
+  Put the rectangle first, and then the texts on it.
+- Nothing may overlap a value, except the filled rectangle under it.
+
+EXAMPLE, for 240x135
+{
+  "format": 1, "id": "room", "name": "Living room", "author": "CO2 Gadget", "license": "CC-BY-4.0",
+  "display": "tft", "size": [240, 135], "background": "#101830",
+  "items": [
+    { "type": "text", "text": "Living room", "x": 120, "y": 3, "align": "center", "color": "cyan" },
+    { "type": "line", "x": 0, "y": 26, "x2": 239, "y2": 26, "color": "darkgrey" },
+    { "type": "value", "source": "co2", "x": 200, "y": 30, "font": "big", "align": "right" },
+    { "type": "units", "source": "co2", "x": 203, "y": 86, "font": "mini" },
+    { "type": "rect", "source": "temperature", "x": 4, "y": 108, "width": 112, "height": 26, "radius": 5, "fill": true, "color": "#204060" },
+    { "type": "value", "source": "temperature", "x": 60, "y": 111, "align": "center", "icon": true, "units": true, "color": "white" },
+    { "type": "value", "source": "humidity", "x": 180, "y": 111, "align": "center", "icon": true, "units": true }
+  ]
+}
+```
 
 ## Format
 

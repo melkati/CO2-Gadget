@@ -1159,7 +1159,7 @@ def api_screens():
             info["available"] = name != "particles"  # As a device without a particle sensor
         else:
             data = json.loads(screen_files[name])
-            info["available"] = not _emu_low_power_enabled()
+            info["available"] = True
             info["bytes"] = len(screen_files[name])
             info.update({key: data[key] for key in ("id", "name", "author", "license") if key in data})
         screens.append(info)

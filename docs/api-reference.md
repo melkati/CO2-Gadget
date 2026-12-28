@@ -283,7 +283,7 @@ The built-in screens are `main`, `climate`, `particles` and `summary`. On boards
 
 Without `SUPPORT_SCREEN_FILES` there is only the first one. The order and the settings are changed with [`/savePreferences`](#save-multiple-preferences-post).
 
-`/api/screens` gives `display`, `size` (width and height), `lowPower` (`true`: the installed screens are not used), `maxInstalled` (`0` without `SUPPORT_SCREEN_FILES`), `format` (the newest version of the format that the firmware reads), `maxSize` (bytes of a file), `available` (free bytes for files), `normal` (the normal screen), `returnTime` (seconds), `carousel`, `stayOnCO2` and `screens`, in their order. Each screen has:
+`/api/screens` gives `display`, `size` (width and height), `lowPower` (`true`: the device sleeps, and the installed screens must fit in 2 KB), `maxInstalled` (`0` without `SUPPORT_SCREEN_FILES`), `format` (the newest version of the format that the firmware reads), `maxSize` (bytes of a file), `available` (free bytes for files), `normal` (the normal screen), `returnTime` (seconds), `carousel`, `stayOnCO2` and `screens`, in their order. Each screen has:
 
 | Property | Meaning |
 |---|---|
@@ -292,7 +292,7 @@ Without `SUPPORT_SCREEN_FILES` there is only the first one. The order and the se
 | `name` | The one of the file, or the one of the built-in screen |
 | `shown` | `false` if the user hides it |
 | `seconds` | In the carousel (`0` = only with the buttons) |
-| `available` | `false` if the device cannot show it now: a built-in one without its sensor, or an installed one that is not valid or in low power mode |
+| `available` | `false` if the device cannot show it now: a built-in one without its sensor, or an installed one that is not valid or, after waking up in low power mode, did not fit |
 | `bytes`, `id`, `author`, `license` | Only for an installed one, from its file |
 
 ```bash

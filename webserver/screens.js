@@ -168,7 +168,7 @@ async function readDevice(retries = 3) {
  */
 function describeScreen(item) {
     if (item.builtIn) return item.available ? "Built-in" : "Built-in. Not shown: the device does not have its sensor";
-    if (!item.available && !device.lowPower) return "Not shown: the file is not valid";
+    if (!item.available) return device.lowPower ? "Not shown: not valid, or no room for it in low power mode" : "Not shown: the file is not valid";
     return [item.author, item.license].filter(Boolean).join(" · ") || "Installed";
 }
 
