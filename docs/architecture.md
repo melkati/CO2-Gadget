@@ -30,7 +30,8 @@ CO2_Gadget_TFT.h                      # TFT display driver (TFT_eSPI)
 CO2_Gadget_ScreenUpload.h             # Web API to install screens in JSON files
 CO2_Gadget_OLED.h                     # OLED display driver (U8g2)
 CO2_Gadget_EINK.h                     # E-Ink display driver (GxEPD2)
-CO2_Gadget_CircularBufferManager.h    # Rolling data buffer for web charts
+CO2_Gadget_CircularBufferManager.h    # Rolling data buffer for the charts (web and display)
+CO2_Gadget_History.h                  # Statistics and chart of that buffer, for the displays
 GxEPD2Out.h                           # ArduinoMenu output driver for GxEPD2 e-ink displays
 libs/CO2_Gadget_Thresholds/           # Threshold manager library (NVS persistence)
 webserver/                            # Web UI source files (HTML, JS, CSS)
@@ -172,9 +173,11 @@ Three independent display drivers, selected at compile time via feature flags:
 
 On TFT displays, the values screen is a list of items (`ScreenItem`, in `CO2_Gadget_ScreenFile.h`: what to draw and where) that `drawScreen()` draws on the display or, with the `canvas` parameter, on a sprite of the size of the screen. To move something, change `mainScreenItems` in `CO2_Gadget_TFT.h`.
 
-There are four built-in screens (`DisplayScreen`): main, climate, particles and summary. The first three share the layout and only differ in their measurements (`getScreenMeasurements()`); the summary has its own (`summaryScreenItems`). `screenList` has all the screens, also the installed ones, in the order of the user and with their seconds in the carousel. `getCurrentScreen()` returns the normal screen (`displayNormalScreen`, in RTC memory because timer wakes do not load the preferences) or the one requested with the buttons (`requestedScreen`), until `displayReturnTime`. A built-in screen whose sensor is missing is skipped; the particles one also in low power mode.
+There are five built-in screens (`DisplayScreen`): main, climate, particles, summary and chart. The first three share the layout and only differ in their measurements (`getScreenMeasurements()`); the summary has its own (`summaryScreenItems`), and the chart is made with the items of the files (`makeChartScreen()`), so it needs `SUPPORT_SCREEN_FILES`. `screenList` has all the screens, also the installed ones, in the order of the user and with their seconds in the carousel. `getCurrentScreen()` returns the normal screen (`displayNormalScreen`, in RTC memory because timer wakes do not load the preferences) or the one requested with the buttons (`requestedScreen`), until `displayReturnTime`. A built-in screen whose sensor is missing is skipped; the particles one also in low power mode.
 
 With `SUPPORT_SCREEN_FILES`, up to 8 more screens can be installed in JSON files ([format](screens.md)), `/screens/1.json` to `8.json`. They are the screens from `BUILT_IN_SCREENS` on. `findInstalledScreens()` checks them at the start and leaves in `installedScreens` the valid ones, and in `installedScreensWithCO2` those that can stay on the display while the CO₂ is high. `loadScreenFile()` reads it when the screen changes and `parseScreenFile()` validates it and turns it into the same list of items, without pointers inside. In low power mode, `keepScreens()` leaves them in RTC memory before the sleep (`KeptScreens`, 2 KB, with a checksum), only if something changed, and `restoreKeptScreens()` takes them from there: the wakes do not read the files. Without a valid copy, the built-in screens are used. `CO2_Gadget_ScreenUpload.h` has the web API of the list of screens, which also installs the files: it runs in the task of the web server, and tells the display with `screenFilesChanged`.
+
+`CO2_Gadget_History.h` gives the charts and the statistics of the screens, without depending on the type of display: `HistoryChart` has the vertical scale and what to paint in each column, and `getHistoryStat()` the numbers. It reads the buffers of the web charts (one value per minute) from the main loop, the only one that writes them, and makes no copy. In low power mode those buffers are lost, so `SleepHistory` keeps the CO₂ averages of 15 minutes in RTC memory (about 200 bytes). Each timer wake adds its reading, and `keepHistory()` adds the buffer before the first sleep.
 
 With the carousel on (`displayCarousel`), `getNormalScreen()` returns its current screen, and `updateCarousel()`, called from `displayShowValues()`, changes it when its time ends. Timer wakes draw the display only once, so there it changes on each draw. Its state is in RTC memory.
 

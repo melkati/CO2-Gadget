@@ -410,6 +410,9 @@ void toDeepSleep() {
 // display.hibernate();
 #endif
 
+#ifdef SUPPORT_CIRCULAR_BUFFER
+    keepHistory();
+#endif
     deepSleepData.uptimeMillis += millis();
     const uint16_t sleepSeconds = getValidatedDeepSleepSeconds();
 
@@ -1323,6 +1326,7 @@ void handleLowPowerModeOnWake() {
     const bool readOK = handleLowPowerSensors();
     if (readOK) {
         noteSensorReading();
+        addSleepHistory(co2);
         // This wake produced one fresh sensor reading: add it to the calibration history
         // and apply the requested calibration, if any, once the readings are stable.
         // The state lives in RTC, so it resumes seamlessly across sleeps.

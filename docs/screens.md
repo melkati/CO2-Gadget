@@ -1,10 +1,10 @@
 # Screens in JSON files
 
-On TFT displays, a screen can be defined in a JSON file, without building the firmware. This is the reference of format 1. There are examples in [screens/examples](screens/examples), with the four built-in screens in the three sizes, and a JSON schema in [screen-v1.schema.json](screens/screen-v1.schema.json).
+On TFT displays, a screen can be defined in a JSON file, without building the firmware. This is the reference of format 1. There are examples in [screens/examples](screens/examples), with the five built-in screens in the three sizes, and a JSON schema in [screen-v1.schema.json](screens/screen-v1.schema.json).
 
 ## Using a file
 
-Open **Preferences → Open Screens** in the web page of the device, drop the file there and press **Install**. The device checks it first, and if something is wrong it says what and in which item, and stores nothing. The screen is added to the list with its own `name`, after the others. There can be up to 8 installed screens, besides the four built-in ones. A file with the `id` of an installed screen is proposed as its new version.
+Open **Preferences → Open Screens** in the web page of the device, drop the file there and press **Install**. The device checks it first, and if something is wrong it says what and in which item, and stores nothing. The screen is added to the list with its own `name`, after the others. There can be up to 8 installed screens, besides the five built-in ones. A file with the `id` of an installed screen is proposed as its new version.
 
 The same page has the list of all the screens. There you choose:
 
@@ -38,6 +38,7 @@ The installed screens are also used in low power mode. The device keeps them in 
 
 - They share 2 KB, and each one usually takes from 100 to 350 bytes. If they do not all fit, the normal screen goes first, then the others in the order of the list, and the hidden ones at the end. The serial port says which ones are left out.
 - The particle sensors do not work in this mode, so their values are not drawn.
+- The [charts and statistics](#charts-and-statistics) of the CO₂ use one average every 15 minutes, which also survives the sleep. The history of the time before entering this mode is added to it.
 - If that memory is damaged, the device uses the built-in screens until it has read the files again, before its next sleep.
 
 ## Asking an AI assistant for a screen
@@ -69,6 +70,13 @@ everything must fit in the display.
 - "value": the number of a measurement. Needs "source". Optional: "font", "align", "color". With the
   small font also "label" (text before the number), "units": true (units after it) and "icon": true
   (only temperature and humidity).
+  With "source" "co2" or "pm25", also "stat": instead of the current value, the "min", "max" or
+  "average" of the last hours, or "period": how many hours the chart covers now (with "units": true,
+  "24 h"). And "hours" (1 to 24, 24 by default), the longest period.
+- "chart": chart of the last hours of a measurement. x, y is its top left corner. Needs "source" ("co2"
+  or "pm25"), "width" and "height". Optional: "hours" (1 to 24, 24 by default), "fill" (true: filled
+  down to the bottom, false: only the line) and "color" ("auto" by default: green, orange or red in
+  each part). It has no texts: put values with "stat" next to it, never on it.
 - "units": only the units. Needs "source". Optional: "font", "align", "color".
 - "text": a fixed text. Needs "text". Optional: "font", "align", "color", "source".
 - "line": from x, y to "x2", "y2". Optional: "color", "source".
@@ -83,7 +91,7 @@ PROPERTIES
 - "align": "left" (default), "center" or "right": which point of the text is x. y is always its top.
 - "color": black, white, lightgrey, darkgrey, red, orange, yellow, green, cyan, skyblue, blue,
   magenta, "#RRGGBB", or "auto": the color of the level of its source (green, orange or red for the
-  CO2). "auto" needs a "source", and is the default for "value" and "units". The others are white.
+  CO2). "auto" needs a "source", and is the default for "value", "units" and "chart". The others are white.
 - Texts and labels: 1 to 32 characters, only ASCII and °. No accents, ñ, µ or ³. 250 bytes in all.
 
 FONTS
@@ -156,7 +164,8 @@ All of them have `type`, `x` and `y`. The origin is the top left corner.
 
 | `type` | Draws | Properties |
 |---|---|---|
-| `value` | The value of a measurement | `source`, `font`, `align`, `color`, `label`, `units`, `icon` |
+| `value` | The value of a measurement, or a statistic of its last hours | `source`, `font`, `align`, `color`, `label`, `units`, `icon`, `stat`, `hours` |
+| `chart` | The last hours of a measurement. `x`, `y` is its top left corner | `source`, `width`, `height`, `hours`, `fill` (`true` or `false`), `color` |
 | `units` | Only its units: `ppm`, `°C` or `°F` (as chosen in the preferences), `%`, `ug/m3` | `source`, `font`, `align`, `color` |
 | `text` | A fixed text | `text`, `font`, `align`, `color` |
 | `line` | A line from `x`, `y` to `x2`, `y2` | `x2`, `y2`, `color` |
@@ -165,14 +174,30 @@ All of them have `type`, `x` and `y`. The origin is the top left corner.
 | `battery` | Battery or USB icon, 34 x 20 pixels | |
 | `batteryVoltage` | Battery voltage, if it is shown in the preferences | |
 
-- **`source`**: `co2`, `temperature`, `humidity`, `pm1`, `pm25`, `pm4` or `pm10`. Compulsory for `value` and `units`. Any item with a `source` that the device does not have is not drawn, and the others stay in their place: use it also in the texts and rectangles that only make sense with that value.
+- **`source`**: `co2`, `temperature`, `humidity`, `pm1`, `pm25`, `pm4` or `pm10`. Compulsory for `value`, `units` and `chart`. Any item with a `source` that the device does not have is not drawn, and the others stay in their place: use it also in the texts and rectangles that only make sense with that value.
 - **`text`**: 1 to 32 characters (`°` counts as two). The display only has the ones of ASCII and `°`: no accents, `ñ`, `µ` or `³`. All the texts and labels of a screen can take up to 256 bytes, with one more byte for each one.
 - **`label`, `units`, `icon`**: a `value` is only the number, or `--` without a reading. They add a text before it (`"label": "PM "`), its units after it (`"units": true`) and its icon at the beginning (`"icon": true`, only for temperature and humidity). Everything moves together when the number gets longer. Only with the small font: next to a big value, use other items.
 - **`align`**: `x` is the left end (`left`, by default), the center (`center`) or the right end (`right`) of the text. `y` is always the top, also with the big font.
-- **`color`**: `black`, `white`, `lightgrey`, `darkgrey`, `red`, `orange`, `yellow`, `green`, `cyan`, `skyblue`, `blue`, `magenta`, `#RRGGBB`, or `auto`: the color that the firmware gives to that measurement with its thresholds (white for `pm1`, `pm4` and `pm10`, that have none, and for all of them while there is no reading). `auto` is the default for `value` and `units`, and white for the others. A `text`, `line` or `rect` can also be `auto` if it has a `source`: for example, a rectangle that turns red with the CO₂.
+- **`color`**: `black`, `white`, `lightgrey`, `darkgrey`, `red`, `orange`, `yellow`, `green`, `cyan`, `skyblue`, `blue`, `magenta`, `#RRGGBB`, or `auto`: the color that the firmware gives to that measurement with its thresholds (white for `pm1`, `pm4` and `pm10`, that have none, and for all of them while there is no reading). `auto` is the default for `value`, `units` and `chart`, and white for the others. A `text`, `line` or `rect` can also be `auto` if it has a `source`: for example, a rectangle that turns red with the CO₂.
 - **`radius`**: 0 by default, up to half of the shortest side.
 
 For example, `{ "type": "value", "source": "temperature", "x": 1, "y": 110, "icon": true, "units": true }` draws the thermometer and `22.5°C`.
+
+### Charts and statistics
+
+The device keeps the averages of each minute of the last 24 hours of the CO₂ and, with a particle sensor, of the PM2.5: the same history as the charts of the web page. A `chart` draws it, and a `value` with `stat` gives a number of it. They only work with `co2` and `pm25`, and the history starts again when the device restarts.
+
+```json
+{ "type": "chart", "source": "co2", "x": 0, "y": 26, "width": 240, "height": 84, "hours": 24, "fill": true },
+{ "type": "value", "source": "co2", "stat": "max", "label": "Max ", "x": 238, "y": 114, "align": "right" }
+```
+
+- **`hours`**: the longest period, from 1 to 24 (24 by default). After a start there is little history, so the chart begins with 1 hour and doubles its period as it fills. Use the same `hours` in a chart and in its statistics.
+- **`stat`**: `min`, `max` or `average` of that period, or `period`: the hours that it covers now (`24 h` with `"units": true`). `--` without data. With the color `auto`, the one of that number.
+- **`fill`**: `true` fills the chart down to the bottom. If not, it is a line of 2 pixels.
+- **`color`**: with `auto`, each part has the color of its value: green, orange or red.
+
+The newest value is on the right. Each column of pixels has the highest value of its minutes, so the short peaks are always seen, and the time without readings is left empty. The dotted lines are the orange and red thresholds. The bottom is 400 ppm or 0 µg/m³, and the top changes with the highest value: 1200, 1600, 2000, 3000, 5000 or 10000 ppm, and 25, 50, 100, 250, 500 or 1000 µg/m³.
 
 ### Fonts
 

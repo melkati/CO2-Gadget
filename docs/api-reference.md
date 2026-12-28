@@ -131,9 +131,9 @@ On TFT displays, `dispMain`, `dispLeft`, `dispCenter` and `dispRight` choose the
 
 The home page follows them. `/getLiveData` gives the result in `shown`, with the automatic values already decided and without those that have no sensor: the main value first, then the left, center and right ones, for example `["temp", "co2", "hum"]`. The names are those of the values in the same response (`co2`, `temp`, `hum`, `pm25`). `shown` is left out when the four settings are automatic and `showTemp` and `showHumidity` are on, and on boards without a TFT display: the home page then uses its default layout.
 
-Also on TFT displays, `dispScreen` is the screen that stays on the display: `main`, `climate`, `particles`, `summary`, or `1` to `8` for an installed one. `dispReturn` is the time in seconds to go back to it after using the buttons (0 to 3600, `0` = never).
+Also on TFT displays, `dispScreen` is the screen that stays on the display: `main`, `climate`, `particles`, `summary`, `chart` (only with `SUPPORT_SCREEN_FILES`), or `1` to `8` for an installed one. `dispReturn` is the time in seconds to go back to it after using the buttons (0 to 3600, `0` = never).
 
-`scrList` has all the screens in their order, each one with its seconds in the carousel (0 to 3600, `0` = only with the buttons) or `off` to hide it, for example `main:10,1:20,climate:0,particles:off,summary:10`. The screens that are left out go at the end, with 10 seconds. The setting also has the places of the installed screens that are free.
+`scrList` has all the screens in their order, each one with its seconds in the carousel (0 to 3600, `0` = only with the buttons) or `off` to hide it, for example `main:10,1:20,climate:0,particles:off,summary:10,chart:10`. The screens that are left out go at the end, with 10 seconds. The setting also has the places of the installed screens that are free.
 
 `dispCarousel` (`0` or `1`) turns on the carousel. With `carouselCO2` (`0` or `1`), the display stays on a screen with the CO₂ while it is above the red threshold (`co2RedRange`).
 
@@ -272,7 +272,7 @@ Answer of `/circularBufferData`:
 
 ## Screens of the Display (TFT boards)
 
-The built-in screens are `main`, `climate`, `particles` and `summary`. On boards built with `SUPPORT_SCREEN_FILES`, up to 8 more can be installed, in the places `1` to `8`. The format of the files is in [Screens in JSON files](screens.md).
+The built-in screens are `main`, `climate`, `particles`, `summary` and, on boards built with `SUPPORT_SCREEN_FILES`, `chart`. On those boards built with `SUPPORT_SCREEN_FILES`, up to 8 more can be installed, in the places `1` to `8`. The format of the files is in [Screens in JSON files](screens.md).
 
 | Endpoint | Description |
 |---|---|
@@ -287,7 +287,7 @@ Without `SUPPORT_SCREEN_FILES` there is only the first one. The order and the se
 
 | Property | Meaning |
 |---|---|
-| `screen` | `main`, `climate`, `particles`, `summary` or the number of its place |
+| `screen` | `main`, `climate`, `particles`, `summary`, `chart` or the number of its place |
 | `builtIn` | `false` for an installed one |
 | `name` | The one of the file, or the one of the built-in screen |
 | `shown` | `false` if the user hides it |

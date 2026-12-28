@@ -1294,6 +1294,45 @@ ScreenFile *loadKeptScreen(uint8_t screenId) {
     return nullptr;
 }
 
+// The built-in screen with the chart. It uses the items of the files
+ScreenFile *makeChartScreen() {
+    static const char texts[] = "\0CO2 \0PM2.5 \0Min \0Max \0Avg ";
+    enum { TEXT_CO2 = 1, TEXT_PM25 = 6, TEXT_MIN = 13, TEXT_MAX = 18, TEXT_AVERAGE = 23 };
+    ScreenFile *file = (ESP.getFreeHeap() > TFT_MIN_FREE_HEAP + sizeof(ScreenFile)) ? (ScreenFile *)calloc(1, sizeof(ScreenFile)) : nullptr;
+    if (file == nullptr) return nullptr;
+    const uint8_t source = isOnlyParticles() ? MEASUREMENT_PM25 : MEASUREMENT_CO2;
+    memcpy(file->texts, texts, sizeof(texts));
+    uint8_t count = 0;
+    const auto addValue = [&](int16_t x, int16_t y, uint8_t align, int16_t text, uint8_t stat) {
+        ScreenItem &item = file->items[count++];
+        item.type = ITEM_VALUE;
+        item.x = x;
+        item.y = y;
+        item.x2 = text;
+        item.stat = stat;
+        item.source = source;
+        item.align = align;
+        item.autoColor = true;
+        item.units = (stat == STAT_NONE) || (stat == STAT_PERIOD);
+        item.hours = HISTORY_MAX_HOURS;
+    };
+    addValue(2, 2, 0, isOnlyParticles() ? TEXT_PM25 : TEXT_CO2, STAT_NONE);
+    addValue(SCREEN_W - 2, 2, 2, 0, STAT_PERIOD);
+    addValue(2, SCREEN_H - 21, 0, TEXT_MIN, STAT_MIN);
+    if (SCREEN_W >= 320) addValue(SCREEN_W / 2, SCREEN_H - 21, 1, TEXT_AVERAGE, STAT_AVERAGE);
+    addValue(SCREEN_W - 2, SCREEN_H - 21, 2, TEXT_MAX, STAT_MAX);
+    ScreenItem &chart = file->items[count++];
+    chart.type = ITEM_CHART;
+    chart.y = 26;
+    chart.x2 = SCREEN_W - 1;
+    chart.y2 = SCREEN_H - 26;
+    chart.source = source;
+    chart.autoColor = chart.fill = true;
+    chart.hours = HISTORY_MAX_HOURS;
+    file->setTemplate(count, TFT_BLACK);
+    return file;
+}
+
 // Reads the file of an installed screen. Only one is in memory at a time
 void loadScreenFile(uint8_t screenId) {
     if (!screenFilesChanged && (screenId == screenFileOwner) && ((screenFileRetryMillis == 0) || (millis() - screenFileRetryMillis < 10000))) return;
@@ -1303,9 +1342,9 @@ void loadScreenFile(uint8_t screenId) {
     free(screenFile);
     screenFile = nullptr;
     screenFileOwner = screenId;
-    if (screenId < BUILT_IN_SCREENS) return;
-    if (!useScreenFiles) {
-        screenFile = loadKeptScreen(screenId);
+    if ((screenId < BUILT_IN_SCREENS) && (screenId != SCREEN_CHART)) return;
+    if (!useScreenFiles || (screenId == SCREEN_CHART)) {
+        screenFile = (screenId == SCREEN_CHART) ? makeChartScreen() : loadKeptScreen(screenId);
         if (screenFile == nullptr) screenFileRetryMillis = millis() | 1;
         return;
     }
@@ -1325,7 +1364,15 @@ void loadScreenFile(uint8_t screenId) {
     Serial.println((wrongItem >= 0) ? " in item " + String(wrongItem + 1) : String());
 }
 
+uint16_t getHistoryColor(uint8_t measurement, uint16_t value) {
+    if (value == HISTORY_GAP) return TFT_WHITE;
+    return (measurement == MEASUREMENT_PM25) ? getPM25Color(value) : getCO2Color(value);
+}
+
 uint16_t getItemColor(const ScreenItem &item) {
+    if (item.autoColor && (item.type == ITEM_VALUE) && (item.stat != STAT_NONE)) {
+        return (item.stat == STAT_PERIOD) ? TFT_WHITE : getHistoryColor(item.source, getHistoryStat(item.source, item.stat, item.hours));
+    }
     return item.autoColor ? getMeasurementColor(item.source) : item.color;
 }
 
@@ -1351,9 +1398,10 @@ String getItemText(const ScreenItem &item) {
     if (item.type == ITEM_UNITS) return getUnitsText(item.source);
     String text = screenFile->texts + item.x2;
     if (item.type == ITEM_VALUE) {
-        const String value = getMeasurementText(item.source);
+        const uint16_t stat = (item.stat == STAT_NONE) ? HISTORY_GAP : getHistoryStat(item.source, item.stat, item.hours);
+        const String value = (item.stat == STAT_NONE) ? getMeasurementText(item.source) : (stat == HISTORY_GAP) ? String() : String(stat);
         text += value.length() ? value.c_str() : "--";
-        if (item.units) text += getUnitsText(item.source);
+        if (item.units) text += (item.stat == STAT_PERIOD) ? " h" : getUnitsText(item.source);
     }
     return text;
 }
@@ -1376,7 +1424,7 @@ bool mustRedrawFile() {
         const ScreenItemState &state = screenFile->state[i];
         if (state.hidden != isItemHidden(item)) return true;
         if (state.hidden) continue;  // Not drawn, so its color is not stored
-        if ((item.type >= ITEM_LINE) && item.autoColor && (state.color != getItemColor(item))) return true;
+        if (((item.type == ITEM_LINE) || (item.type == ITEM_RECT)) && item.autoColor && (state.color != getItemColor(item))) return true;
     }
     return false;
 }
@@ -1397,9 +1445,48 @@ struct DrawnArea {
     int16_t left, top, right, bottom;
 } drawnArea;
 
+void addDrawnArea(int32_t left, int32_t top, int32_t right, int32_t bottom) {
+    drawnArea.left = min((int32_t)drawnArea.left, left);
+    drawnArea.top = min((int32_t)drawnArea.top, top);
+    drawnArea.right = max((int32_t)drawnArea.right, right);
+    drawnArea.bottom = max((int32_t)drawnArea.bottom, bottom);
+}
+
+// Column by column, each one with its background, so it does not flicker when it moves
+void drawChart(TFT_eSPI &target, const ScreenItem &item, uint16_t orange, uint16_t red) {
+    const HistoryChart chart(item.source, item.hours, item.x2 - item.x + 1, item.y2 - item.y + 1);
+    uint16_t previous = 0;
+    for (uint16_t column = 0; column < chart.columns; column++) {
+        const int32_t x = item.x + column;
+        const uint16_t value = chart.getValue(column);
+        uint16_t first, end;
+        previous = chart.getRows(value, previous, item.fill, first, end);
+        if (end < chart.rows) target.drawFastVLine(x, item.y, chart.rows - end, canvasBackground);
+        if (end > first) target.drawFastVLine(x, item.y + chart.rows - end, end - first, item.autoColor ? getHistoryColor(item.source, value) : item.color);
+        if (first > 0) target.drawFastVLine(x, item.y + chart.rows - first, first, canvasBackground);
+        if (column % 4 != 0) continue;
+        for (uint16_t limit : {orange, red}) {
+            if ((limit <= chart.bottom) || (limit >= chart.top)) continue;
+            const uint16_t row = chart.getHeight(limit) - 1;
+            if ((row < first) || (row >= end)) target.drawPixel(x, item.y + chart.rows - 1 - row, TFT_DARKGREY);
+        }
+    }
+}
+
 void drawFileItem(TFT_eSprite *canvas, uint8_t index, bool forceRedraw) {
     const ScreenItem &item = screenFile->items[index];
     ScreenItemState &state = screenFile->state[index];
+    if (item.type == ITEM_CHART) {
+        uint16_t orange, red;
+        getHistoryLimits(item.source, orange, red);
+        const uint32_t shown = getHistoryId() + orange * 65536UL + red;
+        if (!forceRedraw && (shown == state.text)) return;
+        drawChart(canvas ? *canvas : tft, item, orange, red);
+        if (canvas != nullptr) return;
+        if (!forceRedraw) addDrawnArea(item.x, item.y, item.x2 + 1, item.y2 + 1);
+        state.text = shown;
+        return;
+    }
     const uint16_t color = getItemColor(item);
     if (item.type >= ITEM_LINE) {
         if (forceRedraw) drawShape(canvas ? *canvas : tft, item, color);
@@ -1433,10 +1520,7 @@ void drawFileItem(TFT_eSprite *canvas, uint8_t index, bool forceRedraw) {
     if (!forceRedraw) {  // Remains of a longer text
         clearCanvas(canvas, state.left, item.y, left - state.left, height);
         clearCanvas(canvas, right, item.y, state.right - right, height);
-        drawnArea.left = min((int32_t)drawnArea.left, min(left, (int32_t)state.left));
-        drawnArea.right = max((int32_t)drawnArea.right, max(right, (int32_t)state.right));
-        drawnArea.top = min(drawnArea.top, item.y);
-        drawnArea.bottom = max((int32_t)drawnArea.bottom, item.y + height);
+        addDrawnArea(min(left, (int32_t)state.left), item.y, max(right, (int32_t)state.right), item.y + height);
     }
     state.left = left;
     state.right = right;
