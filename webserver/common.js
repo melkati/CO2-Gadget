@@ -576,29 +576,6 @@ function initNavBar() {
             console.error('Element with ID "chartsLink" not found.')
         }
     }
-
-    const lowPowerIcon = document.getElementById("lightingIcon");
-    if (lowPowerIcon && featuresLoaded) lowPowerIcon.classList.toggle("hidden", !features.SUPPORT_LOW_POWER);
-}
-
-/**
- * Handles the low power mode activation.
- */
-function goLowPower() {
-    if (featuresLoaded && !features.SUPPORT_LOW_POWER) {
-        console.warn('Low power support is not compiled into this firmware.');
-        return;
-    }
-    console.log('Low power mode activated');
-    fetchWithTimeout('/goLowPower', { method: 'GET', headers: { 'Content-Type': 'text/plain' } }, 5000)
-        .then(response => {
-            if (response.ok) {
-                console.log('Low power mode activated');
-            } else {
-                throw new Error(`HTTP error! Status: ${response.status}`);
-            }
-        })
-        .catch(error => console.error('Error activating low power mode:', error));
 }
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -608,10 +585,6 @@ document.addEventListener("DOMContentLoaded", function () {
     readPreferencesFromServer().then(data => {
         if (data && data.hostName) document.title += ` (${data.hostName})`;
     }).catch(error => console.warn('Could not get hostName for title:', error));
-
-    // Low power icon click handler (element may not be present in all pages)
-    const lightingIcon = document.getElementById('lightingIcon');
-    if (lightingIcon) lightingIcon.addEventListener('click', goLowPower);
 
     initFullscreen();
 });
