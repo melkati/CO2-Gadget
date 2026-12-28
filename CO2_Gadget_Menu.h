@@ -2548,6 +2548,14 @@ void initMenu() {
     nav.showTitle = true;
     options->invertFieldKeys = true;
     nav.useUpdateEvent = true;
+#if defined(SUPPORT_TFT) && defined(SUPPORT_SCREEN_FILES)
+    // The macros of the menu only take fixed texts. These ones change with the installed screens
+    static bool screenNamesSet = false;
+    for (uint8_t i = 0; !screenNamesSet && (i < USER_SCREENS); i++) {
+        displayNormalScreenMenu[BUILT_IN_SCREENS + i].shadow = new Menu::menuValueShadow<uint8_t>(installedScreenNames[i], BUILT_IN_SCREENS + i, doNothing, enterEvent);
+    }
+    screenNamesSet = true;
+#endif
     informationMenu[0].disable();  // Make information field unselectable
     informationMenu[1].disable();
     informationMenu[2].disable();
