@@ -821,7 +821,7 @@ void testRedrawValues(bool randomNumbers = false) {
     lastTimeDrawn = millis();
 }
 
-// Takes over the screen during a calibration. Sets forceRedraw when the readings must come back.
+// Takes over the screen during a calibration, and without readings. Sets forceRedraw when the readings must come back.
 bool showCalibrationNotice(bool &forceRedraw) {
     static String shown;
     String line1, line2, line3;
@@ -830,8 +830,8 @@ bool showCalibrationNotice(bool &forceRedraw) {
         shown = "";
         return false;
     }
-    if (!forceRedraw && (shown == line1 + line2)) return true;
-    shown = line1 + line2;
+    if (!forceRedraw && (shown == line1 + line2 + line3)) return true;
+    shown = line1 + line2 + line3;
     einkDisplayUpdateInProgress = true;
     display.setPartialWindow(0, 0, display.width(), display.height());
     display.firstPage();

@@ -604,6 +604,16 @@ void saveCalibrationValue(uint16_t ppm) {
     preferences.end();
 }
 
+// Save only the measurement interval, and only if it is not the stored one, to spare the flash.
+// With its own handle: the web handlers run in another task, and "preferences" may be in use.
+bool saveMeasurementInterval() {
+    Preferences storage;
+    if (!storage.begin("CO2-Gadget", false)) return false;
+    const bool saved = (storage.getUInt("measInterval", 10) == measurementInterval) || storage.putUInt("measInterval", measurementInterval);
+    storage.end();
+    return saved;
+}
+
 void loadCalibrationValue() {
     preferences.begin("CO2-Gadget", true);
     calibrationValue = preferences.getUInt("calValue", 415);
@@ -861,6 +871,8 @@ String getActualSettingsAsJson(bool includePasswords = false) {
     doc["displayReverse"] = displayReverse;
     doc["showFahrenheit"] = showFahrenheit;
     doc["measurementInterval"] = measurementInterval;
+    doc["measurementIntervalMin"] = getMeasurementIntervalRange().minSeconds;
+    doc["measurementIntervalMax"] = getMeasurementIntervalRange().maxSeconds;
     doc["outModeRelay"] = outputsModeRelay;
     doc["channelESPNow"] = channelESPNow;
     doc["boardIdESPNow"] = boardIdESPNow;
@@ -974,7 +986,7 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
         }
         if (JsonDocument.containsKey("tempOffset") && (tempOffset != float(JsonDocument["tempOffset"]))) {
             Serial.println("-->[PREF] Temp Offset changed from " + String(tempOffset) + " to " + String(JsonDocument["tempOffset"].as<String>()));
-            tempOffset = float(JsonDocument["tempOffset"]);  // applyOffsetsToSensors() sends it to the sensor
+            tempOffset = float(JsonDocument["tempOffset"]);  // applyChangedSettingsToSensors() sends it to the sensor
         }
         if (JsonDocument.containsKey("tempOffsetLP")) {
             const String value = JsonDocument["tempOffsetLP"].as<String>();
@@ -1163,7 +1175,7 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
             showFahrenheit = JsonDocument["showFahrenheit"];
         }
         if (JsonDocument.containsKey("measurementInterval")) {
-            measurementInterval = JsonDocument["measurementInterval"];
+            measurementInterval = limitMeasurementInterval(JsonDocument["measurementInterval"].as<int32_t>());
             applyMeasurementIntervalToSensors();
         }
         if (JsonDocument.containsKey("sampleInterval")) {
@@ -1375,33 +1387,6 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
     }
 #endif
     return saved;
-}
-
-bool setPreferenceValue(String key, String value) {
-    preferences.begin("CO2-Gadget", false);
-
-    bool success = false;
-
-    // Determine the type of the value and store it accordingly
-    if (value.equalsIgnoreCase("true") || value.equalsIgnoreCase("false")) {
-        bool boolValue = value.equalsIgnoreCase("true");
-        success = preferences.putBool(key.c_str(), boolValue);
-        Serial.println("-->[PREF] Setting boolean value for preference key: " + key + " with value: " + value + " (Success: " + String(success) + ")");
-    } else if (value.toInt() != 0 || value == "0") {
-        int intValue = value.toInt();
-        success = preferences.putInt(key.c_str(), intValue);
-        Serial.println("-->[PREF] Setting integer value for preference key: " + key + " with value: " + value + " (Success: " + String(success) + ")");
-    } else if (value.toFloat() != 0.0 || value == "0.0") {
-        float floatValue = value.toFloat();
-        success = preferences.putFloat(key.c_str(), floatValue);
-        Serial.println("-->[PREF] Setting float value for preference key: " + key + " with value: " + value + " (Success: " + String(success) + ")");
-    } else {
-        success = preferences.putString(key.c_str(), value);
-        Serial.println("-->[PREF] Setting string value for preference key: " + key + " with value: " + value + " (Success: " + String(success) + ")");
-    }
-
-    preferences.end();
-    return success;
 }
 
 #endif  // CO2_Gadget_Preferences_h

@@ -961,6 +961,11 @@ void scd30SendChangedSettings(Adafruit_SCD30& scd30) {
     scd30SendIfChanged(scd30, "altitude offset", &Adafruit_SCD30::setAltitudeOffset, altitudeMeters, scd30Sent.altitude);
     scd30SendIfChanged(scd30, "temp offset", &Adafruit_SCD30::setTemperatureOffset, getActiveTempOffset() * 100, scd30Sent.tempOffset);
     scd30SendIfChanged(scd30, "measurement interval", &Adafruit_SCD30::setMeasurementInterval, scd30LowPowerInterval(), scd30Sent.interval);
+    if ((autoSelfCalibration != appliedAutoSelfCalibration) && scd30.selfCalibrationEnabled(autoSelfCalibration)) {
+        appliedAutoSelfCalibration = autoSelfCalibration;
+        Serial.println("-->[DEEP][SCD30] New auto self-calibration: " + String(autoSelfCalibration));
+        delay(50);
+    }
 }
 
 /**
