@@ -490,7 +490,7 @@ void toDeepSleep() {
     Serial.println("");
 #endif
     prepareServicesForDeepSleep();
-#if defined(SUPPORT_TFT) && defined(SUPPORT_SCREEN_FILES)
+#if defined(SUPPORT_SCREENS) && defined(SUPPORT_SCREEN_FILES)
     keepScreens();  // Without the radios there is more memory to read the files
 #endif
     Serial.flush();

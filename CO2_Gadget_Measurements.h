@@ -147,7 +147,9 @@ void changeScreen(int8_t step) {
     if (screen == current) return;
     requestedScreen = (screen == normal) ? (uint8_t)SCREEN_NONE : screen;
     requestedScreenMillis = millis();
+#ifndef SUPPORT_EINK  // It draws the new screen without being told, and this would be a full refresh
     shouldRedrawDisplay = true;
+#endif
 }
 
 // Returns true when it is time to go back to the normal screen
@@ -157,19 +159,35 @@ bool endRequestedScreen() {
     return true;
 }
 
+// The image of an e-ink display stays during a deep sleep, so the time of its screen goes on. As a 32 bit counter:
+// it can overflow, the differences are right
+uint32_t getCarouselMillis() {
+#ifdef SUPPORT_EINK
+    return (uint32_t)getReliableUptimeSeconds() * 1000UL;
+#else
+    return millis();
+#endif
+}
+
 // Moves the carousel when it is time. Returns true if the display must change
 bool updateCarousel() {
     if (!displayCarousel) {
-        carouselMillis = millis();
+        carouselMillis = getCarouselMillis();
         return false;
     }
     const uint8_t before = getCurrentScreen();
-    const bool wakeFromTimer = (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER);  // Draws only once: a screen on each wake
+#ifdef SUPPORT_EINK
+    const bool isPaused = false;  // It never turns off
+    const bool isEachWake = false;
+#else
+    const bool isEachWake = (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER);  // Draws only once: a screen on each wake
+    const bool isPaused = (actualDisplayBrightness == 0) && !isEachWake;
+#endif
     carouselHeld = carouselStayOnCO2 && (co2 > co2RedRange - (carouselHeld ? PIN_HYSTERESIS : 0));
-    if (carouselHeld || (requestedScreen != SCREEN_NONE) || ((actualDisplayBrightness == 0) && !wakeFromTimer)) {
-        carouselMillis = millis();  // Paused
-    } else if (wakeFromTimer || !isInCarousel(carouselScreen) || (millis() - carouselMillis >= getScreenSeconds(carouselScreen) * 1000UL)) {
-        carouselMillis = millis();
+    if (carouselHeld || (requestedScreen != SCREEN_NONE) || isPaused) {
+        carouselMillis = getCarouselMillis();
+    } else if (isEachWake || !isInCarousel(carouselScreen) || (getCarouselMillis() - carouselMillis >= getScreenSeconds(carouselScreen) * 1000UL)) {
+        carouselMillis = getCarouselMillis();
         const uint8_t position = getScreenPosition(carouselScreen);
         for (uint8_t i = 1; i < DISPLAY_SCREENS; i++) {
             const uint8_t screen = screenList[(position + i) % DISPLAY_SCREENS].id;

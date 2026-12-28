@@ -191,9 +191,9 @@ function populateFormWithPreferences(preferences) {
     // Only sent by boards whose display supports choosing the values
     if (preferences.dispMain !== undefined) {
         document.getElementById("displayValues").classList.remove("hidden");
-        document.getElementById("screensSection").classList.remove("hidden");
         displayValueIds.forEach(id => setFormValue(id, preferences[id]));
     }
+    if (preferences.dispScreen !== undefined) document.getElementById("screensSection").classList.remove("hidden");
     setFormCheckbox("showTemp", preferences.showTemp);
     setFormCheckbox("showHumidity", preferences.showHumidity);
     setFormCheckbox("showBattery", preferences.showBattery);

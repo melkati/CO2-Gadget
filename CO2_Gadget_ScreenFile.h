@@ -67,6 +67,11 @@ struct ScreenTemplate {
 #include <esp_rom_crc.h>
 
 #define SCREEN_FILE_FORMAT 1
+#ifdef SUPPORT_EINK
+#define SCREEN_BACKGROUND 2  // White, in screenColorNames
+#else
+#define SCREEN_BACKGROUND 1  // Black
+#endif
 #define SCREEN_FILE_MAX_SIZE 4096  // Bytes
 #define SCREEN_FILE_MAX_ITEMS 32
 #define SCREEN_FILE_MAX_TEXT 32     // Characters of each text
@@ -152,8 +157,11 @@ struct ScreenReader {
         return value.as<bool>();
     }
 
-    // A name of screenColorNames or #RRGGBB, as RGB565
+    // A name of screenColorNames or #RRGGBB, as RGB565. With one color, only automatic, black and white
     uint16_t color(const char *key, int defaultName, bool &isAuto) {
+#ifdef SCREEN_ONE_COLOR
+        const int index = name(key, "auto\0black\0white\0", defaultName);
+#else
         const char *value = object[key].as<const char *>();
         if (value && (value[0] == '#')) {
             if ((strlen(value) != 7) || (strspn(value + 1, "0123456789abcdefABCDEF") != 6)) fail(key);
@@ -162,6 +170,7 @@ struct ScreenReader {
             return ((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07E0) | ((rgb >> 3) & 0x001F);
         }
         const int index = name(key, screenColorNames, defaultName);
+#endif
         isAuto = (index == 0);
         return screenColors[index];
     }
@@ -195,11 +204,11 @@ const char *parseScreenFile(String &json, int width, int height, ScreenFile &fil
     setShortName(file.name, reader.text("name", 32, true));
     reader.text("author", 64, false);
     reader.text("license", 64, false);
-    reader.name("display", "tft\0", -1);
+    reader.name("display", SCREEN_DISPLAY "\0", -1);
     JsonVariantConst size = reader.object["size"];
     if ((size.size() != 2) || !size[0].is<int>() || !size[1].is<int>() || (size[0] != width) || (size[1] != height)) reader.fail("size");
     bool isAuto;
-    const uint16_t background = reader.color("background", 1, isAuto);
+    const uint16_t background = reader.color("background", SCREEN_BACKGROUND, isAuto);
     if (isAuto) reader.fail("background");
     JsonArrayConst items = reader.object["items"].as<JsonArrayConst>();
     if ((items.size() == 0) || (items.size() > SCREEN_FILE_MAX_ITEMS)) reader.fail("items");
@@ -218,9 +227,13 @@ const char *parseScreenFile(String &json, int width, int height, ScreenFile &fil
         item.source = screenSources[reader.name("source", screenSourceNames, isMeasurement ? -1 : (int)sizeof(screenSources) - 1)];
         item.font = reader.name("font", screenFontNames, FONT_ROLE_SMALL);
         item.align = reader.name("align", screenAlignNames, 0);
+#ifdef SCREEN_ONE_COLOR
+        item.color = reader.color("color", 0, isAuto);  // The opposite of what is below
+#else
         item.color = reader.color("color", isMeasurement ? 0 : 2, isAuto);
-        item.autoColor = isAuto;
         if (isAuto && (item.source == MEASUREMENT_NONE)) reader.fail("color");
+#endif
+        item.autoColor = isAuto;
         const char *key = (item.type == ITEM_TEXT) ? "text" : "label";
         const char *text = nullptr;
         if ((item.type == ITEM_TEXT) || (item.type == ITEM_VALUE)) text = reader.text(key, SCREEN_FILE_MAX_TEXT, item.type == ITEM_TEXT);
@@ -260,9 +273,13 @@ const char *parseScreenFile(String &json, int width, int height, ScreenFile &fil
             item.fill = reader.flag("fill");
             if ((item.type == ITEM_RECT) && !object["radius"].isNull()) item.radius = reader.number("radius", 0, min(itemWidth, itemHeight) / 2);
         }
-        // The big and mini fonts only have some characters
+        // The big and mini fonts only have some characters. With one color, only the big one
         const bool isBig = (item.font == FONT_ROLE_BIG);
+#ifdef SCREEN_ONE_COLOR
+        if (isBig &&
+#else
         if ((item.font != FONT_ROLE_SMALL) &&
+#endif
             !((item.type == ITEM_VALUE) && isBig && !text && !item.units && !item.icon) &&
             !((item.type == ITEM_UNITS) && !isBig && (item.source == MEASUREMENT_CO2)) &&
             !((item.type == ITEM_TEXT) && text && (text[strspn(text, isBig ? "0123456789.-" : "mp")] == 0))) reader.fail("font");

@@ -16,11 +16,6 @@ uint8_t firmRevision = 0;
 String firmBranch = "";
 String firmFlavour = "";
 
-#ifdef SUPPORT_BTHOME_BLE
-// [BTHOME-SENSEL] Forward declarations — defined in CO2_Gadget_BLE.h (included after this file).
-void appendBTHomeSensorsJson(JsonDocument &doc);
-uint32_t bthomeApplySelectionJson(JsonObjectConst sel, uint32_t current);
-
 #ifdef SUPPORT_TFT
 // Values shown on the display: the main one, and the secondary ones on the left, center and right
 const char *const displayValueKeys[DISPLAY_SECONDARY_VALUES + 1] = {"dispMain", "dispLeft", "dispCenter", "dispRight"};
@@ -38,6 +33,9 @@ bool setDisplayValue(uint8_t index, int value) {
     return true;
 }
 
+#endif  // SUPPORT_TFT
+
+#ifdef SUPPORT_SCREENS
 // Name of a screen in the preferences and in the web API. The installed ones are "1", "2"...
 String getScreenKey(uint8_t screen) {
     static const char *const names[BUILT_IN_SCREENS] = {"main", "climate", "particles", "summary", "chart"};
@@ -61,7 +59,7 @@ String getScreenList() {
     return text;
 }
 
-// Returns true if it changed. The screens that are not in the text go at the end, with 10 seconds
+// Returns true if it changed. The screens that are not in the text go at the end, with the usual time
 bool setScreenList(const String &text) {
     ScreenUse list[DISPLAY_SCREENS];
     uint8_t count = 0;
@@ -76,13 +74,15 @@ bool setScreenList(const String &text) {
             const String seconds = text.substring(colon + 1, end);
             if ((screen != SCREEN_NONE) && !(used & (1 << screen))) {
                 used |= 1 << screen;
-                list[count++] = {screen, (seconds == "off") ? (uint16_t)SCREEN_HIDDEN : (uint16_t)constrain(seconds.toInt(), 0L, 3600L)};
+                uint16_t time = constrain(seconds.toInt(), 0L, 3600L);
+                if (time > 0) time = max(time, (uint16_t)SCREEN_MIN_SECONDS);
+                list[count++] = {screen, (seconds == "off") ? (uint16_t)SCREEN_HIDDEN : time};
             }
         }
         start = end + 1;
     }
     for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) {
-        if (!(used & (1 << i))) list[count++] = {i, 10};
+        if (!(used & (1 << i))) list[count++] = {i, SCREEN_SECONDS};
     }
     if (memcmp(list, screenList, sizeof(list)) == 0) return false;
     memcpy(screenList, list, sizeof(list));
@@ -96,7 +96,12 @@ bool setNormalScreen(uint8_t screen) {
     displayNormalScreen = screen;
     return true;
 }
-#endif
+#endif  // SUPPORT_SCREENS
+
+#ifdef SUPPORT_BTHOME_BLE
+// [BTHOME-SENSEL] Forward declarations — defined in CO2_Gadget_BLE.h (included after this file).
+void appendBTHomeSensorsJson(JsonDocument &doc);
+uint32_t bthomeApplySelectionJson(JsonObjectConst sel, uint32_t current);
 
 bool isBTHomeHexChar(char c) {
     return ((c >= '0') && (c <= '9')) ||
@@ -552,6 +557,8 @@ void initPreferences() {
     displayShowStatusIcons = preferences.getBool("showStatusIcons", true);
 #ifdef SUPPORT_TFT
     for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) setDisplayValue(i, preferences.getUChar(displayValueKeys[i], MEASUREMENT_AUTO));
+#endif
+#ifdef SUPPORT_SCREENS
     setNormalScreen(preferences.getUChar("dispScreen", SCREEN_MAIN));
     setScreenList(preferences.getString("scrList", ""));
     displayReturnTime = preferences.getUShort("dispReturn", 30);
@@ -773,6 +780,8 @@ bool putPreferences() {
     preferences.putBool("showStatusIcons", displayShowStatusIcons);
 #ifdef SUPPORT_TFT
     for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) preferences.putUChar(displayValueKeys[i], *getDisplayValue(i));
+#endif
+#ifdef SUPPORT_SCREENS
     preferences.putUChar("dispScreen", displayNormalScreen);
     preferences.putString("scrList", getScreenList());
     preferences.putUShort("dispReturn", displayReturnTime);
@@ -936,6 +945,8 @@ String getActualSettingsAsJson(bool includePasswords = false) {
     doc["showStatusIcons"] = displayShowStatusIcons;
 #ifdef SUPPORT_TFT
     for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) doc[displayValueKeys[i]] = *getDisplayValue(i);
+#endif
+#ifdef SUPPORT_SCREENS
     doc["dispScreen"] = getScreenKey(displayNormalScreen);
     doc["scrList"] = getScreenList();
     doc["dispReturn"] = displayReturnTime;
@@ -1299,6 +1310,8 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
         for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) {
             if (JsonDocument.containsKey(displayValueKeys[i]) && setDisplayValue(i, JsonDocument[displayValueKeys[i]].as<int>())) shouldRedrawDisplay = true;
         }
+#endif
+#ifdef SUPPORT_SCREENS
         if (JsonDocument.containsKey("scrList") && setScreenList(JsonDocument["scrList"].as<String>())) shouldRedrawDisplay = true;
         if (JsonDocument.containsKey("dispScreen") && setNormalScreen(findScreen(JsonDocument["dispScreen"].as<String>()))) {
             requestedScreen = SCREEN_NONE;  // Show the new normal screen now

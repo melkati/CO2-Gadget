@@ -73,7 +73,7 @@ void addToScreenList(uint8_t screenId) {
     String list = ',' + getScreenList() + ',';
     const int start = list.indexOf(',' + key) + 1;
     list.remove(start, list.indexOf(',', start) + 1 - start);
-    setScreenList(list + key + "10");
+    setScreenList(list + key + String(SCREEN_SECONDS));
     saveScreenList();
 }
 
@@ -188,7 +188,7 @@ void addScreenFileInfo(JsonObject info, uint8_t screenId) {
 void sendScreenList(AsyncWebServerRequest *request) {
     static const char *const titles[BUILT_IN_SCREENS] = {"Main", "Climate", "Particles", "Summary", "Chart"};
     JsonDocument doc;
-    doc["display"] = "tft";
+    doc["display"] = SCREEN_DISPLAY;
     doc["size"][0] = SCREEN_W;
     doc["size"][1] = SCREEN_H;
     doc["lowPower"] = deepSleepData.lowPowerMode != HIGH_PERFORMANCE;
@@ -203,6 +203,7 @@ void sendScreenList(AsyncWebServerRequest *request) {
     doc["returnTime"] = displayReturnTime;
     doc["carousel"] = displayCarousel;
     doc["stayOnCO2"] = carouselStayOnCO2;
+    doc["minSeconds"] = SCREEN_MIN_SECONDS;
     JsonArray screens = doc["screens"].to<JsonArray>();
     for (const ScreenUse &use : screenList) {
         const bool isBuiltIn = use.id < BUILT_IN_SCREENS;
@@ -215,7 +216,7 @@ void sendScreenList(AsyncWebServerRequest *request) {
         info["screen"] = getScreenKey(use.id);
         info["builtIn"] = isBuiltIn;
         info["shown"] = use.seconds != SCREEN_HIDDEN;
-        info["seconds"] = (use.seconds == SCREEN_HIDDEN) ? 10 : use.seconds;
+        info["seconds"] = (use.seconds == SCREEN_HIDDEN) ? SCREEN_SECONDS : use.seconds;
         info["available"] = isScreenAvailable(use.id);
         if (isBuiltIn) info["name"] = titles[use.id];
 #ifdef SUPPORT_SCREEN_FILES

@@ -1,6 +1,6 @@
 # Screens in JSON files
 
-On TFT displays, a screen can be defined in a JSON file, without building the firmware. This is the reference of format 1. There are examples in [screens/examples](screens/examples), with the five built-in screens in the three sizes, and a JSON schema in [screen-v1.schema.json](screens/screen-v1.schema.json).
+On TFT and e-ink displays, a screen can be defined in a JSON file, without building the firmware. This is the reference of format 1. There are examples in [screens/examples](screens/examples), for TFT displays with the five built-in screens in the three sizes, and for [e-ink displays](#e-ink-displays) in their four sizes, and a JSON schema in [screen-v1.schema.json](screens/screen-v1.schema.json).
 
 ## Using a file
 
@@ -30,7 +30,7 @@ The same page has the list of all the screens. There you choose:
 
 An installed screen is always shown, also when the device does not have one of its sensors: the values without a sensor are not drawn. The built-in climate and particles screens are skipped without their sensor, and the page says so.
 
-The installed screens can be downloaded and deleted. The built-in ones are always there: if you do not want them, hide them. There is also an [API](api-reference.md#screens-of-the-display-tft-boards).
+The installed screens can be downloaded and deleted. The built-in ones are always there: if you do not want them, hide them. There is also an [API](api-reference.md#screens-of-the-display-tft-and-e-ink-boards).
 
 ### Backup
 
@@ -55,7 +55,31 @@ The installed screens are also used in low power mode. The device keeps them in 
 - The [charts and statistics](#charts-and-statistics) of the CO₂ use one average every 15 minutes, which also survives the sleep. The history of the time before entering this mode is added to it.
 - If that memory is damaged, the device uses the built-in screens until it has read the files again, before its next sleep.
 
+## E-ink displays
+
+The format is the same, with `"display": "eink"` and these differences:
+
+- **Size**: `[250, 122]` (2.13″: DEPG0213BN, GDEM0213B74), `[212, 104]` (2.13″: GDEW0213M21), `[296, 128]` (2.9″: GDEM029T94, WeAct 2.9″) or `[200, 200]` (1.54″: GDEH0154D67).
+- **Colors**: only `black`, `white` and `auto`. The background is white by default. `auto` is the opposite of what is below, and the default for all the items, also without a `source`.
+- **High values**: there is no red, so a `value`, `units` or `text` with `auto` is drawn inverted, on a filled box, while its `source` is high: CO₂ from the red threshold (`co2RedRange`), PM2.5 above 37 µg/m³. A `line` or `rect` with `auto` and a `source` is only drawn meanwhile: use it for a warning of your own. With `black` or `white`, nothing changes. A `value` with `stat` is inverted when its own number is high, and a `chart` never is.
+- **Fonts**: `small` and `mini` have ASCII and `°`. The rest of the rules of `big` are the same.
+
+| Size | `small`, height | `mini`, height | `big`, height | `big`, width of a digit |
+|---|---|---|---|---|
+| 296x128 | 18 | 12 | 69 | 54 |
+| 250x122 | 18 | 12 | 66 | 52 |
+| 212x104, 200x200 | 18 | 12 | 55 | 43 |
+
+The box of a high value takes a few more pixels on each side: leave space around it. The strokes of one pixel can look pale on some panels.
+
+An e-ink display is slow, blinks when it is drawn completely and wears out with each change. So the carousel is off by default, each screen has 300 seconds, and the least is 180. The change of the carousel draws the whole display. In low power mode, the screen changes when the device wakes up and draws, if its time is over.
+
+These boards have no buttons to change the screen: choose the normal one, or the carousel, in the web page or in the menu. The main screen is the usual one of the device, and does not invert the CO₂. The [gallery](#from-the-gallery) and the [editor](#with-the-editor) are for TFT displays for now.
+
 ## Asking an AI assistant for a screen
+
+This text is for TFT displays.
+
 
 Copy this text into any assistant, change the first lines and paste the answer into a file with the extension `.json`. Then install it as explained [above](#using-a-file): the device checks it, and if something is wrong, tell the assistant the message of the page.
 
@@ -165,8 +189,8 @@ EXAMPLE, for 240x135
 | `name` | yes | Up to 32 bytes |
 | `description` | no | For people: the firmware does not read it |
 | `author`, `license` | no | Up to 64 bytes each. Needed to share the screen |
-| `display` | yes | `"tft"` |
-| `size` | yes | Width and height, the ones of the display: `[240, 135]`, `[320, 170]` or `[320, 240]` |
+| `display` | yes | `"tft"`, or `"eink"` for [e-ink displays](#e-ink-displays) |
+| `size` | yes | Width and height, the ones of the display: `[240, 135]`, `[320, 170]` or `[320, 240]` on TFT displays |
 | `background` | no | Color, black by default |
 | `items` | yes | 1 to 32 items, drawn in order |
 
@@ -211,9 +235,11 @@ The device keeps the averages of each minute of the last 24 hours of the CO₂ a
 - **`fill`**: `true` fills the chart down to the bottom. If not, it is a line of 2 pixels.
 - **`color`**: with `auto`, each part has the color of its value: green, orange or red.
 
-The newest value is on the right. Each column of pixels has the highest value of its minutes, so the short peaks are always seen, and the time without readings is left empty. The dotted lines are the orange and red thresholds. The bottom is 400 ppm or 0 µg/m³, and the top changes with the highest value: 1200, 1600, 2000, 3000, 5000 or 10000 ppm, and 25, 50, 100, 250, 500 or 1000 µg/m³.
+The newest value is on the right. Each column of pixels has the highest value of its minutes, so the short peaks are always seen, and the time without readings is left empty. The dotted lines are the orange and red thresholds. On [e-ink displays](#e-ink-displays) the chart has one color, and it is drawn again every 5 minutes at most if nothing else changes. The bottom is 400 ppm or 0 µg/m³, and the top changes with the highest value: 1200, 1600, 2000, 3000, 5000 or 10000 ppm, and 25, 50, 100, 250, 500 or 1000 µg/m³.
 
 ### Fonts
+
+On TFT displays:
 
 | `font` | Characters | Height |
 |---|---|---|

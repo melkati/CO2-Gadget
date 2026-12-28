@@ -26,7 +26,7 @@ Define these in `platformio.ini` under `[features]` → `build_flags`. Comment o
 | `SUPPORT_PARTICLES_UART` | ON | Automatic detection of particle sensors on a serial port (Plantower, SDS011, IKEA Vindriktning). See [UART particle sensors](#uart-particle-sensors) |
 | `PARTICLES_RX_GPIO` | not set | RX pin for the UART particle sensor, if it is not the one of the UART sensors |
 | `SUPPORT_CIRCULAR_BUFFER` | ON | In-memory rolling data buffer for web charts |
-| `SUPPORT_SCREEN_FILES` | ON | [Screens in JSON files](screens.md) of the filesystem, the web page to install them and the 24-hour chart screen. Only used with `SUPPORT_TFT` |
+| `SUPPORT_SCREEN_FILES` | ON | [Screens in JSON files](screens.md) of the filesystem, the web page to install them and the 24-hour chart screen. Only used with TFT and e-ink displays |
 | `SUPPORT_TFT` | Board-specific | TFT color display (ST7789, ST7735) |
 | `SUPPORT_SCREENSHOT` | Board-specific | Web screenshot of the display, read back from its memory. Needs `SUPPORT_TFT`. Without it there is no `/screenshot` page nor endpoints |
 | `SUPPORT_OLED` | Board-specific | OLED display (SSH1106, SSD1306) |

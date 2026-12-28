@@ -887,7 +887,7 @@ String getCO2GadgetFeaturesAsJson() {
 #else
     doc["CircularBuffer"] = false;
 #endif
-#if defined(SUPPORT_SCREEN_FILES) && defined(SUPPORT_TFT)
+#if defined(SUPPORT_SCREEN_FILES) && defined(SUPPORT_SCREENS)
     doc["ScreenFiles"] = true;
 #else
     doc["ScreenFiles"] = false;
@@ -1349,7 +1349,7 @@ void serveGzippedFile(AsyncWebServerRequest *request, const char *spiffsPath, co
     }
 }
 
-#ifdef SUPPORT_TFT
+#ifdef SUPPORT_SCREENS
 void initScreenUpload();  // CO2_Gadget_ScreenUpload.h, included after the display
 #endif
 
@@ -1663,7 +1663,7 @@ void initWebServer() {
         });
 #endif  // SUPPORT_SCREENSHOT
 
-#ifdef SUPPORT_TFT
+#ifdef SUPPORT_SCREENS
     initScreenUpload();
 #endif
 
