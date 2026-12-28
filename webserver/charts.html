@@ -5,11 +5,24 @@
     <title>CO₂ Gadget — Charts</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script>(function(){var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("theme",t);})();</script>
-    <link rel="stylesheet" href="./style.css" />
+    <script>
+        // A busy device can cut a connection, and browsers do not ask again for a script or a style sheet
+        function reloadPage() {
+            const times = Number(sessionStorage.getItem("pageReloads"));
+            sessionStorage.setItem("pageReloads", times < 3 ? times + 1 : 0);
+            if (times < 3) setTimeout(() => location.reload(), 1500);
+            else setTimeout(() => document.body.prepend("The device is busy. Reload the page."), 1500);
+        }
+        let styleRetries = 0;
+        function reloadStyle(link) {
+            if (++styleRetries <= 3) setTimeout(() => link.href = `./style.css?${styleRetries}`, 1500);
+        }
+    </script>
+    <link rel="stylesheet" href="./style.css" onerror="reloadStyle(this)" />
     <script src="https://code.highcharts.com/highcharts.js"></script>
     <script src="https://code.highcharts.com/modules/exporting.js"></script>
     <script src="https://code.highcharts.com/modules/offline-exporting.js"></script>
-    <script defer src="./charts.js"></script>
+    <script defer src="./charts.js" onerror="reloadPage()"></script>
 </head>
 
 <body class="charts-page">
