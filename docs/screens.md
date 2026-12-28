@@ -85,7 +85,7 @@ As on [e-ink displays](#e-ink-displays), there is only one color, with `"display
 - **Status icons**: the three items of icons keep their size of the other displays, too big for most of the screens. The built-in ones do not have them.
 - **Carousel**: 10 seconds for each screen by default, and at least 1.
 
-A warning of your own: a filled `rect` with `source` and without `color` is only drawn while the value is high. A `text` on it with the color of the background is only seen then. The example [room-oled-128x64.json](screens/examples/room-oled-128x64.json) uses it to say "Open the window".
+A warning of your own: a filled `rect` with `source` and without `color` is only drawn while the value is high. A `text` on it with the color of the background is only seen then. The example [room-co2-oled-128x64.json](screens/examples/room-co2-oled-128x64.json) uses it to say "Open the window".
 
 An OLED display loses brightness where it is lit for a long time, and the image that is always there can remain marked. The carousel spreads this wear. **Time To Off**, in the menu, also helps: it leaves the display at its lowest brightness, not off. Avoid filled rectangles that are always on.
 

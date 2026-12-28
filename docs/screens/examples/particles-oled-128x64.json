@@ -2,15 +2,14 @@
   "format": 1,
   "id": "particles",
   "name": "Particles",
-  "description": "PM2.5, with temperature, CO2 and humidity",
+  "description": "PM2.5, with temperature, CO2 and humidity. Needs a particle sensor",
   "author": "CO2 Gadget",
   "license": "GPL-3.0-or-later",
   "display": "oled",
   "size": [128, 64],
   "items": [
-    { "type": "value", "x": 98, "y": 2, "source": "pm25", "font": "big", "align": "right" },
-    { "type": "text", "x": 128, "y": 2, "text": "PM2.5", "font": "mini", "align": "right" },
-    { "type": "text", "x": 128, "y": 38, "text": "ug/m3", "font": "mini", "align": "right" },
+    { "type": "value", "x": 64, "y": 0, "source": "pm25", "font": "big", "align": "center" },
+    { "type": "text", "x": 64, "y": 45, "text": "PM2.5 ug/m3", "font": "mini", "align": "center" },
     { "type": "value", "x": 0, "y": 55, "source": "temperature", "font": "mini", "units": true },
     { "type": "value", "x": 68, "y": 55, "source": "co2", "font": "mini", "align": "center", "units": true },
     { "type": "value", "x": 128, "y": 55, "source": "humidity", "font": "mini", "align": "right", "units": true }

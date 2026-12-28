@@ -246,14 +246,13 @@ const ScreenItem monoClimateItems[] = {
     {ITEM_VALUE, 2, 53, 0, 0, 0, MEASUREMENT_CO2, FONT_ROLE_SMALL, 0, 1, 0, 1, 0, 0},
     {ITEM_VALUE, 126, 53, 0, 0, 0, MEASUREMENT_HUMIDITY, FONT_ROLE_SMALL, 2, 1, 0, 1, 1, 0}};
 const ScreenItem monoParticlesItems[] = {
-    {ITEM_VALUE, 98, 2, 0, 0, 0, MEASUREMENT_PM25, FONT_ROLE_BIG, 2, 1, 0, 0, 0, 0},
-    {ITEM_TEXT, 128, 2, 1, 0, 0, MEASUREMENT_NONE, FONT_ROLE_MINI, 2, 1, 0, 0, 0, 0},
-    {ITEM_TEXT, 128, 38, 7, 0, 0, MEASUREMENT_NONE, FONT_ROLE_MINI, 2, 1, 0, 0, 0, 0},
+    {ITEM_VALUE, 64, 0, 0, 0, 0, MEASUREMENT_PM25, FONT_ROLE_BIG, 1, 1, 0, 0, 0, 0},
+    {ITEM_TEXT, 64, 45, 1, 0, 0, MEASUREMENT_NONE, FONT_ROLE_MINI, 1, 1, 0, 0, 0, 0},
     {ITEM_VALUE, 0, 55, 0, 0, 0, MEASUREMENT_TEMPERATURE, FONT_ROLE_MINI, 0, 1, 0, 1, 0, 0},
     {ITEM_VALUE, 68, 55, 0, 0, 0, MEASUREMENT_CO2, FONT_ROLE_MINI, 1, 1, 0, 1, 0, 0},
     {ITEM_VALUE, 128, 55, 0, 0, 0, MEASUREMENT_HUMIDITY, FONT_ROLE_MINI, 2, 1, 0, 1, 0, 0}};
 const ScreenItem monoSummaryItems[] = {{ITEM_SUMMARY, 0, 0, 0, 0, 0, MEASUREMENT_NONE, 0, 0, 1, 0, 0, 0, 0}};
-const char monoTexts[] = "\0PM2.5\0ug/m3";
+const char monoTexts[] = "\0PM2.5 ug/m3";
 #define MONO_SCREEN(items) {items, sizeof(items) / sizeof(items[0]), 0, monoTexts}
 const ScreenTemplate monoClimateScreen = MONO_SCREEN(monoClimateItems);
 const ScreenTemplate monoParticlesScreen = MONO_SCREEN(monoParticlesItems);
