@@ -306,6 +306,7 @@ uint16_t timeToWaitForImprov = 0;  // Time in seconds to wait for improv serial
 // Variables for deep sleep
 bool interactiveMode = false;
 bool deepSleepEnabled = false;
+volatile bool pendingDeepSleep = false;  // Set by the web server, whose handlers run in another task
 uint64_t startTimerToDeepSleep = 0;
 uint64_t lastTimeDeepSleep = 0;
 
@@ -1541,6 +1542,7 @@ void loop() {  // Old loop function. Not used anymore. Just for reference
     sensorDataLoop();
     outputsLoop();
     processPendingCommands();
+    if (pendingDeepSleep) toDeepSleep();
     readingsLoop();
     OTALoop();
     adjustBrightnessLoop();

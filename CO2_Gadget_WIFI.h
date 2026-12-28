@@ -1838,7 +1838,8 @@ void initWebServer() {
     server.on("/goLowPower", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (request != nullptr) {
             request->send(200, "text/plain", "Going to low power mode");
-            toDeepSleep();
+            // The reply is sent after this handler returns, so sleep when the connection closes
+            request->onDisconnect([]() { pendingDeepSleep = true; });
         } else {
             Serial.println("---> [WiFi] Error: request is null");
         }
