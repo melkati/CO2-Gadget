@@ -441,6 +441,28 @@ h4 { font-size: 0.95rem; }
   fill: currentColor;
 }
 
+.pref-screens { border-color: var(--border-strong); background: var(--surface); }
+.pref-screens .pref-maintenance-btn, .pref-screens .pref-maintenance-btn:hover { background: var(--accent); }
+
+/* Screens in JSON files (screens.html) */
+.screen-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.screen-row:last-child { border-bottom: none; }
+.screen-row > div { flex: 1; min-width: 130px; }
+.screen-row button { margin: 0; padding: 8px 10px; font-size: 0.85rem; }
+.screen-row button:disabled { opacity: 0.35; }
+.screen-row label { display: inline-flex; align-items: center; gap: 4px; margin: 0; white-space: nowrap; }
+.screen-row input[type="number"] { width: 4.5em; margin: 0; padding: 7px 8px; }
+.screen-row span { display: block; font-size: 0.85rem; color: var(--text-2); overflow-wrap: anywhere; }
+.screen-note { font-size: 0.85rem; color: var(--text-2); }
+.screen-note a { color: var(--accent); }
+.ota-note { padding: 0 20px; }
+#dropZone { padding: 16px; text-align: center; border: 2px dashed var(--border-strong); border-radius: var(--r-md); }
+#dropZone.over { border-color: var(--accent); background: var(--accent-light); }
+@media (max-width: 600px) { .screen-row > div { flex-basis: calc(100% - 100px); } }
+#screenMessage { position: sticky; bottom: 0; padding: 10px; background: var(--surface); border-radius: 8px; overflow-wrap: anywhere; }
+#screenMessage:empty { display: none; }
+#screenMessage.failed { color: var(--bad); }
+
 /* Responsive nav */
 @media (max-width: 600px) {
   .navbar a span { display: none; }

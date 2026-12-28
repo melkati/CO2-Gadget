@@ -101,6 +101,7 @@ var previousData = {
  * @property {boolean} SUPPORT_OTA - Whether OTA updates are supported.
  * @property {boolean} SUPPORT_LOW_POWER - Whether low power mode is supported.
  * @property {boolean} SUPPORT_CIRCULAR_BUFFER - Whether circular buffer (charts) is supported.
+ * @property {boolean} SUPPORT_SCREEN_FILES - Whether screens can be installed from JSON files.
  */
 var features = {
     SUPPORT_BLE: false,
@@ -112,14 +113,50 @@ var features = {
     SUPPORT_MQTT_DISCOVERY: false,
     SUPPORT_OTA: false,
     SUPPORT_LOW_POWER: false,
-    SUPPORT_CIRCULAR_BUFFER: false
+    SUPPORT_CIRCULAR_BUFFER: false,
+    SUPPORT_SCREEN_FILES: false
 };
 var featuresLoaded = false;
+
+// Every response takes RAM of the ESP32 until it is sent, and a page asks for several things when it loads
+const MAX_PARALLEL_REQUESTS = 2;
+let requestsInFlight = 0;
+const requestsWaiting = [];
+
+function waitForTurn() {
+    if (requestsInFlight < MAX_PARALLEL_REQUESTS) {
+        requestsInFlight++;
+        return Promise.resolve();
+    }
+    return new Promise(resolve => requestsWaiting.push(resolve));
+}
+
+function endTurn() {
+    const next = requestsWaiting.shift();
+    if (next) next();  // it takes this turn
+    else requestsInFlight--;
+}
+
+const sharedRequests = {};
+
+/**
+ * Several scripts of a page ask for the same data when it loads: while a request is in progress, they share it.
+ * @param {string} name - Identifies the data.
+ * @param {function(): Promise} request - Function that starts the request.
+ * @returns {Promise} The result of the request in progress.
+ */
+function shareRequest(name, request) {
+    if (!sharedRequests[name]) {
+        sharedRequests[name] = request().finally(() => delete sharedRequests[name]);
+    }
+    return sharedRequests[name];
+}
 
 /**
  * Wrapper around fetch() that automatically aborts after timeoutMs milliseconds.
  * Prevents hung requests from blocking the retry logic when the ESP32 is busy
  * (e.g. during an EINK refresh or CO2 measurement cycle).
+ * Only MAX_PARALLEL_REQUESTS run at the same time: the time spent waiting for a turn does not count.
  * @param {string} url - The URL to fetch.
  * @param {RequestInit} [options] - Standard fetch options.
  * @param {number} [timeoutMs=6000] - Abort timeout in milliseconds.
@@ -128,12 +165,14 @@ var featuresLoaded = false;
 function fetchWithTimeout(url, options, timeoutMs, busyRetries) {
     if (timeoutMs === undefined) timeoutMs = 6000;
     if (busyRetries === undefined) busyRetries = 3;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-    const fetchOptions = Object.assign({}, options || {}, { signal: controller.signal });
-    return fetch(url, fetchOptions)
+    return waitForTurn()
+        .then(function() {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+            const fetchOptions = Object.assign({}, options || {}, { signal: controller.signal });
+            return fetch(url, fetchOptions).finally(function() { clearTimeout(timeoutId); endTurn(); });
+        })
         .then(function(response) {
-            clearTimeout(timeoutId);
             // 503 = the ESP32 is busy (too many requests in flight or low heap): retry shortly
             if (response.status === 503 && busyRetries > 0) {
                 const delay = 500 + Math.random() * 1000;  // jitter so parallel requests spread out
@@ -141,8 +180,7 @@ function fetchWithTimeout(url, options, timeoutMs, busyRetries) {
                     .then(() => fetchWithTimeout(url, options, timeoutMs, busyRetries - 1));
             }
             return response;
-        })
-        .catch(function(error) { clearTimeout(timeoutId); throw error; });
+        });
 }
 
 let popupTimer;
@@ -384,6 +422,7 @@ function handleFeaturesData(data) {
     features.SUPPORT_OTA = data.OTA !== undefined ? data.OTA : false;
     features.SUPPORT_LOW_POWER = data.LowPower !== undefined ? data.LowPower : false;
     features.SUPPORT_CIRCULAR_BUFFER = data.CircularBuffer !== undefined ? data.CircularBuffer : false;
+    features.SUPPORT_SCREEN_FILES = data.ScreenFiles !== undefined ? data.ScreenFiles : false;
     featuresLoaded = true;
 
     if (captivePortalDebug) console.log('Mapped Features:', features);
@@ -393,8 +432,11 @@ function handleFeaturesData(data) {
  * Fetches features as JSON from the server and processes the data.
  * @returns {Promise<void>}
  */
-function getFeaturesAsJson(retries) {
-    if (retries === undefined) retries = 3;
+function getFeaturesAsJson() {
+    return shareRequest('features', () => requestFeatures(3));
+}
+
+function requestFeatures(retries) {
     return fetchWithTimeout('/getFeaturesAsJson', {}, 8000)
         .then(response => {
             if (!response.ok) {
@@ -412,7 +454,7 @@ function getFeaturesAsJson(retries) {
                 const delay = 1000 * Math.pow(2, 3 - retries); // 1 s, 2 s, 4 s
                 console.warn(`CO2 Gadget features fetch failed, retrying in ${delay}ms... (${retries} left)`, error);
                 return new Promise(resolve => setTimeout(resolve, delay))
-                    .then(() => getFeaturesAsJson(retries - 1));
+                    .then(() => requestFeatures(retries - 1));
             }
             console.error("Error fetching CO2 Gadget features, leaving WebUI settings visible:", error);
         });
@@ -484,11 +526,11 @@ function getVersionStr() {
  * @returns {Promise<Object>} A promise that resolves to the settings JSON object.
  */
 function readPreferencesFromServer() {
-    return fetchWithTimeout('/getActualSettingsAsJson', {}, 8000)
+    return shareRequest('settings', () => fetchWithTimeout('/getActualSettingsAsJson', {}, 8000)
         .then(response => {
             if (!response.ok) throw new Error('Network response was not ok.');
             return response.json();
-        })
+        }))
         .catch(error => {
             console.error('Error fetching preferences:', error);
             throw error;
@@ -576,9 +618,12 @@ function initNavBar() {
             console.error('Element with ID "chartsLink" not found.')
         }
     }
+
+    document.querySelectorAll(".needs-screens").forEach(element => element.classList.toggle("hidden", !features.SUPPORT_SCREEN_FILES));
 }
 
 document.addEventListener("DOMContentLoaded", function () {
+    sessionStorage.removeItem("pageReloads");  // all the scripts are here: see reloadPage() in the HTML files
     getFeaturesAsJson().then(initNavBar);
 
     // Add device hostName to the existing page title as document.title + (HostName)

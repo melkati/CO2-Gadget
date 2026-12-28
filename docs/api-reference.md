@@ -42,8 +42,8 @@ out `co2`; the other endpoints keep sending `0`.
 | `/pingServer` | Plain text: `Server is running` |
 
 ### Concurrency & Heap Protection
-- Concurrent requests are capped at `WEB_MAX_REQUESTS_IN_FLIGHT` (default `3`), and static `.gz` assets are serialized one at a time.
-- When free heap drops below `WEB_MIN_FREE_HEAP`, the server responds with `503 Busy` and `Retry-After: 1` (retried automatically by the web UI).
+- Concurrent requests are capped at `WEB_MAX_REQUESTS_IN_FLIGHT` (default `3`), and static `.gz` assets are serialized one at a time, waiting until there is enough free heap.
+- When free heap is below `WEB_MIN_FREE_HEAP` (default `16000` bytes), or below `WEB_MIN_FREE_HEAP_SHARED` (default `26000`) while another response is being sent, the server responds with `503 Busy` and `Retry-After: 1` (retried automatically by the web UI).
 
 ### `/status` example response:
 ```json
@@ -131,9 +131,11 @@ On TFT displays, `dispMain`, `dispLeft`, `dispCenter` and `dispRight` choose the
 
 The home page follows them. `/getLiveData` gives the result in `shown`, with the automatic values already decided and without those that have no sensor: the main value first, then the left, center and right ones, for example `["temp", "co2", "hum"]`. The names are those of the values in the same response (`co2`, `temp`, `hum`, `pm25`). `shown` is left out when the four settings are automatic and `showTemp` and `showHumidity` are on, and on boards without a TFT display: the home page then uses its default layout.
 
-Also on TFT displays, `dispScreen` is the screen that stays on the display: `0` main, `1` climate, `2` particles, `3` summary. `scrClimate`, `scrParticles` and `scrSummary` say if the buttons can show each of the others: `0` yes, `1` disabled. `dispReturn` is the time in seconds to go back to the normal screen (0 to 3600, `0` = never).
+Also on TFT displays, `dispScreen` is the screen that stays on the display: `main`, `climate`, `particles`, `summary`, or `1` to `8` for an installed one. `dispReturn` is the time in seconds to go back to it after using the buttons (0 to 3600, `0` = never).
 
-`dispCarousel` (`0` or `1`) turns on the carousel of the TFT display. `secMain`, `secClimate`, `secParticles` and `secSummary` are the seconds of each screen in it (0 to 3600, `0` = not in the carousel); a disabled screen is never in it. With `carouselCO2` (`0` or `1`), the display stays on the CO₂ while it is above the red threshold (`co2RedRange`).
+`scrList` has all the screens in their order, each one with its seconds in the carousel (0 to 3600, `0` = only with the buttons) or `off` to hide it, for example `main:10,1:20,climate:0,particles:off,summary:10`. The screens that are left out go at the end, with 10 seconds. The setting also has the places of the installed screens that are free.
+
+`dispCarousel` (`0` or `1`) turns on the carousel. With `carouselCO2` (`0` or `1`), the display stays on a screen with the CO₂ while it is above the red threshold (`co2RedRange`).
 
 BTHome sensor selection is accepted as a partial JSON object `{"bthomeSensors": {"co2": true, "pm25": false}}` — only changed keys are applied.
 
@@ -237,8 +239,6 @@ the broker, so "Send Data via MQTT on Wakeup" and "Connect to WiFi Every (Cycles
 | Endpoint | Description |
 |---|---|
 | `GET /circularBufferData` | History, one value per interval. Without parameters: CO₂. Optional: `measurement=pm25`, and `start` and `end` (indexes) for only a part of it |
-| `GET /getCircularBufferConfig` | Returns JSON: `sensorSampleInterval`, `movingAverageInterval` (seconds) and `longTermBufferCapacity` (values) |
-| `POST /updateCircularBufferConfig` | Changes those three values until the next restart. Form parameters, with the same names |
 
 Answer of `/circularBufferData`:
 
@@ -270,6 +270,54 @@ Answer of `/circularBufferData`:
 
 ---
 
+## Screens of the Display (TFT boards)
+
+The built-in screens are `main`, `climate`, `particles` and `summary`. On boards built with `SUPPORT_SCREEN_FILES`, up to 8 more can be installed, in the places `1` to `8`. The format of the files is in [Screens in JSON files](screens.md).
+
+| Endpoint | Description |
+|---|---|
+| `GET /api/screens` | JSON with the settings and the list of screens |
+| `GET /api/screens/file?screen=1` | An installed file, or 404 |
+| `POST /api/screens/upload?screen=new` | Checks the file, which is the body of the request, and installs it in the first free place. With a number, in that place, instead of the file that it has |
+| `POST /api/screens/delete?screen=1` | Deletes an installed file. If it was the normal screen, the main one takes its place |
+
+Without `SUPPORT_SCREEN_FILES` there is only the first one. The order and the settings are changed with [`/savePreferences`](#save-multiple-preferences-post).
+
+`/api/screens` gives `display`, `size` (width and height), `lowPower` (`true`: the installed screens are not used), `maxInstalled` (`0` without `SUPPORT_SCREEN_FILES`), `maxSize` (bytes of a file), `available` (free bytes for files), `normal` (the normal screen), `returnTime` (seconds), `carousel`, `stayOnCO2` and `screens`, in their order. Each screen has:
+
+| Property | Meaning |
+|---|---|
+| `screen` | `main`, `climate`, `particles`, `summary` or the number of its place |
+| `builtIn` | `false` for an installed one |
+| `name` | The one of the file, or the one of the built-in screen |
+| `shown` | `false` if the user hides it |
+| `seconds` | In the carousel (`0` = only with the buttons) |
+| `available` | `false` if the device cannot show it now: a built-in one without its sensor, or an installed one that is not valid or in low power mode |
+| `bytes`, `id`, `author`, `license` | Only for an installed one, from its file |
+
+```bash
+curl -H "Content-Type: application/json" --data-binary @my-screen.json "http://<device-ip>/api/screens/upload?screen=new"
+```
+
+The answer is `{"ok":true}`, with the place in `screen` after an upload, or for example `{"ok":false,"error":"color","item":3}`: the property with the wrong value and the number of its item, if it is in one. The other errors are:
+
+| Code | `error` | Meaning |
+|---|---|---|
+| 400 | `JSON` | The file is not valid JSON |
+| 400 | `file size` | There is no body, or it was sent as a form |
+| 400 | `screen` | Not one of the places of the installed screens |
+| 403 | `origin` | The request comes from a page of another site |
+| 409 | `full` | All the places are used |
+| 413 | `file size` | More than `maxSize` bytes. Nothing is stored |
+| 503 | `memory`, `busy` | Not enough free memory, or another upload is in progress. Try again |
+| 507 | `space`, `write` | Not enough free space, or what was stored is not what was sent |
+
+A file is stored with another name, read back and checked before it replaces the old one, so an error or a power cut leaves the old file or the new one, never part of one.
+
+**Other sites:** the web interface has no password. Uploads and deletions are rejected when the `Origin` header, which browsers add, is not the address of the device. Requests without it, such as those of `curl`, are accepted. Behind a proxy, keep the original `Host` header.
+
+---
+
 ## Operational Commands (GET)
 
 | Endpoint | Description |
@@ -291,6 +339,7 @@ These are HTML pages served from SPIFFS (gzipped, with iOS fallback):
 | `/calibration.html` | Live CO₂ readings and FRC calibration form |
 | `/charts.html` | Historical data with interactive Highcharts graphs and CSV/JSON/PNG/SVG export |
 | `/low_power.html` | Deep sleep threshold configuration (4-tab interface) |
+| `/screens.html` | Install, download and delete [screens in JSON files](screens.md) (linked from Preferences). Only on TFT boards built with `SUPPORT_SCREEN_FILES` |
 | `/ota.html` | OTA firmware upload (linked from Preferences → Maintenance). `/update` and `/ota/*` answer `403` while OTA is off (device menu: WIFI Config → OTA Enable) |
 
 All pages support dark/light mode (auto-detected + manual toggle, persisted in `localStorage`).
@@ -307,7 +356,8 @@ All pages support dark/light mode (auto-detected + manual toggle, persisted in `
 | `/calibration.js` | `application/javascript` | CO₂ calibration page |
 | `/charts.js` | `application/javascript` | Historical charts with Highcharts |
 | `/low_power.js` | `application/javascript` | Deep sleep threshold config |
-| `/ota.js` | `application/javascript` | OTA firmware upload |
+| `/ota.js` | `application/javascript` | OTA firmware upload, and the shared code of `/screens.html` |
+| `/screens.js` | `application/javascript` | Screens page. It has no copy of the shared code, to save space |
 | `/style.css` | `text/css` | Apple-inspired design system |
 | `/favicon.ico` | `image/png` | Browser tab icon |
 

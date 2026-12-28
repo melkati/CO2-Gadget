@@ -38,21 +38,62 @@ bool setDisplayValue(uint8_t index, int value) {
     return true;
 }
 
-// The screen that stays on the display, and what the other ones are used for
-const char *const displayScreenKeys[DISPLAY_SCREENS] = {"dispScreen", "scrClimate", "scrParticles", "scrSummary"};
-
-const char *const carouselSecondsKeys[DISPLAY_SCREENS] = {"secMain", "secClimate", "secParticles", "secSummary"};
-
-uint8_t *getScreenSetting(uint8_t index) {
-    return (index == 0) ? &displayNormalScreen : &displayScreenUse[index];
+// Name of a screen in the preferences and in the web API. The installed ones are "1", "2"...
+String getScreenKey(uint8_t screen) {
+    static const char *const names[BUILT_IN_SCREENS] = {"main", "climate", "particles", "summary"};
+    return (screen < BUILT_IN_SCREENS) ? String(names[screen]) : String(screen - BUILT_IN_SCREENS + 1);
 }
 
-// Returns true if it changed. Values out of range are taken as the default one, 0
-bool setScreenSetting(uint8_t index, int value) {
-    if ((value < 0) || (value > ((index == 0) ? DISPLAY_SCREENS - 1 : SCREEN_DISABLED))) value = 0;
-    uint8_t *setting = getScreenSetting(index);
-    if (*setting == value) return false;
-    *setting = value;
+uint8_t findScreen(const String &key) {
+    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) {
+        if (key == getScreenKey(i)) return i;
+    }
+    return SCREEN_NONE;
+}
+
+// The order and use of the screens, for example "main:10,1:20,climate:0,summary:off"
+String getScreenList() {
+    String text;
+    for (const ScreenUse &use : screenList) {
+        if (text.length()) text += ',';
+        text += getScreenKey(use.id) + ':' + ((use.seconds == SCREEN_HIDDEN) ? String("off") : String(use.seconds));
+    }
+    return text;
+}
+
+// Returns true if it changed. The screens that are not in the text go at the end, with 10 seconds
+bool setScreenList(const String &text) {
+    ScreenUse list[DISPLAY_SCREENS];
+    uint8_t count = 0;
+    uint16_t used = 0;  // One bit for each screen
+    int start = 0;
+    while (start < (int)text.length()) {
+        int end = text.indexOf(',', start);
+        if (end < 0) end = text.length();
+        const int colon = text.indexOf(':', start);
+        if ((colon > start) && (colon < end)) {
+            const uint8_t screen = findScreen(text.substring(start, colon));
+            const String seconds = text.substring(colon + 1, end);
+            if ((screen != SCREEN_NONE) && !(used & (1 << screen))) {
+                used |= 1 << screen;
+                list[count++] = {screen, (seconds == "off") ? (uint16_t)SCREEN_HIDDEN : (uint16_t)constrain(seconds.toInt(), 0L, 3600L)};
+            }
+        }
+        start = end + 1;
+    }
+    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) {
+        if (!(used & (1 << i))) list[count++] = {i, 10};
+    }
+    if (memcmp(list, screenList, sizeof(list)) == 0) return false;
+    memcpy(screenList, list, sizeof(list));
+    return true;
+}
+
+// Returns true if it changed. An unknown screen is taken as the main one
+bool setNormalScreen(uint8_t screen) {
+    if (screen >= DISPLAY_SCREENS) screen = SCREEN_MAIN;
+    if (displayNormalScreen == screen) return false;
+    displayNormalScreen = screen;
     return true;
 }
 #endif
@@ -511,11 +552,11 @@ void initPreferences() {
     displayShowStatusIcons = preferences.getBool("showStatusIcons", true);
 #ifdef SUPPORT_TFT
     for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) setDisplayValue(i, preferences.getUChar(displayValueKeys[i], MEASUREMENT_AUTO));
-    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) setScreenSetting(i, preferences.getUChar(displayScreenKeys[i], 0));
+    setNormalScreen(preferences.getUChar("dispScreen", SCREEN_MAIN));
+    setScreenList(preferences.getString("scrList", ""));
     displayReturnTime = preferences.getUShort("dispReturn", 30);
     displayCarousel = preferences.getBool("dispCarousel", false);
     carouselStayOnCO2 = preferences.getBool("carouselCO2", true);
-    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) carouselSeconds[i] = preferences.getUShort(carouselSecondsKeys[i], 10);
 #endif
     wakeDisplayOnCO2Alert = preferences.getBool("wakeOnCO2Alert", true);
 
@@ -732,11 +773,11 @@ bool putPreferences() {
     preferences.putBool("showStatusIcons", displayShowStatusIcons);
 #ifdef SUPPORT_TFT
     for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) preferences.putUChar(displayValueKeys[i], *getDisplayValue(i));
-    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) preferences.putUChar(displayScreenKeys[i], *getScreenSetting(i));
+    preferences.putUChar("dispScreen", displayNormalScreen);
+    preferences.putString("scrList", getScreenList());
     preferences.putUShort("dispReturn", displayReturnTime);
     preferences.putBool("dispCarousel", displayCarousel);
     preferences.putBool("carouselCO2", carouselStayOnCO2);
-    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) preferences.putUShort(carouselSecondsKeys[i], carouselSeconds[i]);
 #endif
     preferences.putBool("wakeOnCO2Alert", wakeDisplayOnCO2Alert);
 
@@ -895,11 +936,11 @@ String getActualSettingsAsJson(bool includePasswords = false) {
     doc["showStatusIcons"] = displayShowStatusIcons;
 #ifdef SUPPORT_TFT
     for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) doc[displayValueKeys[i]] = *getDisplayValue(i);
-    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) doc[displayScreenKeys[i]] = *getScreenSetting(i);
+    doc["dispScreen"] = getScreenKey(displayNormalScreen);
+    doc["scrList"] = getScreenList();
     doc["dispReturn"] = displayReturnTime;
     doc["dispCarousel"] = (int)displayCarousel;
     doc["carouselCO2"] = (int)carouselStayOnCO2;
-    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) doc[carouselSecondsKeys[i]] = carouselSeconds[i];
 #endif
     doc["wakeOnCO2Alert"] = wakeDisplayOnCO2Alert;
     doc["sampInterval"] = sampleInterval;
@@ -1258,11 +1299,10 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
         for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) {
             if (JsonDocument.containsKey(displayValueKeys[i]) && setDisplayValue(i, JsonDocument[displayValueKeys[i]].as<int>())) shouldRedrawDisplay = true;
         }
-        for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) {
-            if (JsonDocument.containsKey(displayScreenKeys[i]) && setScreenSetting(i, JsonDocument[displayScreenKeys[i]].as<int>())) {
-                requestedScreen = SCREEN_NONE;  // Show the new normal screen now
-                shouldRedrawDisplay = true;
-            }
+        if (JsonDocument.containsKey("scrList") && setScreenList(JsonDocument["scrList"].as<String>())) shouldRedrawDisplay = true;
+        if (JsonDocument.containsKey("dispScreen") && setNormalScreen(findScreen(JsonDocument["dispScreen"].as<String>()))) {
+            requestedScreen = SCREEN_NONE;  // Show the new normal screen now
+            shouldRedrawDisplay = true;
         }
         if (JsonDocument.containsKey("dispReturn")) displayReturnTime = constrain(JsonDocument["dispReturn"].as<int>(), 0, 3600);
         if (JsonDocument.containsKey("dispCarousel")) {
@@ -1271,9 +1311,6 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
             displayCarousel = newCarousel;
         }
         if (JsonDocument.containsKey("carouselCO2")) carouselStayOnCO2 = JsonDocument["carouselCO2"].as<int>() != 0;
-        for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) {
-            if (JsonDocument.containsKey(carouselSecondsKeys[i])) carouselSeconds[i] = constrain(JsonDocument[carouselSecondsKeys[i]].as<int>(), 0, 3600);
-        }
 #endif
 
         if (JsonDocument.containsKey("wakeOnCO2Alert")) {

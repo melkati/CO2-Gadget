@@ -27,6 +27,7 @@ CO2_Gadget_MQTT.h                     # MQTT client + Home Assistant Discovery
 CO2_Gadget_ESP-NOW.h                  # ESP-NOW communication
 CO2_Gadget_Measurements.h             # Which measurements the display and the home page show
 CO2_Gadget_TFT.h                      # TFT display driver (TFT_eSPI)
+CO2_Gadget_ScreenUpload.h             # Web API to install screens in JSON files
 CO2_Gadget_OLED.h                     # OLED display driver (U8g2)
 CO2_Gadget_EINK.h                     # E-Ink display driver (GxEPD2)
 CO2_Gadget_CircularBufferManager.h    # Rolling data buffer for web charts
@@ -127,7 +128,7 @@ Variables declared with `RTC_DATA_ATTR` are preserved across deep sleep:
 
 ## Network & Heap Resilience
 
-- **Web server**: `ESPAsyncWebServer` caps concurrent requests at `WEB_MAX_REQUESTS_IN_FLIGHT` (default `3`), serializes static `.gz` asset delivery one file at a time, and responds with `503 Busy` (`Retry-After: 1`) when free heap drops below `WEB_MIN_FREE_HEAP`.
+- **Web server**: `ESPAsyncWebServer` caps concurrent requests at `WEB_MAX_REQUESTS_IN_FLIGHT` (default `3`), serializes static `.gz` asset delivery one file at a time with up to `WEB_ASSET_MAX_UNCONFIRMED` bytes sent and not confirmed, and responds with `503 Busy` (`Retry-After: 1`) when free heap is below `WEB_MIN_FREE_HEAP`, or below `WEB_MIN_FREE_HEAP_SHARED` while another response is being sent. The web pages run two requests at the same time at most (`fetchWithTimeout()` in `common.js`).
 - **Access point selection**: when several access points share the SSID, a full channel scan joins the one with the best signal, on every connection and reconnection (3 to 7 s, depending on the board, instead of less than 1 s). A scan can miss the strongest one now and then. Wakes from deep sleep (battery) and devices with ESP-NOW active (channel shared by its peers) use the fast scan, which joins the first one found. There is no roaming while connected.
 - **WiFi watchdog**: pings the gateway every 30 s; reconnects WiFi after 3 consecutive failures and restarts the device after 2 failed reconnect attempts.
 - **Non-blocking MQTT**: DNS lookup and TCP connect run asynchronously without blocking `loop()`. Home Assistant Discovery publishes one entity per loop cycle to avoid overflowing the TCP send buffer, and system telemetry reports `maxAllocHeap` and `loopMaxMs`.
@@ -171,9 +172,9 @@ Three independent display drivers, selected at compile time via feature flags:
 
 On TFT displays, the values screen is a list of items (`ScreenItem`, in `CO2_Gadget_ScreenFile.h`: what to draw and where) that `drawScreen()` draws on the display or, with the `canvas` parameter, on a sprite of the size of the screen. To move something, change `mainScreenItems` in `CO2_Gadget_TFT.h`.
 
-There are four built-in screens (`DisplayScreen`): main, climate, particles and summary. The first three share the layout and only differ in their measurements (`getScreenMeasurements()`); the summary has its own (`summaryScreenItems`). `getCurrentScreen()` returns the normal screen (`displayNormalScreen`, in RTC memory because timer wakes do not load the preferences) or the one requested with the buttons (`requestedScreen`), until `displayReturnTime`. A screen whose sensor is missing is skipped; the particles one also in low power mode.
+There are four built-in screens (`DisplayScreen`): main, climate, particles and summary. The first three share the layout and only differ in their measurements (`getScreenMeasurements()`); the summary has its own (`summaryScreenItems`). `screenList` has all the screens, also the installed ones, in the order of the user and with their seconds in the carousel. `getCurrentScreen()` returns the normal screen (`displayNormalScreen`, in RTC memory because timer wakes do not load the preferences) or the one requested with the buttons (`requestedScreen`), until `displayReturnTime`. A built-in screen whose sensor is missing is skipped; the particles one also in low power mode.
 
-With `SUPPORT_SCREEN_FILES`, a JSON file in the filesystem can replace each built-in screen ([format](screens.md)). `loadScreenFile()` reads it when the screen changes and `parseScreenFile()` validates it and turns it into the same list of items, without pointers inside. Without a valid file, or in low power mode, the built-in screen is used.
+With `SUPPORT_SCREEN_FILES`, up to 8 more screens can be installed in JSON files ([format](screens.md)), `/screens/1.json` to `8.json`. They are the screens from `BUILT_IN_SCREENS` on. `findInstalledScreens()` checks them at the start and leaves in `installedScreens` the valid ones, and in `installedScreensWithCO2` those that can stay on the display while the CO₂ is high. `loadScreenFile()` reads it when the screen changes and `parseScreenFile()` validates it and turns it into the same list of items, without pointers inside. In low power mode they are not used. `CO2_Gadget_ScreenUpload.h` has the web API of the list of screens, which also installs the files: it runs in the task of the web server, and tells the display with `screenFilesChanged`.
 
 With the carousel on (`displayCarousel`), `getNormalScreen()` returns its current screen, and `updateCarousel()`, called from `displayShowValues()`, changes it when its time ends. Timer wakes draw the display only once, so there it changes on each draw. Its state is in RTC memory.
 

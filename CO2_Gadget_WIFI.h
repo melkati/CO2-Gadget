@@ -27,6 +27,11 @@ AsyncWebServer server(80);
 #ifndef WEB_MIN_FREE_HEAP
 #define WEB_MIN_FREE_HEAP 16000
 #endif
+// The same limit while another response is in flight. A request is admitted before its answer is built,
+// and with the settings (4 KB of JSON, copied several times) the free heap went well below the limit.
+#ifndef WEB_MIN_FREE_HEAP_SHARED
+#define WEB_MIN_FREE_HEAP_SHARED 26000
+#endif
 // Requests are admitted one at a time, but their memory is mostly used afterwards (lwIP copies up
 // to ~5.7 KB of each response into its send buffers), so a heap check alone lets a browser's six
 // parallel connections exhaust the heap. Cap the requests in flight as well; the web UI retries
@@ -43,16 +48,19 @@ unsigned long webLastRequestAdmitted = 0;
 // load, but an unchanged asset now costs a bodiless 304 instead of a SPIFFS file response.
 String webAssetsETag;
 
-// Each SPIFFS file response holds ~13 KB until it is sent (4 KB file buffer, 2.9 KB send buffer, 5.8 KB
-// of lwIP send buffer): three at once, as in a first visit to any page, exhausted the heap. Files are
-// sent one at a time; meanwhile other file requests are paused, not rejected, because browsers do not
-// retry a <script> or <link> answered with 503. All of this is only touched from the async_tcp task.
+// A SPIFFS file response is the biggest use of heap of the web server: a send buffer of 2.9 KB, the open
+// file and the data sent but not confirmed yet. Files are sent one at a time, and only with enough
+// free heap; meanwhile other file requests are paused, not rejected, because browsers do not retry a
+// <script> or <link> answered with 503. All of this is only touched from the async_tcp task.
 struct PendingWebAsset {
     AsyncWebServerRequestPtr request;  // expires if the client disconnects while waiting
     const char *spiffsPath;
     const char *contentType;
 };
 #define WEB_MAX_PENDING_ASSETS 12
+// Data of a file sent and not confirmed yet: two packets instead of the four that fit in the lwIP send
+// buffer. With two tabs loading, the minimum free heap was 2 KB higher, and the pages were not slower.
+#define WEB_ASSET_MAX_UNCONFIRMED (2 * CONFIG_LWIP_TCP_MSS)
 PendingWebAsset webAssetsPending[WEB_MAX_PENDING_ASSETS];
 uint8_t webAssetsPendingCount = 0;
 AsyncWebServerRequest *webAssetInFlight = nullptr;
@@ -879,6 +887,11 @@ String getCO2GadgetFeaturesAsJson() {
 #else
     doc["CircularBuffer"] = false;
 #endif
+#if defined(SUPPORT_SCREEN_FILES) && defined(SUPPORT_TFT)
+    doc["ScreenFiles"] = true;
+#else
+    doc["ScreenFiles"] = false;
+#endif
 
     String output;
     serializeJson(doc, output);
@@ -1209,7 +1222,39 @@ const char *PARAM_INPUT_3 = "SetVRef";
 
 void sendNextPendingWebAsset();
 
+// Do not wait forever for a transfer stuck on a dead connection
+bool isWebAssetInFlight() {
+    return webAssetInFlight && (millis() - webAssetStarted < 30000);
+}
+
+bool isWebServerBusy() {
+    return (webRequestsInFlight > 0) || isWebAssetInFlight();
+}
+
+bool hasHeapForWebResponse() {
+    return ESP.getFreeHeap() >= (isWebServerBusy() ? WEB_MIN_FREE_HEAP_SHARED : WEB_MIN_FREE_HEAP);
+}
+
+void rejectBusyWebRequest(AsyncWebServerRequest *request) {
+    webRequestsRejectedBusy++;
+    if (ESP.getFreeHeap() < WEB_MIN_FREE_HEAP / 2) {  // even building the 503 can fail, and a failed "new" aborts
+        request->abort();
+        return;
+    }
+    AsyncWebServerResponse *response = request->beginResponse(503, "text/plain", "Busy");
+    response->addHeader("Retry-After", "1");
+    request->send(response);
+}
+
 void sendGzippedFile(AsyncWebServerRequest *request, const char *spiffsPath, const char *contentType) {
+    File file = SPIFFS.open(spiffsPath, "r");
+    if (!file) {
+        request->send(404, "text/plain", "Not found");
+        return;
+    }
+    file.setBufferSize(512);  // 4 KB by default, of no use here: the response already reads in big blocks
+    const size_t fileSize = file.size();
+
     webAssetInFlight = request;
     webAssetStarted = millis();
     request->onDisconnect([request]() {
@@ -1218,22 +1263,41 @@ void sendGzippedFile(AsyncWebServerRequest *request, const char *spiffsPath, con
             sendNextPendingWebAsset();
         }
     });
-    AsyncWebServerResponse *response = request->beginResponse(SPIFFS, spiffsPath, contentType);
+    // Close the file with its last block. The next file of the queue starts in onDisconnect(), before the
+    // library deletes this response, so a file still open would add its memory to that of the next one.
+    AsyncWebServerResponse *response = request->beginResponse(
+        contentType, fileSize, [file, fileSize, request](uint8_t *buffer, size_t maxLen, size_t index) mutable -> size_t {
+            const size_t unconfirmed = CONFIG_LWIP_TCP_SND_BUF_DEFAULT - request->client()->space();
+            const size_t room = (unconfirmed < WEB_ASSET_MAX_UNCONFIRMED) ? WEB_ASSET_MAX_UNCONFIRMED - unconfirmed : 0;
+            if (maxLen > room) {
+                if (room < CONFIG_LWIP_TCP_MSS) return RESPONSE_TRY_AGAIN;  // called again when some data is confirmed
+                maxLen = room;
+            }
+            const size_t bytesRead = file.read(buffer, maxLen);
+            if (index + bytesRead >= fileSize) file.close();
+            return bytesRead;
+        });
     response->addHeader("Content-Encoding", "gzip");
     response->addHeader("Cache-Control", "no-cache");
     response->addHeader("ETag", webAssetsETag);
     request->send(response);
 }
 
+// Called each time a response ends
 void sendNextPendingWebAsset() {
-    while (webAssetsPendingCount > 0) {
+    while (webAssetsPendingCount > 0 && !isWebAssetInFlight()) {
+        const bool enoughHeap = hasHeapForWebResponse();
+        if (!enoughHeap && webRequestsInFlight > 0) return;  // the end of those requests calls this again
         PendingWebAsset next = webAssetsPending[0];
         webAssetsPendingCount--;
         for (uint8_t i = 0; i < webAssetsPendingCount; i++) webAssetsPending[i] = webAssetsPending[i + 1];
         webAssetsPending[webAssetsPendingCount].request.reset();
         if (auto request = next.request.lock()) {
-            sendGzippedFile(request.get(), next.spiffsPath, next.contentType);
-            return;
+            if (enoughHeap) {
+                sendGzippedFile(request.get(), next.spiffsPath, next.contentType);
+            } else {
+                rejectBusyWebRequest(request.get());
+            }
         }
     }
 }
@@ -1258,11 +1322,12 @@ void serveGzippedFile(AsyncWebServerRequest *request, const char *spiffsPath, co
         // Files have their own queue: give back the in-flight slot taken by the middleware
         request->onDisconnect(nullptr);
         if (webRequestsInFlight > 0) webRequestsInFlight--;
-        // Do not wait forever for a transfer stuck on a dead connection
-        if (webAssetInFlight && millis() - webAssetStarted < 30000 && webAssetsPendingCount < WEB_MAX_PENDING_ASSETS) {
+        if (!isWebAssetInFlight() && hasHeapForWebResponse()) {
+            sendGzippedFile(request, spiffsPath, contentType);
+        } else if (isWebServerBusy() && webAssetsPendingCount < WEB_MAX_PENDING_ASSETS) {
             webAssetsPending[webAssetsPendingCount++] = {request->pause(), spiffsPath, contentType};
         } else {
-            sendGzippedFile(request, spiffsPath, contentType);
+            rejectBusyWebRequest(request);
         }
     } else {
         // Client does not accept gzip (e.g. iOS CNA mini-browser) — serve fallback page
@@ -1284,6 +1349,10 @@ void serveGzippedFile(AsyncWebServerRequest *request, const char *spiffsPath, co
     }
 }
 
+#ifdef SUPPORT_TFT
+void initScreenUpload();  // CO2_Gadget_ScreenUpload.h, included after the display
+#endif
+
 void initWebServer() {
     if (!SPIFFS.begin()) {
         Serial.println("-->[WEBS][Error] Failed to mount SPIFFS");
@@ -1304,23 +1373,22 @@ void initWebServer() {
             // A request destroyed without its disconnect callback would leave the count high
             // forever; with no admission for 10 s nothing can be in flight, so start over.
             if (webRequestsInFlight > 0 && millis() - webLastRequestAdmitted > 10000) webRequestsInFlight = 0;
-            uint32_t freeHeap = ESP.getFreeHeap();
-            bool isFile = (url == "/") || (url.indexOf('.') >= 0);  // queued in serveGzippedFile() instead
-            if ((!isFile && webRequestsInFlight >= WEB_MAX_REQUESTS_IN_FLIGHT) || freeHeap < WEB_MIN_FREE_HEAP) {
-                webRequestsRejectedBusy++;
-                if (freeHeap < WEB_MIN_FREE_HEAP / 2) {  // even building the 503 can fail, and a failed "new" aborts
-                    request->abort();
-                    return;
-                }
-                AsyncWebServerResponse *response = request->beginResponse(503, "text/plain", "Busy");
-                response->addHeader("Retry-After", "1");
-                request->send(response);
+            // Headers that no handler reads: requests that wait keep them in memory
+            for (const char *name : {"User-Agent", "Accept", "Accept-Language", "Referer", "Cookie"}) request->removeHeader(name);
+
+            // Files wait for their turn and for free heap in serveGzippedFile() instead
+            const bool isFile = (url == "/") || (url.indexOf('.') >= 0 && !url.endsWith(".bmp"));
+            const bool rejected = isFile ? (ESP.getFreeHeap() < WEB_MIN_FREE_HEAP / 2)
+                                         : (webRequestsInFlight >= WEB_MAX_REQUESTS_IN_FLIGHT || !hasHeapForWebResponse());
+            if (rejected) {
+                rejectBusyWebRequest(request);
                 return;
             }
             webRequestsInFlight++;
             webLastRequestAdmitted = millis();
             request->onDisconnect([]() {
                 if (webRequestsInFlight > 0) webRequestsInFlight--;
+                sendNextPendingWebAsset();
             });
             next();
         });
@@ -1594,6 +1662,10 @@ void initWebServer() {
         request->send(SPIFFS, "/screenshot.bmp", "image/bmp", false);
         });
 #endif  // SUPPORT_SCREENSHOT
+
+#ifdef SUPPORT_TFT
+    initScreenUpload();
+#endif
 
     server.on("/readBatteryVoltage", HTTP_GET, [](AsyncWebServerRequest *request) {
         if (request != nullptr) {
@@ -1988,43 +2060,6 @@ void initWebServer() {
         if (end >= (int)buffer.size()) end = buffer.size() - 1;
 
         String response = getBufferData(start, end, buffer);
-        request->send(200, "application/json", response);
-    });
-
-    /**
-     * @endpoint GET /getCircularBufferConfig
-     * @description Returns the current buffer configuration.
-     * @response JSON - The current configuration including sample interval and buffer capacity.
-     */
-    server.on("/getCircularBufferConfig", HTTP_GET, [](AsyncWebServerRequest *request) {
-        String response = getBufferConfig();
-        request->send(200, "application/json", response);
-    });
-
-    /**
-     * @endpoint POST /updateCircularBufferConfig
-     * @description Updates the buffer configuration.
-     * @body sensorSampleInterval (optional) - The new sample interval in seconds.
-     * @body movingAverageInterval (optional) - The new moving average interval in seconds.
-     * @body longTermBufferCapacity (optional) - The new capacity of the long-term buffer.
-     * @response JSON - The updated buffer configuration.
-     */
-    server.on("/updateCircularBufferConfig", HTTP_POST, [](AsyncWebServerRequest *request) {
-        uint16_t newSensorSampleInterval = sensorSampleInterval;
-        uint16_t newMovingAverageInterval = movingAverageInterval;
-        uint16_t newLongTermBufferCapacity = longTermBufferCapacity;
-
-        if (request->hasParam("sensorSampleInterval", true)) {
-            newSensorSampleInterval = request->getParam("sensorSampleInterval", true)->value().toInt();
-        }
-        if (request->hasParam("movingAverageInterval", true)) {
-            newMovingAverageInterval = request->getParam("movingAverageInterval", true)->value().toInt();
-        }
-        if (request->hasParam("longTermBufferCapacity", true)) {
-            newLongTermBufferCapacity = request->getParam("longTermBufferCapacity", true)->value().toInt();
-        }
-
-        String response = updateBufferConfig(newSensorSampleInterval, newMovingAverageInterval, newLongTermBufferCapacity);
         request->send(200, "application/json", response);
     });
 

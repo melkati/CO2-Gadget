@@ -5,8 +5,21 @@
     <title>CO₂ Gadget — Preferences</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script>(function(){var t=localStorage.getItem("theme");if(t)document.documentElement.setAttribute("theme",t);})();</script>
-    <link rel="stylesheet" href="./style.css" />
-    <script defer src="./preferences.js"></script>
+    <script>
+        // A busy device can cut a connection, and browsers do not ask again for a script or a style sheet
+        function reloadPage() {
+            const times = Number(sessionStorage.getItem("pageReloads"));
+            sessionStorage.setItem("pageReloads", times < 3 ? times + 1 : 0);
+            if (times < 3) setTimeout(() => location.reload(), 1500);
+            else setTimeout(() => document.body.prepend("The device is busy. Reload the page."), 1500);
+        }
+        let styleRetries = 0;
+        function reloadStyle(link) {
+            if (++styleRetries <= 3) setTimeout(() => link.href = `./style.css?${styleRetries}`, 1500);
+        }
+    </script>
+    <link rel="stylesheet" href="./style.css" onerror="reloadStyle(this)" />
+    <script defer src="./preferences.js" onerror="reloadPage()"></script>
 </head>
 
 <body>
@@ -341,17 +354,6 @@
                 </div>
                 <div class="pref-section-body">
                     <div id="displayValues" class="hidden">
-                        <div class="form-group flex-align-center"><label for="dispScreen">Normal Screen:</label><select id="dispScreen" name="dispScreen"><option value="0">Main</option><option value="1">Climate</option><option value="2">Particles</option><option value="3">Summary</option></select></div>
-                        <div class="form-group flex-align-center"><label for="scrClimate">Climate Screen:</label><select id="scrClimate" name="scrClimate"><option value="0">Enabled</option><option value="1">Disabled</option></select></div>
-                        <div class="form-group flex-align-center"><label for="scrParticles">Particles Screen:</label><select id="scrParticles" name="scrParticles"><option value="0">Enabled</option><option value="1">Disabled</option></select></div>
-                        <div class="form-group flex-align-center"><label for="scrSummary">Summary Screen:</label><select id="scrSummary" name="scrSummary"><option value="0">Enabled</option><option value="1">Disabled</option></select></div>
-                        <div class="form-group flex-align-center"><label for="dispReturn">Back to Normal Screen (secs, 0 = never):</label><input type="number" id="dispReturn" name="dispReturn" value="" min="0" max="3600"></div>
-                        <div class="form-group flex-align-center"><label for="dispCarousel">Carousel:</label><select id="dispCarousel" name="dispCarousel"><option value="0">Off</option><option value="1">On</option></select></div>
-                        <div class="form-group flex-align-center"><label for="secMain">Main in Carousel (secs, 0 = no):</label><input type="number" id="secMain" name="secMain" value="" min="0" max="3600"></div>
-                        <div class="form-group flex-align-center"><label for="secClimate">Climate in Carousel (secs):</label><input type="number" id="secClimate" name="secClimate" value="" min="0" max="3600"></div>
-                        <div class="form-group flex-align-center"><label for="secParticles">Particles in Carousel (secs):</label><input type="number" id="secParticles" name="secParticles" value="" min="0" max="3600"></div>
-                        <div class="form-group flex-align-center"><label for="secSummary">Summary in Carousel (secs):</label><input type="number" id="secSummary" name="secSummary" value="" min="0" max="3600"></div>
-                        <div class="form-group flex-align-center"><label for="carouselCO2">Stay on CO₂ above Red:</label><select id="carouselCO2" name="carouselCO2"><option value="0">Off</option><option value="1">On</option></select></div>
                         <div class="form-group flex-align-center"><label for="dispMain">Main Value:</label><select id="dispMain" name="dispMain"><option value="0">Automatic</option><option value="1">CO₂</option><option value="2">Temperature</option><option value="3">Humidity</option><option value="4">PM2.5</option></select></div>
                         <div class="form-group flex-align-center"><label for="dispLeft">Left Value:</label><select id="dispLeft" name="dispLeft"><option value="0">Automatic</option><option value="1">CO₂</option><option value="2">Temperature</option><option value="3">Humidity</option><option value="4">PM2.5</option><option value="5">None</option></select></div>
                         <div class="form-group flex-align-center"><label for="dispCenter">Center Value:</label><select id="dispCenter" name="dispCenter"><option value="0">Automatic</option><option value="1">CO₂</option><option value="2">Temperature</option><option value="3">Humidity</option><option value="4">PM2.5</option><option value="5">None</option></select></div>
@@ -453,6 +455,15 @@
                 </div>
             </div>
         </form>
+
+        <!-- Screens of the display (shown only on TFT displays) -->
+        <div class="pref-maintenance pref-screens hidden" id="screensSection">
+            <div class="pref-maintenance-body">
+                <p class="pref-maintenance-title">Screens</p>
+                <p class="pref-maintenance-desc">Order, time and carousel of the screens of the display, and your own ones. Backup and Restore include them.</p>
+            </div>
+            <a href="screens.html" class="pref-maintenance-btn">Open Screens</a>
+        </div>
 
         <!-- Maintenance section (shown only when OTA is supported) -->
         <div class="pref-maintenance hidden" id="maintenanceSection">
