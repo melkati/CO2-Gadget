@@ -195,6 +195,7 @@ void sendScreenList(AsyncWebServerRequest *request) {
     doc["maxInstalled"] = USER_SCREENS;
 #ifdef SUPPORT_SCREEN_FILES
     const size_t used = SPIFFS.usedBytes() + SCREEN_UPLOAD_MIN_FREE;
+    doc["format"] = SCREEN_FILE_FORMAT;
     doc["maxSize"] = SCREEN_FILE_MAX_SIZE;
     doc["available"] = (SPIFFS.totalBytes() > used) ? SPIFFS.totalBytes() - used : 0;
 #endif

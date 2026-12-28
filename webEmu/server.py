@@ -1164,7 +1164,7 @@ def api_screens():
             info.update({key: data[key] for key in ("id", "name", "author", "license") if key in data})
         screens.append(info)
     return jsonify({
-        "display": "tft", "size": SCREEN_SIZE, "maxSize": SCREEN_MAX_SIZE, "maxInstalled": MAX_INSTALLED_SCREENS,
+        "display": "tft", "size": SCREEN_SIZE, "format": 1, "maxSize": SCREEN_MAX_SIZE, "maxInstalled": MAX_INSTALLED_SCREENS,
         "available": 150000 - sum(len(body) for body in screen_files.values()), "lowPower": _emu_low_power_enabled(),
         "normal": screen_settings["dispScreen"], "returnTime": screen_settings["dispReturn"],
         "carousel": bool(screen_settings["dispCarousel"]), "stayOnCO2": bool(screen_settings["carouselCO2"]),

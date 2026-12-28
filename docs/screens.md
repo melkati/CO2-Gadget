@@ -6,6 +6,20 @@ On TFT displays, a screen can be defined in a JSON file, without building the fi
 
 Open **Preferences → Open Screens** in the web page of the device, drop the file there and press **Install**. The device checks it first, and if something is wrong it says what and in which item, and stores nothing. The screen is added to the list with its own `name`, after the others. There can be up to 8 installed screens, besides the five built-in ones. A file with the `id` of an installed screen is proposed as its new version.
 
+### From the gallery
+
+The [screen gallery](https://co2gadget-screens.emariete.com/) has screens ready to use. Open it with the link in the same page: it shows the ones for your display. Press its **Install** button and write the address of the device, only the first time. The page of the device opens with that screen chosen, and nothing is stored until you press **Install** there too.
+
+The browser gets the file, not the device, so it needs an Internet connection. Without it, download the file from the gallery and install it as any other.
+
+The button opens `http://<device>/screens.html#install=<id>`. The link only has the `id` of the screen: the files always come from the address in `GALLERY_URL`, in `webserver/screens.js`. The gallery does not send the address of the device anywhere.
+
+### With the editor
+
+The [screen editor](https://co2gadget-screens.emariete.com/editor.html) makes a screen in the browser, without writing the JSON: it starts empty, with a copy of a screen of the gallery or with your file. It shows the screen as the device draws it, also with long values or without a sensor, and makes the same checks as the device. Download the file and install it as explained [above](#using-a-file).
+
+### Order and settings
+
 The same page has the list of all the screens. There you choose:
 
 - **The order**, for the buttons and the carousel.
