@@ -986,7 +986,7 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
         }
         if (JsonDocument.containsKey("tempOffset") && (tempOffset != float(JsonDocument["tempOffset"]))) {
             Serial.println("-->[PREF] Temp Offset changed from " + String(tempOffset) + " to " + String(JsonDocument["tempOffset"].as<String>()));
-            tempOffset = float(JsonDocument["tempOffset"]);  // applyOffsetsToSensors() sends it to the sensor
+            tempOffset = float(JsonDocument["tempOffset"]);  // applyChangedSettingsToSensors() sends it to the sensor
         }
         if (JsonDocument.containsKey("tempOffsetLP")) {
             const String value = JsonDocument["tempOffsetLP"].as<String>();
