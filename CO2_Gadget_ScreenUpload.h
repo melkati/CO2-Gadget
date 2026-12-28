@@ -186,7 +186,7 @@ void addScreenFileInfo(JsonObject info, uint8_t screenId) {
 
 // The screens in their order, and the settings of the carousel
 void sendScreenList(AsyncWebServerRequest *request) {
-    static const char *const titles[BUILT_IN_SCREENS] = {"Main", "Climate", "Particles", "Summary"};
+    static const char *const titles[BUILT_IN_SCREENS] = {"Main", "Climate", "Particles", "Summary", "Chart"};
     JsonDocument doc;
     doc["display"] = "tft";
     doc["size"][0] = SCREEN_W;
@@ -208,6 +208,8 @@ void sendScreenList(AsyncWebServerRequest *request) {
         const bool isBuiltIn = use.id < BUILT_IN_SCREENS;
 #ifdef SUPPORT_SCREEN_FILES
         if (!isBuiltIn && !isScreenInstalled(use.id)) continue;
+#else
+        if (use.id == SCREEN_CHART) continue;
 #endif
         JsonObject info = screens.add<JsonObject>();
         info["screen"] = getScreenKey(use.id);
