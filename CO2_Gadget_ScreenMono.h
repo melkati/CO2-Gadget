@@ -28,6 +28,14 @@ bool isMeasurementHigh(uint8_t measurement) {
     return (measurement == MEASUREMENT_PM25) && (pm25 > PM25_RED);
 }
 
+// As isMeasurementHigh(), with the number of the item if it is a statistic
+bool isItemHigh(const ScreenItem &item) {
+    if ((item.type != ITEM_VALUE) || (item.stat == STAT_NONE)) return isMeasurementHigh(item.source);
+    const uint16_t value = (item.stat == STAT_PERIOD) ? HISTORY_GAP : getHistoryStat(item.source, item.stat, item.hours);
+    if (value == HISTORY_GAP) return false;
+    return (item.source == MEASUREMENT_CO2) ? (value >= co2RedRange) : (value > PM25_RED);
+}
+
 MonoColor getOppositeColor(MonoColor color) {
     return (color == MONO_BLACK) ? MONO_WHITE : MONO_BLACK;
 }
@@ -87,7 +95,7 @@ void drawMonoTextItem(const ScreenItem &item, const char *texts, MonoColor backg
     }
     int16_t x = item.x - width * item.align / 2;
     MonoColor color = item.autoColor ? getOppositeColor(background) : item.color ? MONO_WHITE : MONO_BLACK;
-    if (item.autoColor && !isInWarning && (item.source != MEASUREMENT_NONE) && isMeasurementHigh(item.source)) {
+    if (item.autoColor && !isInWarning && (item.source != MEASUREMENT_NONE) && isItemHigh(item)) {
         const int16_t margin = isBig ? MONO_BIG_MARGIN : 2;
         drawMonoRect(x - margin, item.y - margin, width + margin * 2, monoFontHeight[item.font] + margin * 2, margin, true, color);
         color = background;
@@ -129,6 +137,42 @@ void drawMonoSummary(int16_t top, MonoColor background) {
     }
 }
 
+uint32_t monoChartId = 0;  // History of the last chart drawn
+
+// The limits are dotted lines, also seen on the filled part
+void drawMonoChart(const ScreenItem &item, MonoColor color) {
+    const HistoryChart chart(item.source, item.hours, item.x2 - item.x + 1, item.y2 - item.y + 1);
+    uint16_t limits[2];
+    getHistoryLimits(item.source, limits[0], limits[1]);
+    uint16_t previous = 0;
+    for (uint16_t column = 0; column < chart.columns; column++) {
+        const int16_t x = item.x + column;
+        uint16_t first, end;
+        previous = chart.getRows(chart.getValue(column), previous, item.fill, first, end);
+        if (end > first) drawMonoLine(x, item.y2 + 1 - end, x, item.y2 - first, color);
+        if (column % 4 != 0) continue;
+        for (uint16_t limit : limits) {
+            if ((limit <= chart.bottom) || (limit >= chart.top)) continue;
+            const uint16_t row = chart.getHeight(limit) - 1;
+            const bool isCovered = (row >= first) && (row < end);
+            if (isCovered && !item.fill) continue;
+            drawMonoLine(x, item.y2 - row, x, item.y2 - row, isCovered ? getOppositeColor(color) : color);
+        }
+    }
+    monoChartId = getHistoryId();
+}
+
+// The chart moves although the measurements do not change
+bool isMonoChartOld(uint8_t screenId) {
+#ifdef SUPPORT_SCREEN_FILES
+    if ((screenFile == nullptr) || (screenId != screenFileOwner) || (monoChartId == getHistoryId())) return false;
+    for (uint8_t i = 0; i < screenFile->screen.itemCount; i++) {
+        if (screenFile->items[i].type == ITEM_CHART) return true;
+    }
+#endif
+    return false;
+}
+
 void drawMonoScreen(const ScreenTemplate &screen) {
     drawMonoRect(0, 0, SCREEN_W, SCREEN_H, 0, true, screen.background ? MONO_WHITE : MONO_BLACK);
     for (uint8_t i = 0; i < screen.itemCount; i++) {
@@ -157,6 +201,9 @@ void drawMonoScreen(const ScreenTemplate &screen) {
                 break;
             case ITEM_RECT:
                 drawMonoRect(item.x, item.y, item.x2 - item.x + 1, item.y2 - item.y + 1, item.radius, item.fill, color);
+                break;
+            case ITEM_CHART:
+                drawMonoChart(item, color);
                 break;
             case ITEM_SUMMARY:
                 drawMonoSummary(item.y, background);

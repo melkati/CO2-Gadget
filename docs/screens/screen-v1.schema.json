@@ -27,7 +27,7 @@
         "type": "object",
         "required": ["type", "x", "y"],
         "properties": {
-          "type": { "enum": ["value", "units", "text", "line", "rect", "icons", "battery", "batteryVoltage"] },
+          "type": { "enum": ["value", "units", "text", "line", "rect", "chart", "icons", "battery", "batteryVoltage"] },
           "x": { "type": "integer", "minimum": 0, "maximum": 320, "description": "Left end, center or right end of the text, as align says. Left side of the other items" },
           "y": { "type": "integer", "minimum": 0, "maximum": 239, "description": "Top, in all the fonts" },
           "source": {
@@ -37,13 +37,15 @@
           "font": { "enum": ["big", "small", "mini"], "default": "small" },
           "align": { "enum": ["left", "center", "right"], "default": "left" },
           "color": {
-            "description": "auto: on tft, the color of the thresholds of source; on eink and oled, the opposite of what is below. By default, auto, but white on tft for the items that are not value or units",
+            "description": "auto: on tft, the color of the thresholds of source; on eink and oled, the opposite of what is below. By default, auto, but white on tft for the items that are not value, units or chart",
             "anyOf": [{ "const": "auto" }, { "$ref": "#/definitions/fixedColor" }]
           },
           "text": { "type": "string", "pattern": "^[ -~°]{1,32}$" },
           "label": { "type": "string", "pattern": "^[ -~°]{0,32}$", "description": "Text before the value, in value" },
           "units": { "type": "boolean", "default": false, "description": "Units after the value, in value" },
           "icon": { "type": "boolean", "default": false, "description": "Icon before the value, in value. Only for temperature and humidity" },
+          "stat": { "enum": ["min", "max", "average", "period"], "description": "Instead of the current value, in value: a statistic of the last hours, or the hours that the chart covers now. Only for co2 and pm25" },
+          "hours": { "type": "integer", "minimum": 1, "maximum": 24, "default": 24, "description": "The longest period, in chart and in value with stat" },
           "x2": { "type": "integer", "minimum": 0, "maximum": 319 },
           "y2": { "type": "integer", "minimum": 0, "maximum": 239 },
           "width": { "type": "integer", "minimum": 1, "maximum": 320 },
@@ -52,10 +54,12 @@
           "fill": { "type": "boolean", "default": false }
         },
         "allOf": [
-          { "if": { "properties": { "type": { "enum": ["value", "units"] } } }, "then": { "required": ["source"] } },
+          { "if": { "properties": { "type": { "enum": ["value", "units", "chart"] } } }, "then": { "required": ["source"] } },
           { "if": { "properties": { "type": { "const": "text" } } }, "then": { "required": ["text"] } },
           { "if": { "properties": { "type": { "const": "line" } } }, "then": { "required": ["x2", "y2"] } },
-          { "if": { "properties": { "type": { "const": "rect" } } }, "then": { "required": ["width", "height"] } },
+          { "if": { "properties": { "type": { "enum": ["rect", "chart"] } } }, "then": { "required": ["width", "height"] } },
+          { "if": { "properties": { "type": { "const": "chart" } } }, "then": { "properties": { "source": { "enum": ["co2", "pm25"] } } } },
+          { "if": { "required": ["stat"], "properties": { "type": { "const": "value" } } }, "then": { "properties": { "source": { "enum": ["co2", "pm25"] } } } },
           {
             "if": { "required": ["icon"], "properties": { "type": { "const": "value" }, "icon": { "const": true } } },
             "then": { "properties": { "source": { "enum": ["temperature", "humidity"] } } }

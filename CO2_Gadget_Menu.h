@@ -1643,6 +1643,7 @@ TOGGLE(displayNormalScreen, displayNormalScreenMenu, "Screen: ", doNothing, noEv
   ,VALUE("Particles", SCREEN_PARTICLES, doNothing, enterEvent)
   ,VALUE("Summary", SCREEN_SUMMARY, doNothing, enterEvent)
 #ifdef SUPPORT_SCREEN_FILES
+  ,VALUE("Chart", SCREEN_CHART, doNothing, enterEvent)
   ,VALUE("Own 1", BUILT_IN_SCREENS, doNothing, enterEvent)
   ,VALUE("Own 2", BUILT_IN_SCREENS + 1, doNothing, enterEvent)
   ,VALUE("Own 3", BUILT_IN_SCREENS + 2, doNothing, enterEvent)

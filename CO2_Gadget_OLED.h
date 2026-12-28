@@ -273,7 +273,7 @@ void displayShowValues(bool forceRedraw = false) {
     if (forceRedraw) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);
     } else {
-        if (!passesThresholds(DISPLAY_SHOW)) return;
+        if (!passesThresholds(DISPLAY_SHOW) && !isMonoChartOld(screen)) return;
     }
     if (screen != SCREEN_MAIN) {
         u8g2.setFontMode(1);  // Without background, as the bitmaps

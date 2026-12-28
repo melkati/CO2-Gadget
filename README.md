@@ -46,7 +46,7 @@ This repository is primarily aimed at **developers and advanced users**. If you'
 
 ### 🖥️ Display Support
 - **TFT color displays** — ST7789 (135×240, 240×240, 320×170), ST7735
-- **Several screens** — main, climate, particles and summary, changed with a short press of the buttons (TFT and OLED) or automatically (carousel), in the order that you choose
+- **Several screens** — main, climate, particles, summary and a 24-hour chart, changed with a short press of the buttons (TFT and OLED) or automatically (carousel), in the order that you choose
 - **Your own screens** — add up to 8 more with JSON files, without changing the firmware. Install them from **Preferences → Open Screens**. For TFT displays, choose them in the [gallery](https://co2gadget-screens.emariete.com/), make them with the [editor](https://co2gadget-screens.emariete.com/editor.html). For any of them, write the file ([format and examples](docs/screens.md))
 - **OLED displays** — SSH1106, SSD1306 (128×64 I2C)
 - **E-Ink displays** — DEPG0213BN (2.13″), GDEM0213B74 (2.13″), GDEW0213M21 (2.13″), GDEM029T94 (2.9″), GDEH0154D67 (1.54″), GDEM029C90 (2.9″)
@@ -363,6 +363,7 @@ CO2-Gadget/
 ├── CO2_Gadget_MQTT.h           # MQTT client + Home Assistant Discovery
 ├── CO2_Gadget_ESP-NOW.h        # ESP-NOW communication
 ├── CO2_Gadget_TFT.h            # TFT display driver (TFT_eSPI)
+├── CO2_Gadget_History.h        # History of the measurements for the charts of the displays
 ├── CO2_Gadget_ScreenFile.h     # Reader of the screens in JSON files (all the displays)
 ├── CO2_Gadget_ScreenStore.h    # Loads the screens and keeps them in low power mode
 ├── CO2_Gadget_ScreenMono.h     # Draws the screens in one color (e-ink, OLED)

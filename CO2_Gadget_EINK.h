@@ -1046,7 +1046,8 @@ void displayShowValues(bool forceRedraw = false) {
     if (updateCarousel()) forceRedraw = true;
     const uint8_t screen = getMonoScreen();
     const bool isNewScreen = (screen != shownScreen);
-    if (forceRedraw || isNewScreen) {
+    const bool isOldChart = isMonoChartOld(screen) && (millis() - lastDisplayUpdate >= SCREEN_SECONDS * 1000UL);
+    if (forceRedraw || isNewScreen || isOldChart) {
         thresholdsManager.updatePreviousValues(DISPLAY_SHOW, co2, temp, hum);
     } else if (screen == SCREEN_MAIN) {  // Without the particles
         if (!thresholdsManager.evaluateThresholds(DISPLAY_SHOW, co2, temp, hum)) return;

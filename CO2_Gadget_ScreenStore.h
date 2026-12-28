@@ -28,9 +28,10 @@ String getItemText(const ScreenItem &item, const char *texts) {
     if (item.type == ITEM_UNITS) return getUnitsText(item.source);
     String text = texts + item.x2;
     if (item.type == ITEM_VALUE) {
-        const String value = getMeasurementText(item.source);
+        const uint16_t stat = (item.stat == STAT_NONE) ? HISTORY_GAP : getHistoryStat(item.source, item.stat, item.hours);
+        const String value = (item.stat == STAT_NONE) ? getMeasurementText(item.source) : (stat == HISTORY_GAP) ? String() : String(stat);
         text += value.length() ? value.c_str() : "--";
-        if (item.units) text += getUnitsText(item.source);
+        if (item.units) text += (item.stat == STAT_PERIOD) ? " h" : getUnitsText(item.source);
     }
     return text;
 }
@@ -174,6 +175,50 @@ ScreenFile *loadKeptScreen(uint8_t screenId) {
     return nullptr;
 }
 
+// The built-in screen with the chart. It uses the items of the files
+ScreenFile *makeChartScreen() {
+    static const char texts[] = "\0CO2 \0PM2.5 \0Min \0Max \0Avg ";
+    enum { TEXT_CO2 = 1, TEXT_PM25 = 6, TEXT_MIN = 13, TEXT_MAX = 18, TEXT_AVERAGE = 23 };
+    constexpr bool isTiny = (SCREEN_H < 100);
+    constexpr int16_t margin = isTiny ? 0 : 2;
+    constexpr int16_t textHeight = isTiny ? 11 : 19;
+    constexpr int16_t bottomY = SCREEN_H - margin - textHeight;
+    constexpr int16_t chartY = margin + textHeight + (isTiny ? 2 : 5);
+    ScreenFile *file = (ESP.getFreeHeap() > SCREEN_MIN_FREE_HEAP + sizeof(ScreenFile)) ? (ScreenFile *)calloc(1, sizeof(ScreenFile)) : nullptr;
+    if (file == nullptr) return nullptr;
+    const uint8_t source = isOnlyParticles() ? MEASUREMENT_PM25 : MEASUREMENT_CO2;
+    memcpy(file->texts, texts, sizeof(texts));
+    uint8_t count = 0;
+    const auto addValue = [&](int16_t x, int16_t y, uint8_t align, int16_t text, uint8_t stat) {
+        ScreenItem &item = file->items[count++];
+        item.type = ITEM_VALUE;
+        item.x = x;
+        item.y = y;
+        item.x2 = text;
+        item.stat = stat;
+        item.source = source;
+        item.align = align;
+        item.autoColor = true;
+        item.units = (stat == STAT_NONE) || (stat == STAT_PERIOD);
+        item.hours = HISTORY_MAX_HOURS;
+    };
+    addValue(margin, margin, 0, isOnlyParticles() ? TEXT_PM25 : TEXT_CO2, STAT_NONE);
+    addValue(SCREEN_W - margin, margin, 2, 0, STAT_PERIOD);
+    addValue(margin, bottomY, 0, TEXT_MIN, STAT_MIN);
+    if (SCREEN_W >= 290) addValue(SCREEN_W / 2, bottomY, 1, TEXT_AVERAGE, STAT_AVERAGE);
+    addValue(SCREEN_W - margin, bottomY, 2, TEXT_MAX, STAT_MAX);
+    ScreenItem &chart = file->items[count++];
+    chart.type = ITEM_CHART;
+    chart.y = chartY;
+    chart.x2 = SCREEN_W - 1;
+    chart.y2 = SCREEN_H - chartY;
+    chart.source = source;
+    chart.autoColor = chart.fill = true;
+    chart.hours = HISTORY_MAX_HOURS;
+    file->setTemplate(count, screenColors[SCREEN_BACKGROUND]);
+    return file;
+}
+
 // Reads the file of an installed screen. Only one is in memory at a time
 void loadScreenFile(uint8_t screenId) {
     if (!screenFilesChanged && (screenId == screenFileOwner) && ((screenFileRetryMillis == 0) || (millis() - screenFileRetryMillis < 10000))) return;
@@ -183,9 +228,9 @@ void loadScreenFile(uint8_t screenId) {
     free(screenFile);
     screenFile = nullptr;
     screenFileOwner = screenId;
-    if (screenId < BUILT_IN_SCREENS) return;
-    if (!useScreenFiles) {
-        screenFile = loadKeptScreen(screenId);
+    if ((screenId < BUILT_IN_SCREENS) && (screenId != SCREEN_CHART)) return;
+    if (!useScreenFiles || (screenId == SCREEN_CHART)) {
+        screenFile = (screenId == SCREEN_CHART) ? makeChartScreen() : loadKeptScreen(screenId);
         if (screenFile == nullptr) screenFileRetryMillis = millis() | 1;
         return;
     }
