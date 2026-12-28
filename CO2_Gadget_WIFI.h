@@ -1901,12 +1901,15 @@ void initWebServer() {
             // Serialize directly from the already-parsed JsonVariant (avoids intermediate copy and size limits) (Fixes #90)
             String response;
             serializeJson(json, response);
-            request->send(200, "application/json", response);
 #if defined(DEBUG_CAPTIVE_PORTAL) && !defined(WIFI_PRIVACY)
             Serial.print("-->[WEBS] Received /savePreferences command with content: ");
             Serial.println(response);
 #endif
-            handleSavePreferencesFromJSON(response);
+            if (handleSavePreferencesFromJSON(response)) {
+                request->send(200, "application/json", response);
+            } else {
+                request->send(500, "text/plain", "Error. Preferences not saved");
+            }
             timeCaptivePortalStarted = millis();
         } else {
             Serial.println("---> [WiFi] Error: request is null");

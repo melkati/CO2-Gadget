@@ -55,7 +55,16 @@ bool isScreenAvailable(uint8_t screen) {
     }
 }
 
+bool isInCarousel(uint8_t screen) {
+    return isScreenAvailable(screen) && (displayScreenUse[screen] != SCREEN_DISABLED) && (carouselSeconds[screen] > 0);
+}
+
+// The one that stays on the display or, with the carousel, the one of this moment
 uint8_t getNormalScreen() {
+    if (displayCarousel) {
+        if (carouselHeld) return (displayMainValue <= MEASUREMENT_CO2) ? SCREEN_MAIN : SCREEN_SUMMARY;  // The one with the CO2
+        if (isInCarousel(carouselScreen)) return carouselScreen;
+    }
     return isScreenAvailable(displayNormalScreen) ? displayNormalScreen : (uint8_t)SCREEN_MAIN;
 }
 
@@ -82,6 +91,30 @@ bool endRequestedScreen() {
     if ((requestedScreen == SCREEN_NONE) || (displayReturnTime == 0) || (millis() - requestedScreenMillis < displayReturnTime * 1000UL)) return false;
     requestedScreen = SCREEN_NONE;
     return true;
+}
+
+// Moves the carousel when it is time. Returns true if the display must change
+bool updateCarousel() {
+    if (!displayCarousel) {
+        carouselMillis = millis();
+        return false;
+    }
+    const uint8_t before = getCurrentScreen();
+    const bool wakeFromTimer = (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_TIMER);  // Draws only once: a screen on each wake
+    carouselHeld = carouselStayOnCO2 && (co2 > co2RedRange - (carouselHeld ? PIN_HYSTERESIS : 0));
+    if (carouselHeld || (requestedScreen != SCREEN_NONE) || ((actualDisplayBrightness == 0) && !wakeFromTimer)) {
+        carouselMillis = millis();  // Paused
+    } else if (wakeFromTimer || !isInCarousel(carouselScreen) || (millis() - carouselMillis >= carouselSeconds[carouselScreen] * 1000UL)) {
+        carouselMillis = millis();
+        for (uint8_t i = 1; i < DISPLAY_SCREENS; i++) {
+            const uint8_t screen = (carouselScreen + i) % DISPLAY_SCREENS;
+            if (isInCarousel(screen)) {
+                carouselScreen = screen;
+                break;
+            }
+        }
+    }
+    return getCurrentScreen() != before;
 }
 
 // Applies the "Auto" settings. With them, and without a particle sensor, the result is CO2 as main

@@ -128,13 +128,15 @@ Content-Type: application/json
 
 {"MeasurementInterval": 30, "CO2OrangeRange": 800, "CO2RedRange": 1200}
 ```
-Returns `200 OK` on success.
+Returns `200 OK` on success, `400` if the body is not valid JSON and `500` if the preferences are not saved: the storage cannot be opened, or `bthomeBindKey` is not a valid key.
 
 On TFT displays, `dispMain`, `dispLeft`, `dispCenter` and `dispRight` choose the values on the screen: `0` automatic, `1` CO₂, `2` temperature, `3` humidity, `4` PM2.5, `5` none (not for `dispMain`).
 
 The home page follows them. `/getLiveData` gives the result in `shown`, with the automatic values already decided and without those that have no sensor: the main value first, then the left, center and right ones, for example `["temp", "co2", "hum"]`. The names are those of the values in the same response (`co2`, `temp`, `hum`, `pm25`). `shown` is left out when the four settings are automatic and `showTemp` and `showHumidity` are on, and on boards without a TFT display: the home page then uses its default layout.
 
 Also on TFT displays, `dispScreen` is the screen that stays on the display: `0` main, `1` climate, `2` particles, `3` summary. `scrClimate`, `scrParticles` and `scrSummary` say if the buttons can show each of the others: `0` yes, `1` disabled. `dispReturn` is the time in seconds to go back to the normal screen (0 to 3600, `0` = never).
+
+`dispCarousel` (`0` or `1`) turns on the carousel of the TFT display. `secMain`, `secClimate`, `secParticles` and `secSummary` are the seconds of each screen in it (0 to 3600, `0` = not in the carousel); a disabled screen is never in it. With `carouselCO2` (`0` or `1`), the display stays on the CO₂ while it is above the red threshold (`co2RedRange`).
 
 BTHome sensor selection is accepted as a partial JSON object `{"bthomeSensors": {"co2": true, "pm25": false}}` — only changed keys are applied.
 
