@@ -41,6 +41,8 @@ bool setDisplayValue(uint8_t index, int value) {
 // The screen that stays on the display, and what the other ones are used for
 const char *const displayScreenKeys[DISPLAY_SCREENS] = {"dispScreen", "scrClimate", "scrParticles", "scrSummary"};
 
+const char *const carouselSecondsKeys[DISPLAY_SCREENS] = {"secMain", "secClimate", "secParticles", "secSummary"};
+
 uint8_t *getScreenSetting(uint8_t index) {
     return (index == 0) ? &displayNormalScreen : &displayScreenUse[index];
 }
@@ -511,6 +513,9 @@ void initPreferences() {
     for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) setDisplayValue(i, preferences.getUChar(displayValueKeys[i], MEASUREMENT_AUTO));
     for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) setScreenSetting(i, preferences.getUChar(displayScreenKeys[i], 0));
     displayReturnTime = preferences.getUShort("dispReturn", 30);
+    displayCarousel = preferences.getBool("dispCarousel", false);
+    carouselStayOnCO2 = preferences.getBool("carouselCO2", true);
+    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) carouselSeconds[i] = preferences.getUShort(carouselSecondsKeys[i], 10);
 #endif
     wakeDisplayOnCO2Alert = preferences.getBool("wakeOnCO2Alert", true);
 
@@ -719,6 +724,9 @@ bool putPreferences() {
     for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) preferences.putUChar(displayValueKeys[i], *getDisplayValue(i));
     for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) preferences.putUChar(displayScreenKeys[i], *getScreenSetting(i));
     preferences.putUShort("dispReturn", displayReturnTime);
+    preferences.putBool("dispCarousel", displayCarousel);
+    preferences.putBool("carouselCO2", carouselStayOnCO2);
+    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) preferences.putUShort(carouselSecondsKeys[i], carouselSeconds[i]);
 #endif
     preferences.putBool("wakeOnCO2Alert", wakeDisplayOnCO2Alert);
 
@@ -877,6 +885,9 @@ String getActualSettingsAsJson(bool includePasswords = false) {
     for (uint8_t i = 0; i <= DISPLAY_SECONDARY_VALUES; i++) doc[displayValueKeys[i]] = *getDisplayValue(i);
     for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) doc[displayScreenKeys[i]] = *getScreenSetting(i);
     doc["dispReturn"] = displayReturnTime;
+    doc["dispCarousel"] = (int)displayCarousel;
+    doc["carouselCO2"] = (int)carouselStayOnCO2;
+    for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) doc[carouselSecondsKeys[i]] = carouselSeconds[i];
 #endif
     doc["wakeOnCO2Alert"] = wakeDisplayOnCO2Alert;
     doc["sampInterval"] = sampleInterval;
@@ -1242,6 +1253,15 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
             }
         }
         if (JsonDocument.containsKey("dispReturn")) displayReturnTime = constrain(JsonDocument["dispReturn"].as<int>(), 0, 3600);
+        if (JsonDocument.containsKey("dispCarousel")) {
+            const bool newCarousel = JsonDocument["dispCarousel"].as<int>() != 0;
+            if (newCarousel != displayCarousel) shouldRedrawDisplay = true;
+            displayCarousel = newCarousel;
+        }
+        if (JsonDocument.containsKey("carouselCO2")) carouselStayOnCO2 = JsonDocument["carouselCO2"].as<int>() != 0;
+        for (uint8_t i = 0; i < DISPLAY_SCREENS; i++) {
+            if (JsonDocument.containsKey(carouselSecondsKeys[i])) carouselSeconds[i] = constrain(JsonDocument[carouselSecondsKeys[i]].as<int>(), 0, 3600);
+        }
 #endif
 
         if (JsonDocument.containsKey("wakeOnCO2Alert")) {
