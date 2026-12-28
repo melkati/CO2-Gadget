@@ -1616,9 +1616,19 @@ void initWebServer() {
                 if (checkStringIsNumerical(inputString)) {
                     // Serial.printf("-->[WEBS] Received /settings command MeasurementInterval with parameter %s\n", inputString);
                     Serial.println("-->[WEBS] Received /settings command MeasurementInterval with parameter " + inputString);
-                    measurementInterval = inputString.toInt();
-                    applyMeasurementIntervalToSensors();
-                    request->send(200, "text/plain", "OK. Setting MeasurementInterval to " + inputString + "s, changes applied immediately.");
+                    const long seconds = inputString.toInt();
+                    if (seconds != limitMeasurementInterval(seconds)) {
+                        const IntervalRange range = getMeasurementIntervalRange();
+                        request->send(400, "text/plain", "Error. MeasurementInterval must be between " + String(range.minSeconds) + " and " + String(range.maxSeconds) + " for this sensor");
+                    } else {
+                        measurementInterval = seconds;
+                        applyMeasurementIntervalToSensors();
+                        if (saveMeasurementInterval()) {
+                            request->send(200, "text/plain", "OK. MeasurementInterval set to " + String(measurementInterval) + "s and saved");
+                        } else {
+                            request->send(500, "text/plain", "Error. MeasurementInterval applied but not saved");
+                        }
+                    }
                 } else {
                     request->send(400, "text/plain", "Error. MeasurementInterval must have a number as parameter.");
                 }

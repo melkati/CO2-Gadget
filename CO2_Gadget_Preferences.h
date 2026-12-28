@@ -604,6 +604,16 @@ void saveCalibrationValue(uint16_t ppm) {
     preferences.end();
 }
 
+// Save only the measurement interval, and only if it is not the stored one, to spare the flash.
+// With its own handle: the web handlers run in another task, and "preferences" may be in use.
+bool saveMeasurementInterval() {
+    Preferences storage;
+    if (!storage.begin("CO2-Gadget", false)) return false;
+    const bool saved = (storage.getUInt("measInterval", 10) == measurementInterval) || storage.putUInt("measInterval", measurementInterval);
+    storage.end();
+    return saved;
+}
+
 void loadCalibrationValue() {
     preferences.begin("CO2-Gadget", true);
     calibrationValue = preferences.getUInt("calValue", 415);
@@ -861,6 +871,8 @@ String getActualSettingsAsJson(bool includePasswords = false) {
     doc["displayReverse"] = displayReverse;
     doc["showFahrenheit"] = showFahrenheit;
     doc["measurementInterval"] = measurementInterval;
+    doc["measurementIntervalMin"] = getMeasurementIntervalRange().minSeconds;
+    doc["measurementIntervalMax"] = getMeasurementIntervalRange().maxSeconds;
     doc["outModeRelay"] = outputsModeRelay;
     doc["channelESPNow"] = channelESPNow;
     doc["boardIdESPNow"] = boardIdESPNow;
@@ -1163,7 +1175,7 @@ bool handleSavePreferencesFromJSON(String jsonPreferences) {
             showFahrenheit = JsonDocument["showFahrenheit"];
         }
         if (JsonDocument.containsKey("measurementInterval")) {
-            measurementInterval = JsonDocument["measurementInterval"];
+            measurementInterval = limitMeasurementInterval(JsonDocument["measurementInterval"].as<int32_t>());
             applyMeasurementIntervalToSensors();
         }
         if (JsonDocument.containsKey("sampleInterval")) {

@@ -129,6 +129,12 @@ function populateFormWithPreferences(preferences) {
     setFormCheckbox("showFahrenheit", preferences.showFahrenheit);
     setFormValue("altitudeMeters", preferences.altitudeMeters);
     setFormValue("measurementInterval", preferences.measurementInterval);
+    // Limits of the connected sensor. A backup does not have them
+    if (preferences.measurementIntervalMin !== undefined) {
+        const intervalInput = document.getElementById("measurementInterval");
+        intervalInput.min = preferences.measurementIntervalMin;
+        intervalInput.max = preferences.measurementIntervalMax;
+    }
     setFormCheckbox("outModeRelay", preferences.outModeRelay);
     setFormValue("channelESPNow", preferences.channelESPNow);
     setFormValue("boardIdESPNow", preferences.boardIdESPNow);
@@ -722,6 +728,11 @@ function collectPreferencesData() {
 function savePreferences() {
     if (!settingsLoaded) {
         console.warn("The settings have not loaded, nothing is saved.");
+        return;
+    }
+    const intervalInput = document.getElementById("measurementInterval");
+    if (!intervalInput.checkValidity()) {
+        alert(`Not saved. The Measurement Interval must be a whole number of seconds between ${intervalInput.min || 2} and ${intervalInput.max || 3600}.`);
         return;
     }
     const preferencesData = collectPreferencesData();
