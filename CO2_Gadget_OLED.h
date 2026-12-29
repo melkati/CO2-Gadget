@@ -46,22 +46,20 @@ void setDisplayReverse(bool reverse) {
 }
 
 void setDisplayBrightness(uint16_t newBrightness) {
-  Serial.printf("-->[OLED] Setting display brightness value at %d\n", newBrightness);
-  u8g2.setContrast(newBrightness);
-  actualDisplayBrightness = newBrightness;
+    Serial.printf("-->[OLED] Setting display brightness value at %d\n", newBrightness);
+    if (newBrightness > 0 && actualDisplayBrightness == 0) u8g2.setPowerSave(0);
+    u8g2.setContrast(newBrightness);
+    actualDisplayBrightness = newBrightness;
 }
 
 // https://github.com/olikraus/u8g2/wiki/u8g2reference#setpowersave
 void displaySleep(bool value) {
-    // if (value) {
-    //     u8g2.setPowerSave(value);
-    // } else {
-    //     u8g2.setPowerSave(value);
-    // }
+    u8g2.setPowerSave(value);
 }
 
 void turnOffDisplay() {
-    setDisplayBrightness(0);  // Turn off the display
+    displaySleep(true);
+    actualDisplayBrightness = 0;
 }
 
 void displaySplashScreen() {
@@ -130,8 +128,14 @@ bool showCalibrationNotice(bool &forceRedraw) {
         shown = "";
         return false;
     }
-    if (!forceRedraw && (shown == line1 + line2 + line3)) return true;
-    shown = line1 + line2 + line3;
+    const String notice = line1 + line2 + line3;
+    if (shown != notice) {
+        if (actualDisplayBrightness == 0) setDisplayBrightness(DisplayBrightness);
+        lastTimeButtonPressed = millis();
+        shown = notice;
+    } else if (!forceRedraw) {
+        return true;
+    }
     u8g2.firstPage();
     do {
         u8g2.setFont(u8g2_font_5x7_tf);
@@ -303,7 +307,7 @@ void displayShowValues(bool forceRedraw = false) {
         if (displayShowTemperature) {
             u8g2.setCursor(1, u8g2.getDisplayHeight());
             u8g2.print("T: ");
-            u8g2.print(temp, 1);
+            u8g2.print(showFahrenheit ? tempFahrenheit : temp, 1);
             u8g2.print(showFahrenheit ? "F" : "C");
         }
         if (displayShowHumidity) {
