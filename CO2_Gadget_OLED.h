@@ -307,7 +307,7 @@ void displayShowValues(bool forceRedraw = false) {
         if (displayShowTemperature) {
             u8g2.setCursor(1, u8g2.getDisplayHeight());
             u8g2.print("T: ");
-            u8g2.print(showFahrenheit ? tempFahrenheit : temp, 1);
+            u8g2.print(showFahrenheit ? fahrenheitFrom(temp) : temp, 1);
             u8g2.print(showFahrenheit ? "F" : "C");
         }
         if (displayShowHumidity) {

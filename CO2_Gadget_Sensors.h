@@ -38,7 +38,9 @@ RTC_DATA_ATTR float tempOffsetLowPower = -1;   // Used in low power mode instead
 
 volatile uint16_t co2 = 0;
 volatile uint16_t previousCO2Value = 0;
-float temp, tempFahrenheit, hum = 0;
+float temp, hum = 0;
+// Fahrenheit is derived from the reading where it is shown, so no path that sets temp can leave it stale
+inline float fahrenheitFrom(float celsius) { return celsius * 1.8 + 32; }
 #define PM25_THRESHOLD 5  // µg/m³. The accuracy of the SPS30 up to 100 µg/m³
 uint16_t pm1 = 0;   // PM1.0 (µg/m³) — from particulate sensors e.g. SPS30
 uint16_t pm25 = 0;  // PM2.5 (µg/m³)
@@ -279,7 +281,6 @@ void onSensorDataOk() {
     if (hum == 0.0) hum = sensors.getCO2humi();
     temp = sensors.getTemperature();
     if (temp == 0.0) temp = sensors.getCO2temp();  // TO-DO: temp could be 0.0
-    tempFahrenheit = (temp * 1.8 + 32);
     deepSleepData.lastCO2Value = co2;
     deepSleepData.lastTemperatureValue = temp;
     deepSleepData.lastHumidityValue = hum;
