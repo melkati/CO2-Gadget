@@ -46,9 +46,10 @@ void setDisplayReverse(bool reverse) {
 }
 
 void setDisplayBrightness(uint16_t newBrightness) {
-  Serial.printf("-->[OLED] Setting display brightness value at %d\n", newBrightness);
-  u8g2.setContrast(newBrightness);
-  actualDisplayBrightness = newBrightness;
+    Serial.printf("-->[OLED] Setting display brightness value at %d\n", newBrightness);
+    if (newBrightness > 0 && actualDisplayBrightness == 0) u8g2.setPowerSave(0);
+    u8g2.setContrast(newBrightness);
+    actualDisplayBrightness = newBrightness;
 }
 
 // https://github.com/olikraus/u8g2/wiki/u8g2reference#setpowersave
@@ -58,7 +59,7 @@ void displaySleep(bool value) {
 
 void turnOffDisplay() {
     displaySleep(true);
-    setDisplayBrightness(0);  // Turn off the display
+    actualDisplayBrightness = 0;
 }
 
 void displaySplashScreen() {
@@ -81,13 +82,11 @@ void displaySplashScreen() {
 //      notificationText = string to display.
 //      notificationTypes one of enum notificationTypes notifyNothing, notifyInfo, notifyWarning, notifyError
 bool displayNotification(String notificationText, notificationTypes notificationType) {
-    displaySleep(false);
     uint16_t textColor, boxColor, backgroundColor, boxMarging = 15;
     return true;
 }
 
 bool displayNotification(String notificationText, String notificationText2, notificationTypes notificationType) {
-    displaySleep(false);
     uint16_t textColor, boxColor, backgroundColor, boxMarging = 15;
     return true;
 }
@@ -129,8 +128,14 @@ bool showCalibrationNotice(bool &forceRedraw) {
         shown = "";
         return false;
     }
-    if (!forceRedraw && (shown == line1 + line2 + line3)) return true;
-    shown = line1 + line2 + line3;
+    const String notice = line1 + line2 + line3;
+    if (shown != notice) {
+        if (actualDisplayBrightness == 0) setDisplayBrightness(DisplayBrightness);
+        lastTimeButtonPressed = millis();
+        shown = notice;
+    } else if (!forceRedraw) {
+        return true;
+    }
     u8g2.firstPage();
     do {
         u8g2.setFont(u8g2_font_5x7_tf);

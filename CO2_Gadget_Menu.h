@@ -100,9 +100,6 @@ char tempESPNowAddress[] = "            ";
 
 void setInMenu(bool isInMenu) {
     inMenu = isInMenu;
-#ifdef SUPPORT_OLED
-    displaySleep(false);
-#endif
 #ifdef DEBUG_ARDUINOMENU
     Serial.printf("-->[MENU] inMenu:\t %s\n", ((inMenu) ? "TRUE" : "FALSE"));
 #endif
