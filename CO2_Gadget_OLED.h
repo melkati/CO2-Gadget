@@ -34,6 +34,8 @@ typedef uint8_t MonoColor;
 #include "CO2_Gadget_ScreenFile.h"
 #include "CO2_Gadget_ScreenStore.h"
 
+static bool oledInitialized = false;
+
 void setDisplayReverse(bool reverse) {
     if (reverse) {
         Serial.printf("-->[OLED] Set display reversed\n");
@@ -45,21 +47,27 @@ void setDisplayReverse(bool reverse) {
     shouldRedrawDisplay = true;
 }
 
-void setDisplayBrightness(uint16_t newBrightness) {
-    Serial.printf("-->[OLED] Setting display brightness value at %d\n", newBrightness);
-    if (newBrightness > 0 && actualDisplayBrightness == 0) u8g2.setPowerSave(0);
-    u8g2.setContrast(newBrightness);
-    actualDisplayBrightness = newBrightness;
-}
-
 // https://github.com/olikraus/u8g2/wiki/u8g2reference#setpowersave
 void displaySleep(bool value) {
+    if (!oledInitialized) return;
     u8g2.setPowerSave(value);
 }
 
 void turnOffDisplay() {
     displaySleep(true);
     actualDisplayBrightness = 0;
+}
+
+void setDisplayBrightness(uint16_t newBrightness) {
+    if (!oledInitialized) return;
+    if (newBrightness == 0) {
+        turnOffDisplay();
+        return;
+    }
+    Serial.printf("-->[OLED] Setting display brightness value at %d\n", newBrightness);
+    if (actualDisplayBrightness == 0) u8g2.setPowerSave(0);
+    u8g2.setContrast(newBrightness);
+    actualDisplayBrightness = newBrightness;
 }
 
 void displaySplashScreen() {
@@ -99,8 +107,9 @@ void initDisplay(bool fastMode = false) {  // fastMode: after a deep sleep. Here
         findInstalledScreens();
     }
 #endif
+    oledInitialized = u8g2.begin();
     Serial.printf("-->[OLED] Initialized: \t#%s#\n",
-                  ((u8g2.begin()) ? "OK" : "Failed"));
+                  ((oledInitialized) ? "OK" : "Failed"));
     u8g2.firstPage();
     do {
         u8g2.setFont(u8g2_font_ncenB12_tr);
@@ -122,20 +131,33 @@ void initDisplay(bool fastMode = false) {  // fastMode: after a deep sleep. Here
 // Takes over the screen during a calibration, and without readings. Sets forceRedraw when the readings must come back.
 bool showCalibrationNotice(bool &forceRedraw) {
     static String shown;
+    static String shownKind;
     String line1, line2, line3;
     if (!getCalibrationNotice(line1, line2, line3, true)) {
-        if (shown.length()) forceRedraw = true;
+        if (shown.length() || shownKind.length()) forceRedraw = true;
         shown = "";
+        shownKind = "";
         return false;
     }
-    const String notice = line1 + line2 + line3;
-    if (shown != notice) {
-        if (actualDisplayBrightness == 0) setDisplayBrightness(DisplayBrightness);
+    const String notice = line1 + "\n" + line2 + "\n" + line3;
+    // Ignore the 1-second timer ticks when deciding whether a new notice should wake the panel.
+    String kind = line1;
+    if (line2.endsWith(" or more")) {
+        kind += "\n#";
+    } else if (line1 != "Waiting for the") {
+        kind += "\n" + line2 + "\n" + line3;
+    }
+    bool wakeForNotice = false;
+    if (shownKind != kind) {
+        shownKind = kind;
+        wakeForNotice = (actualDisplayBrightness == 0);
         lastTimeButtonPressed = millis();
-        shown = notice;
-    } else if (!forceRedraw) {
+        forceRedraw = true;
+    } else if (!forceRedraw && (shown == notice)) {
         return true;
     }
+    if (!wakeForNotice && (actualDisplayBrightness == 0)) return true;
+    shown = notice;
     u8g2.firstPage();
     do {
         u8g2.setFont(u8g2_font_5x7_tf);
@@ -144,6 +166,7 @@ bool showCalibrationNotice(bool &forceRedraw) {
         u8g2.drawStr(0, 48, line3.c_str());
     } while (u8g2.nextPage());
     u8g2.setFont(MENUFONT);
+    if (wakeForNotice) setDisplayBrightness(DisplayBrightness);
     return true;
 }
 
