@@ -827,6 +827,9 @@ static int startCheckingAfterUs = 1900000;
 void wakeUpDisplay() {
     if (actualDisplayBrightness == 0) {
 #if defined(SUPPORT_OLED) || defined(SUPPORT_TFT)
+#ifdef SUPPORT_OLED
+        displaySleep(false);
+#endif
         setDisplayBrightness(DisplayBrightness);
         // publishMQTTLogData("Display woken up. Setting display brightness to " + String(DisplayBrightness));
         // Serial.println("-->[MAIN] Display woken up. Setting display brightness to " + String(DisplayBrightness));

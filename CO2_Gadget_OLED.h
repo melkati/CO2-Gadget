@@ -53,14 +53,11 @@ void setDisplayBrightness(uint16_t newBrightness) {
 
 // https://github.com/olikraus/u8g2/wiki/u8g2reference#setpowersave
 void displaySleep(bool value) {
-    // if (value) {
-    //     u8g2.setPowerSave(value);
-    // } else {
-    //     u8g2.setPowerSave(value);
-    // }
+    u8g2.setPowerSave(value);
 }
 
 void turnOffDisplay() {
+    displaySleep(true);
     setDisplayBrightness(0);  // Turn off the display
 }
 
@@ -84,11 +81,13 @@ void displaySplashScreen() {
 //      notificationText = string to display.
 //      notificationTypes one of enum notificationTypes notifyNothing, notifyInfo, notifyWarning, notifyError
 bool displayNotification(String notificationText, notificationTypes notificationType) {
+    displaySleep(false);
     uint16_t textColor, boxColor, backgroundColor, boxMarging = 15;
     return true;
 }
 
 bool displayNotification(String notificationText, String notificationText2, notificationTypes notificationType) {
+    displaySleep(false);
     uint16_t textColor, boxColor, backgroundColor, boxMarging = 15;
     return true;
 }
@@ -303,7 +302,7 @@ void displayShowValues(bool forceRedraw = false) {
         if (displayShowTemperature) {
             u8g2.setCursor(1, u8g2.getDisplayHeight());
             u8g2.print("T: ");
-            u8g2.print(temp, 1);
+            u8g2.print(showFahrenheit ? tempFahrenheit : temp, 1);
             u8g2.print(showFahrenheit ? "F" : "C");
         }
         if (displayShowHumidity) {
