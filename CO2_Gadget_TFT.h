@@ -1028,7 +1028,7 @@ void showSecondaryValue(TFT_eSprite *canvas, uint8_t measurement, int32_t posX, 
             text += "ppm";
             break;
         case MEASUREMENT_TEMPERATURE:
-            text = showFahrenheit ? String(tempFahrenheit, 1) + "°F" : String(temp, 1) + "°C";
+            text = showFahrenheit ? String(fahrenheitFrom(temp), 1) + "°F" : String(temp, 1) + "°C";
             hasIcon = true;
             break;
         case MEASUREMENT_HUMIDITY:

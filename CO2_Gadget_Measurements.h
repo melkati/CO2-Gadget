@@ -46,7 +46,7 @@ String getMeasurementText(uint8_t measurement) {
         case MEASUREMENT_CO2:
             return (co2 > 9999) ? String() : String(co2);
         case MEASUREMENT_TEMPERATURE: {
-            float value = showFahrenheit ? tempFahrenheit : temp;
+            float value = showFahrenheit ? fahrenheitFrom(temp) : temp;
             return String(value, (fabsf(value) < 99.95f) ? 1 : 0);
         }
         case MEASUREMENT_HUMIDITY:

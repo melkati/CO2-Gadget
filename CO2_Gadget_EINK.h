@@ -707,7 +707,7 @@ void showTemperature(float temp, int32_t posX, int32_t posY, bool forceRedraw) {
     display.setFont(&SmallFont);
     display.setTextColor(GxEPD_BLACK);
     if (showFahrenheit) {
-        tempStr = String(tempFahrenheit, 1) + "F";
+        tempStr = String(fahrenheitFrom(temp), 1) + "F";
     } else {
         tempStr = String(temp, 1) + "C";
     }

@@ -200,7 +200,7 @@ bool mustInitMenu = false;
 bool menuInitialized = false;
 uint16_t DisplayBrightness = 100;
 bool displayReverse = false;
-bool showFahrenheit = false;
+RTC_DATA_ATTR bool showFahrenheit = false;  // In RTC memory: timer wakes do not load the preferences
 volatile bool displayShowTemperature = true;
 volatile bool displayShowHumidity = true;
 volatile bool displayShowBattery = true;
@@ -1152,7 +1152,7 @@ bool checkSensorDataLost(uint32_t readingInterval) {
     sensorDataLost = true;
     newReadingsAvailable = false;
     co2 = 0;  // The same as before the first reading
-    temp = tempFahrenheit = hum = 0;
+    temp = hum = 0;
     deepSleepData.lastCO2Value = 0;
     deepSleepData.lastTemperatureValue = deepSleepData.lastHumidityValue = 0;
     calHistoryResetPending = true;

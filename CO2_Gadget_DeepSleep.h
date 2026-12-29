@@ -1012,7 +1012,6 @@ bool scd30ReadWithoutReset() {
 
     co2 = scd30.CO2;
     temp = scd30.temperature;
-    tempFahrenheit = (temp * 1.8 + 32);
     hum = scd30.relative_humidity;
     deepSleepData.lastCO2Value = co2;
     deepSleepData.lastTemperatureValue = temp;
