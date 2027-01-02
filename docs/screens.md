@@ -74,7 +74,7 @@ The box of a high value takes a few more pixels on each side: leave space around
 
 An e-ink display is slow, blinks when it is drawn completely and wears out with each change. So the carousel is off by default, each screen has 300 seconds, and the least is 180. The change of the carousel draws the whole display. In low power mode, the screen changes when the device wakes up and draws, if its time is over.
 
-These boards have no buttons to change the screen: choose the normal one, or the carousel, in the web page or in the menu. The main screen is the usual one of the device, and does not invert the CO₂. The [gallery](#from-the-gallery) and the [editor](#with-the-editor) are for TFT displays for now.
+These boards have no buttons to change the screen: choose the normal one, or the carousel, in the web page or in the menu. The main screen is the usual one of the device, and does not invert the CO₂.
 
 ## OLED displays
 
